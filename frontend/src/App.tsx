@@ -823,8 +823,7 @@ function AppContent() {
           </div>
         ) : viewMode === 'my_info' ? (
           <div className={viewWrap}>
-            <MyInfoScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')}
-              onOpenAdmin={() => setViewMode('admin')} />
+            <MyInfoScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} />
           </div>
         ) : viewMode === 'nickname' ? (
           <div className={viewWrap}><NicknameScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} /></div>
@@ -845,7 +844,7 @@ function AppContent() {
           </div>
         ) : viewMode === 'admin' ? (
           <div className={viewWrap}>
-            <AdminScreenPhone onBack={() => setViewMode('my_info')} onGoToLogin={() => setViewMode('login')} schoolName={schoolNameTest} />
+            <AdminScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} schoolName={schoolNameTest} />
           </div>
         ) : viewMode === 'spritesheet' ? (
           <SpriteSheetViewer

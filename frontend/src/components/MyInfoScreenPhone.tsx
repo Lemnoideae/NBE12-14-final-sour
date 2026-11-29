@@ -1,15 +1,10 @@
-import { useIsAdmin, type MyInfo } from '../api/users';
-import { soundManager } from '../utils/sound';
+import type { MyInfo } from '../api/users';
 import { AccountScreenShell, type AccountScreenProps } from './AccountScreenShell';
 import { ImageFallback } from './SharedImage';
 
-export function MyInfoScreenPhone({ onOpenAdmin, ...props }: AccountScreenProps & { onOpenAdmin?: () => void }) {
-  const isAdmin = useIsAdmin();
-  return <AccountScreenShell {...props} title="내 정보" signedOutText="로그인하면 내 정보를 볼 수 있어요">{(info) => <>
-    <ProfileCard info={info} />
-    {isAdmin && onOpenAdmin && <button type="button" onClick={() => { soundManager.playTabSound(); onOpenAdmin(); }}
-      className="pixel-plaque plaque-green min-h-12 px-3 py-2 text-xs font-bold cursor-pointer">관리자 메뉴</button>}
-  </>}</AccountScreenShell>;
+export function MyInfoScreenPhone(props: AccountScreenProps) {
+  return <AccountScreenShell {...props} title="내 정보" signedOutText="로그인하면 내 정보를 볼 수 있어요">{(info) =>
+    <ProfileCard info={info} />}</AccountScreenShell>;
 }
 
 function ProfileCard({ info }: { info: MyInfo }) {

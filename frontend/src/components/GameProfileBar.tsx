@@ -4,8 +4,14 @@ import { UserRound } from 'lucide-react';
 import { useApiClient } from '../api/ApiProvider';
 import { logout } from '../api/auth';
 import { errorMessage } from '../api/errors';
+import { useIsAdmin } from '../api/users';
+import { MOCK_TOOLS } from '../utils/mockTools';
 
-type ProfileAction = 'my_info' | 'member_support' | 'nickname' | 'password' | 'withdrawal';
+type ProfileAction = 'my_info' | 'member_support' | 'nickname' | 'password' | 'admin' | 'withdrawal';
+
+export function adminMenuVisible(toolsBuild: boolean, isAdmin: boolean): boolean {
+  return toolsBuild || isAdmin;
+}
 
 interface GameProfileBarProps {
   mode: 'api' | 'mock';
@@ -20,6 +26,7 @@ function MemberProfile({ nickname, onNavigate, serviceChrome }: Pick<GameProfile
   const details = useRef<HTMLDetailsElement>(null);
   const summary = useRef<HTMLElement>(null);
   const client = useApiClient();
+  const isAdmin = useIsAdmin();
   const signOut = useMutation({ mutationFn: () => logout(client) });
   const close = () => {
     if (details.current) details.current.open = false;
@@ -59,6 +66,9 @@ function MemberProfile({ nickname, onNavigate, serviceChrome }: Pick<GameProfile
         <button type="button" onClick={() => navigate('password')}>
           <span className="game-profile-icon" aria-hidden="true">🔑</span>비밀번호 변경
         </button>
+        {adminMenuVisible(MOCK_TOOLS, isAdmin) && <button type="button" onClick={() => navigate('admin')}>
+          <span className="game-profile-icon" aria-hidden="true">🛠️</span>관리자 메뉴
+        </button>}
         <hr className="game-profile-separator" />
         <button type="button" className="game-profile-withdrawal" onClick={() => navigate('withdrawal')}>
           <span className="game-profile-icon" aria-hidden="true">⚠️</span>회원 탈퇴

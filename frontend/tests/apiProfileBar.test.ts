@@ -29,15 +29,23 @@ const { createApiClient } = await import('../src/api/client');
 const { createQueryClient } = await import('../src/api/queryClient');
 const { userKeys } = await import('../src/api/users');
 const { soundManager } = await import('../src/utils/sound');
+const { GameProfileBar, adminMenuVisible } = await import('../src/components/GameProfileBar');
 soundManager.enabled = false;
 after(() => { assets.deregister(); dom.window.close(); });
+
+test('관리자 메뉴 노출은 도구 빌드 또는 관리자 역할을 따른다', () => {
+  assert.equal(adminMenuVisible(true, false), true);
+  assert.equal(adminMenuVisible(false, false), false);
+  assert.equal(adminMenuVisible(false, true), true);
+  assert.equal(adminMenuVisible(true, true), true);
+});
 
 test('프로필 메뉴의 모든 화면은 서비스 허용 목록에 있다', () => {
   const menu = readFileSync(new URL('../src/components/GameProfileBar.tsx', import.meta.url), 'utf8');
   const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
   const list = app.match(/const SERVICE_VIEW_MODES = new Set<string>\(\[([^\]]+)\]\)/)?.[1] ?? '';
   const actions = [...menu.matchAll(/navigate\('([^']+)'\)/g)].map((match) => match[1]);
-  assert.deepEqual(actions, ['my_info', 'member_support', 'nickname', 'password', 'withdrawal']);
+  assert.deepEqual(actions, ['my_info', 'member_support', 'nickname', 'password', 'admin', 'withdrawal']);
   for (const action of actions) assert.ok(list.includes(`'${action}'`), action);
 });
 
@@ -47,10 +55,27 @@ const ME: MyInfo = {
   clicker: { level: 1, clickPower: 1, nextLevelRequiredScore: 10 }, totalContribScore: 100, totalAttackScore: 0,
 };
 
+test('도구 빌드 ADMIN 프로필에서도 관리자 항목이 비밀번호와 구분선 사이에 있다', () => {
+  const client = createApiClient(); client.session.signIn('test');
+  const queryClient = createQueryClient(); queryClient.setQueryData(userKeys.me, { ...ME, role: 'ADMIN' });
+  try {
+    render(React.createElement(ApiProvider, { client, queryClient, children: React.createElement(GameProfileBar, {
+      mode: 'api', serviceChrome: true, nickname: ME.nickname, onNavigate: () => undefined, onCampus: () => undefined,
+    }) }));
+    document.querySelector('summary')!.click();
+    const menu = document.querySelector('.game-profile-actions')!;
+    assert.deepEqual([...menu.querySelectorAll('button')].map((button) => button.textContent?.replace(/^[👤💬✏️🔑🛠️⚠️🚪\s]+/u, '').trim()),
+      ['내 정보', '문의', '닉네임 변경', '비밀번호 변경', '관리자 메뉴', '회원 탈퇴', '로그아웃']);
+    assert.equal(menu.querySelector('hr')?.previousElementSibling?.textContent?.includes('관리자 메뉴'), true);
+  } finally { cleanup(); queryClient.clear(); client.session.signOut(); }
+});
+
 test('서비스 상단 바의 브랜드·장식 심볼과 내 정보의 캠퍼스 직행을 유지한다', async () => {
   stubMatchMedia(dom.window as unknown as Window, []);
+  const adminCalls: string[] = [];
   const client = createApiClient({ fetch: (async (input) => {
     const path = new URL(String(input), 'http://localhost').pathname.replace(/^\/api\/v1/u, '');
+    if (path.startsWith('/admin/')) adminCalls.push(path);
     const responses: Record<string, unknown> = {
       '/users/me': ME, '/map/universities': [], '/clickers': [], '/items/me/active': null,
       '/rankings/universities': { items: [], myUniversity: null, hasNext: false, page: 0, size: 20, totalCount: 0 },
@@ -80,8 +105,8 @@ test('서비스 상단 바의 브랜드·장식 심볼과 내 정보의 캠퍼�
     profile.click();
     const menu = document.querySelector('.game-profile-actions')!;
     assert.equal(menu.firstElementChild?.textContent, ME.nickname);
-    assert.deepEqual([...menu.querySelectorAll('button')].map((button) => button.textContent?.replace(/^[👤💬✏️🔑⚠️🚪\s]+/u, '').trim()),
-      ['내 정보', '문의', '닉네임 변경', '비밀번호 변경', '회원 탈퇴', '로그아웃']);
+    assert.deepEqual([...menu.querySelectorAll('button')].map((button) => button.textContent?.replace(/^[👤💬✏️🔑🛠️⚠️🚪\s]+/u, '').trim()),
+      ['내 정보', '문의', '닉네임 변경', '비밀번호 변경', '관리자 메뉴', '회원 탈퇴', '로그아웃']);
     assert.ok(menu.querySelector('hr'));
     assert.match(screen.getByRole('button', { name: '회원 탈퇴' }).className, /game-profile-withdrawal/);
     fireEvent.keyDown(profile, { key: 'Escape' });
@@ -105,6 +130,14 @@ test('서비스 상단 바의 브랜드·장식 심볼과 내 정보의 캠퍼�
       assertSameNode(document.activeElement, within(campus).getByRole('main'));
       assertAbsent(screen.queryByText('로그인 · 서버 연동'));
     }
+    profile.click();
+    fireEvent.click(screen.getByRole('button', { name: '관리자 메뉴' }));
+    await screen.findByRole('heading', { name: '관리자', level: 1 });
+    assert.ok(await screen.findByTestId('admin-denied'));
+    assert.deepEqual(adminCalls, []);
+    fireEvent.click(screen.getByRole('button', { name: '캠퍼스로 돌아가기' }));
+    const campus = document.querySelector<HTMLElement>('[data-game-layout="my-campus"]')!;
+    assertSameNode(document.activeElement, within(campus).getByRole('main'));
   } finally {
     cleanup();
     queryClient.clear();

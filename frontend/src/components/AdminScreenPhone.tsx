@@ -53,13 +53,13 @@ export function AdminScreenPhone({ onBack, onGoToLogin, schoolName }: AdminScree
 
   if (signedIn && !me.data) {
     return <LoadNotice status={me.isError ? 'failed' : 'loading'} name="내 정보" failureDetail={errorMessage(me.error)}
-      onRetry={() => void me.refetch()} onBack={onBack} backLabel="내 정보로" />;
+      onRetry={() => void me.refetch()} onBack={onBack} backLabel="캠퍼스로" />;
   }
 
   // A status change opened from the abuse ranking goes back to the ranking.
   const [back, backLabel] = view.kind === 'support' ? [() => setView({ kind: 'supports' }), '문의 목록으로 돌아가기']
     : view.kind === 'users' && view.target ? [() => setView({ kind: 'abuse' }), '어뷰징 순위로 돌아가기']
-    : view.kind === 'home' ? [onBack, '내 정보로 돌아가기'] : [() => setView({ kind: 'home' }), '관리자 홈으로 돌아가기'];
+    : view.kind === 'home' ? [onBack, '캠퍼스로 돌아가기'] : [() => setView({ kind: 'home' }), '관리자 홈으로 돌아가기'];
 
   return (
     <PhoneShell>

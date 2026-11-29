@@ -198,7 +198,8 @@ def verify(browser, url, width, height, touch=False, tools=False):
         else:
             expect(menu_name).to_be_hidden()
         buttons = menu.get_by_role('button')
-        expect(buttons).to_have_count(6)
+        items = ITEMS[:4] + ([('🛠️', '관리자 메뉴')] if tools else []) + ITEMS[4:]
+        expect(buttons).to_have_count(len(items))
         expect(menu.locator('hr')).to_have_count(1)
         assert menu.get_by_role('button', name='회원 탈퇴').evaluate("el => getComputedStyle(el).color") == 'rgb(185, 28, 28)'
         measurement = menu.evaluate('el => ({height: el.clientHeight, scrollHeight: el.scrollHeight, bottom: el.getBoundingClientRect().bottom, overflow: getComputedStyle(el).overflowY})')
@@ -209,7 +210,7 @@ def verify(browser, url, width, height, touch=False, tools=False):
         if width in (390, 1280):
             page.screenshot(path=str(SHOTS / f'pi-{width}-menu.png'))
         icon_lefts = []
-        for index, (emoji, accessible_name) in enumerate(ITEMS):
+        for index, (emoji, accessible_name) in enumerate(items):
             button = buttons.nth(index)
             expect(button).to_have_accessible_name(accessible_name)
             icon = button.locator('span[aria-hidden="true"]')
