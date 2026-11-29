@@ -46,6 +46,7 @@ function MemberProfile({ nickname, onNavigate, serviceChrome }: Pick<GameProfile
         <span className="game-profile-name">{nickname}</span>
       </summary>
       <div className="game-profile-actions">
+        {serviceChrome && <p className="game-profile-menu-name">{nickname}</p>}
         <button type="button" onClick={() => navigate('my_info')}>
           <span className="game-profile-icon" aria-hidden="true">👤</span>내 정보
         </button>
@@ -67,7 +68,7 @@ function MemberProfile({ nickname, onNavigate, serviceChrome }: Pick<GameProfile
 export function GameProfileBar({ mode, serviceChrome, nickname, onNavigate, onCampus, tools }: GameProfileBarProps) {
   return (
     <header className={`game-top-bar game-width${serviceChrome ? ' game-top-bar--service' : ''}`}>
-      <button type="button" onClick={onCampus} className="game-brand" aria-label="대대대 내 캠퍼스">
+      <button type="button" onClick={onCampus} className="game-brand" aria-label="대대대 내 캠퍼스" title={serviceChrome ? '대대대 / 대학교 대 대학교 - 캠퍼스 대항전' : undefined}>
         {serviceChrome ? <>
           <img src="/favicon.svg" alt="" width={28} height={28} className="shrink-0" />
           <span className="game-brand-copy"><span className="whitespace-nowrap">대대대 /</span>{' '}

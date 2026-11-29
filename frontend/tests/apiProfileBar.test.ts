@@ -56,12 +56,21 @@ test('서비스 상단 바의 브랜드·장식 심볼과 내 정보의 캠퍼�
     render(React.createElement(ApiProvider, { client, queryClient, children: React.createElement(App) }));
     const brand = screen.getByRole('button', { name: '대대대 내 캠퍼스' });
     assert.equal(brand.textContent, '대대대 / 대학교 대 대학교 - 캠퍼스 대항전');
+    assert.equal(brand.getAttribute('title'), '대대대 / 대학교 대 대학교 - 캠퍼스 대항전');
     assert.equal(brand.querySelector('img[alt=""]')?.getAttribute('src'), '/favicon.svg');
     const profile = document.querySelector('summary')!;
+    assert.equal(profile.getAttribute('aria-label'), null);
+    assert.equal(profile.textContent?.trim().replace(/\s+/gu, ' '), `프로필 · ${ME.nickname}`);
     assert.ok(profile.querySelector('svg[aria-hidden="true"]'));
     const tools = screen.getByRole('button', { name: '테스트 도구' });
     assert.ok(tools.querySelector('svg[aria-hidden="true"]'));
 
+    profile.click();
+    const menu = document.querySelector('.game-profile-actions')!;
+    assert.equal(menu.firstElementChild?.textContent, ME.nickname);
+    fireEvent.keyDown(profile, { key: 'Escape' });
+    assert.equal(profile.parentElement?.hasAttribute('open'), false);
+    assertSameNode(document.activeElement, profile);
     profile.click();
     fireEvent.click(screen.getByRole('button', { name: '내 정보' }));
     await screen.findByRole('heading', { name: '내 정보' });

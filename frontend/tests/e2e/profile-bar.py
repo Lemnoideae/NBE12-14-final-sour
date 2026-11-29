@@ -18,6 +18,7 @@ def verify_service_brand(page, header, trigger, activate, tools):
     expect(logo).to_be_visible()
     assert logo.evaluate('image => image.complete && image.naturalWidth > 0')
     expect(trigger).to_have_accessible_name(f'프로필 · {NICKNAME}')
+    expect(brand).to_have_attribute('title', BRAND)
     expect(trigger.locator('svg[aria-hidden="true"]')).to_be_visible()
     tool_button = header.get_by_role('button', name='테스트 도구', exact=True)
     if tools:
@@ -33,7 +34,7 @@ def verify_service_brand(page, header, trigger, activate, tools):
         const brand = header.querySelector('.game-brand').getBoundingClientRect();
         const actions = header.querySelector('.game-top-bar-actions').getBoundingClientRect();
         const copy = header.querySelector('.game-brand-copy');
-        return copy.scrollWidth <= copy.clientWidth && brand.right <= innerWidth && actions.right <= innerWidth &&
+        return brand.right <= innerWidth && actions.right <= innerWidth &&
             (brand.right <= actions.left || brand.bottom <= actions.top) && header.scrollWidth <= header.clientWidth;
     }''')
 
@@ -143,16 +144,54 @@ def verify(browser, url, width, height, touch=False, tools=False):
         assert all(style == styles[0] for style in styles), styles
         assert all(style['visible'] for style in styles), styles
         before = typography()
-        assert before['inBounds'] and before['centered'] and before['fitsLabel'], before
+        assert before['inBounds'], before
         assert before['fontSize'] == '17px' and before['fontWeight'] == '700' and before['lineHeight'] == '21.25px', before
-        assert before['ellipsis'] == 'ellipsis', before
-        if width <= 390 or width >= 1024:
-            assert before['clippedName'] == (width <= 390), before
+        if width > 576:
+            assert before['centered'] and before['fitsLabel'] and before['ellipsis'] == 'ellipsis', before
+            expect(trigger.locator('.game-profile-label')).to_be_visible()
+            expect(trigger.locator('.game-profile-name')).to_be_visible()
+            if tools:
+                expect(header.locator('.game-top-bar-text')).to_be_visible()
+        else:
+            geometry = header.evaluate('''header => {
+                const rect = el => el.getBoundingClientRect();
+                const brand = header.querySelector('.game-brand'), copy = brand.querySelector('.game-brand-copy');
+                const prefix = copy.firstElementChild, caption = copy.querySelector('.game-brand-caption');
+                const buttons = [...header.querySelectorAll('.game-workspace-action, .game-profile-trigger')];
+                const hiddenLabels = [...header.querySelectorAll('.game-top-bar-text, .game-profile-label, .game-profile-name')];
+                return {height: rect(header).height, brand: rect(brand).toJSON(), prefix: rect(prefix).toJSON(),
+                    prefixFits: prefix.scrollWidth <= prefix.clientWidth,
+                    hiddenLabels: hiddenLabels.map(el => ({width: rect(el).width, height: rect(el).height, clip: getComputedStyle(el).clipPath})),
+                    caption: {client: caption.clientWidth, scroll: caption.scrollWidth, overflow: getComputedStyle(caption).textOverflow},
+                    buttons: buttons.map(button => rect(button).toJSON()), wrap: getComputedStyle(header).flexWrap,
+                    gap: getComputedStyle(header.querySelector('.game-top-bar-actions')).gap,
+                    arrow: getComputedStyle(header.querySelector('summary'), '::after').display};
+            }''')
+            assert geometry['height'] <= 60 and geometry['wrap'] == 'nowrap', geometry
+            assert geometry['gap'] == '4px' and geometry['arrow'] == 'none', geometry
+            assert geometry['prefix']['right'] <= geometry['brand']['right'] and geometry['prefixFits'], geometry
+            assert len(geometry['hiddenLabels']) == (3 if tools else 2), geometry
+            assert all(label['width'] == 1 and label['height'] == 1 and label['clip'] == 'inset(50%)' for label in geometry['hiddenLabels']), geometry
+            if geometry['caption']['scroll'] > geometry['caption']['client']:
+                assert geometry['caption']['overflow'] == 'ellipsis', geometry
+            if width == 320 and tools:
+                assert geometry['caption']['scroll'] > geometry['caption']['client'], geometry
+            for box in geometry['buttons']:
+                assert box['width'] >= 44 and box['height'] >= 44 and abs(box['width'] - box['height']) <= 1, geometry
+                assert abs(box['top'] - geometry['brand']['top']) <= 1, geometry
+            print(f'GEOMETRY {width} tools={tools}: {geometry}')
 
         menu = header.locator('.game-profile-actions')
         expect(menu).to_be_hidden()
         activate(trigger)
         expect(menu).to_be_visible()
+        menu_name = menu.locator('.game-profile-menu-name')
+        expect(menu_name).to_have_text(NICKNAME)
+        if width <= 576:
+            expect(menu_name).to_be_visible()
+            assert menu_name.evaluate("el => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis'")
+        else:
+            expect(menu_name).to_be_hidden()
         buttons = menu.get_by_role('button')
         expect(buttons).to_have_count(3)
         icon_lefts = []
@@ -184,7 +223,9 @@ def verify(browser, url, width, height, touch=False, tools=False):
         after = typography()
         for key in ('fontFamily', 'fontSize', 'fontWeight', 'lineHeight'):
             assert after[key] == before[key], (key, before, after)
-        assert after['inBounds'] and after['centered'] and after['fitsLabel'], after
+        assert after['inBounds'], after
+        if width > 576:
+            assert after['centered'] and after['fitsLabel'], after
 
         verify_back_and_guestbook(page, activate, guestbook_reads, touch, height)
 
@@ -239,7 +280,7 @@ if __name__ == '__main__':
         browser = playwright.chromium.launch(executable_path=sys.argv[2] if len(sys.argv) > 2 else None)
         try:
             tools = len(sys.argv) > 3 and sys.argv[3] == 'dev'
-            fonts = {verify(browser, sys.argv[1], *viewport, tools=tools) for viewport in [(1440, 900), (320, 740, True), (667, 375, True)]}
+            fonts = {verify(browser, sys.argv[1], *viewport, tools=tools) for viewport in [(1280, 900), (390, 844, True), (360, 800, True), (320, 740, True), (667, 375, True)]}
             assert len(fonts) == 1, fonts
             for width, height in [(1440, 900), (320, 740)]:
                 verify_guest(browser, sys.argv[1], width, height)

@@ -559,8 +559,19 @@
 .game-top-bar--service .game-top-bar-actions { max-inline-size: 100%; }
 .game-top-bar--service .game-workspace-action { display: flex; align-items: center; gap: .25rem; white-space: nowrap; }
 @media (max-width: 36rem) {
-  .game-top-bar--service { flex-wrap: wrap; row-gap: .25rem; padding-block-end: .25rem; }
-  .game-top-bar--service .game-brand { flex-basis: 100%; }
+  .game-top-bar--service { flex-wrap: nowrap; gap: .25rem; }
+  .game-top-bar--service .game-brand { flex: 1 1 auto; min-inline-size: 0; }
+  .game-top-bar--service .game-brand-copy { display: flex; min-inline-size: 0; white-space: nowrap; overflow-wrap: normal; }
+  .game-top-bar--service .game-brand-copy > span:first-child { flex: none; }
+  .game-top-bar--service .game-brand-caption { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+  .game-top-bar--service .game-top-bar-actions { flex: none; gap: .25rem; }
+  .game-top-bar--service :is(.game-workspace-action, .game-profile-trigger) { inline-size: 44px; block-size: 44px; padding: 0; justify-content: center; }
+  .game-top-bar--service :is(.game-top-bar-text, .game-profile-label, .game-profile-name) {
+    position: absolute; inline-size: 1px; block-size: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+  }
+  .game-top-bar--service .game-profile-trigger::after { display: none; }
+  .game-top-bar--service .game-profile-menu-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: .5rem; }
 }
 /* SCRUM-321: use the wide campus profile typography in every service view. */
 .game-profile {
@@ -595,6 +606,7 @@
   background: #fffbeb;
   box-shadow: 3px 3px #49331d;
 }
+.game-profile-menu-name { display: none; }
 .game-profile-actions button {
   display: flex;
   align-items: center;

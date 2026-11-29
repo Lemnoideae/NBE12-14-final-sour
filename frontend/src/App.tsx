@@ -601,7 +601,7 @@ function AppContent() {
           tools={MOCK_TOOLS && <button type="button" aria-haspopup="dialog" className="game-workspace-action shrink-0"
             onClick={(event) => { event.currentTarget.focus(); setIsMockMenuOpen(true); soundManager.playTabSound(); }}>
             {serviceChrome && <Wrench className="size-4 shrink-0" aria-hidden="true" />}
-            테스트 도구
+            <span className="game-top-bar-text">테스트 도구</span>
           </button>} />
         {API_MODE === 'api' && <ApiPlayerSync getPendingScore={campusClicks.getPendingScore} />}
         {API_MODE === 'api' && <ApiSchoolScoreSync getPendingScore={campusClicks.getPendingScore} isSending={campusClicks.isSending} />}
