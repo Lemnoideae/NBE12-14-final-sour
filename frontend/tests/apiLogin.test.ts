@@ -249,6 +249,7 @@ test('SCRUM-341: 첫 화면은 숨긴 제목에 초점을 두고, 캠퍼스 그�
   assert.deepEqual([logo.getAttribute('width'), logo.getAttribute('height')], ['1200', '672']);
   assert.ok(logo.closest('.animate-logo-float')?.textContent?.includes('전국 대학 대항전 픽셀 클리커'));
   const belt = screen.getByTestId('school-belt');
+  assert.equal(belt.querySelector('.school-belt-track')?.getAttribute('data-belt'), 'running');
   const copy = screen.getByText('학교 이메일로 인증하고 클릭으로 우리 학교 순위를 끌어올리는 실시간 캠퍼스 대항전. 전국 대학과 겨루며 캠퍼스를 키워 보세요.');
   assert.ok(art.compareDocumentPosition(belt) & Node.DOCUMENT_POSITION_FOLLOWING);
   assert.ok(belt.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING);

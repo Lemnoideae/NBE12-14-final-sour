@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Mail, Check, RefreshCw, Clock, ArrowRight, Sparkles, CheckCircle2, Inbox, Hourglass, KeyRound, LogIn, LogOut, UserPlus } from 'lucide-react';
 import { CampusLayoutScene } from '../CampusScene';
 import brandLogo from '../../assets/brand/daedaedae-logo-final.png';
@@ -92,18 +92,52 @@ export const TitleArt: React.FC<{ logo?: 'text' | 'image' }> = ({ logo = 'text' 
  * Strip under the title art (plan 5, F1): the schools of the mock league as badges flowing in one loop.
  * Decorative, so the badges are hidden from screen readers; the caption says what they are.
  */
-export const SchoolBelt: React.FC = () => (
-  <div data-testid="school-belt" className="mt-2 flex flex-col items-center gap-1 shrink-0">
-    <p className="font-pixel text-[10px] font-bold text-[#8b5327]">전국 {REAL_UNIVERSITIES.length}개 대학 대항전</p>
-    <div aria-hidden="true" className="w-full overflow-hidden border-y-2 border-[#261608] bg-[#faecc7] py-1">
-      <div className="school-belt-track flex w-max">
-        {[...REAL_UNIVERSITIES, ...REAL_UNIVERSITIES].map((school, i) => (
-          <SchoolBadge key={i} school={school} size="w-6 h-6 text-[11px] mr-1.5" />
-        ))}
+export const SchoolBelt: React.FC<{ motion?: 'loop' | 'limited' }> = ({ motion = 'loop' }) => {
+  const [running, setRunning] = useState(true);
+  const hovering = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const limited = motion === 'limited';
+
+  useEffect(() => {
+    if (!limited) return;
+    setRunning(true);
+    timer.current = setTimeout(() => {
+      timer.current = undefined;
+      if (!hovering.current) setRunning(false);
+    }, 4800);
+    return () => { clearTimeout(timer.current); timer.current = undefined; hovering.current = false; };
+  }, [limited]);
+
+  const replay = () => {
+    clearTimeout(timer.current);
+    setRunning(true);
+    timer.current = setTimeout(() => {
+      timer.current = undefined;
+      if (!hovering.current) setRunning(false);
+    }, 4800);
+  };
+
+  return (
+    <div data-testid="school-belt" className="mt-2 flex flex-col items-center gap-1 shrink-0">
+      <p className="font-pixel text-[10px] font-bold text-[#8b5327]">전국 {REAL_UNIVERSITIES.length}개 대학 대항전</p>
+      <div
+        aria-hidden="true"
+        className="w-full overflow-hidden border-y-2 border-[#261608] bg-[#faecc7] py-1"
+        onPointerEnter={limited ? (event) => { if (event.pointerType !== 'touch') { hovering.current = true; setRunning(true); } } : undefined}
+        onPointerLeave={limited ? (event) => {
+          if (event.pointerType !== 'touch') { hovering.current = false; clearTimeout(timer.current); timer.current = undefined; setRunning(false); }
+        } : undefined}
+        onClick={limited ? replay : undefined}
+      >
+        <div className="school-belt-track flex w-max" data-belt={limited ? (running ? 'running' : 'paused') : undefined}>
+          {[...REAL_UNIVERSITIES, ...REAL_UNIVERSITIES].map((school, i) => (
+            <SchoolBadge key={i} school={school} size="w-6 h-6 text-[11px] mr-1.5" />
+          ))}
+        </div>
       </div>
     </div>
-  </div>
-);
+  );
+};
 
 const formatClock = (seconds: number) =>
   `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}`;

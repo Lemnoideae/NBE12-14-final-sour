@@ -23,8 +23,8 @@ for (const [key, value] of Object.entries({
   HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true,
 })) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 
-const { cleanup, fireEvent, render, screen, within } = await import('@testing-library/react');
-const { EmailStep, TitleArt, TITLE_SCENE_LABEL } = await import('../src/components/onboarding/OnboardingSteps');
+const { act, cleanup, fireEvent, render, screen, within } = await import('@testing-library/react');
+const { EmailStep, SchoolBelt, TitleArt, TITLE_SCENE_LABEL } = await import('../src/components/onboarding/OnboardingSteps');
 const { CampusAmbienceProvider } = await import('../src/hooks/useCampusTimePhase');
 const { CAMPUS_SUN_POSITION, TITLE_LAYOUT, TITLE_LOGO_BOX, validateSceneLayout } = await import('../src/data/campusLayouts');
 const { spriteBox } = await import('../src/data/campusGeometry');
@@ -78,6 +78,57 @@ test('a badge strip under the title shows every school of the mock league in one
   assert.equal(track.children.length, REAL_UNIVERSITIES.length * 2, 'the list is drawn twice so the loop is seamless');
 });
 
+test('limited belt pauses in place, resumes on pointer and resets its replay timer', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const clear = t.mock.method(globalThis, 'clearTimeout');
+  const view = render(React.createElement(SchoolBelt, { motion: 'limited' }));
+  const belt = screen.getByTestId('school-belt');
+  const track = belt.querySelector('.school-belt-track');
+  assert.ok(track);
+  const strip = track.parentElement;
+  assert.ok(strip);
+  const pointer = (type: string, pointerType: string) => fireEvent(strip, Object.assign(new dom.window.MouseEvent(type, { bubbles: true }), { pointerType }));
+  const tick = (ms: number) => act(() => { t.mock.timers.tick(ms); });
+  assert.equal(track.getAttribute('data-belt'), 'running');
+  assert.equal(strip.getAttribute('aria-hidden'), 'true');
+  assertAbsent(strip.getAttribute('role'));
+  assertAbsent(strip.getAttribute('tabindex'));
+  assertAbsent(strip.querySelector('button, a, [tabindex]'));
+  tick(4799);
+  assert.equal(track.getAttribute('data-belt'), 'running');
+  tick(1);
+  assert.equal(track.getAttribute('data-belt'), 'paused');
+  pointer('pointerover', 'touch');
+  assert.equal(track.getAttribute('data-belt'), 'paused');
+  pointer('pointerover', 'mouse');
+  assert.equal(track.getAttribute('data-belt'), 'running');
+  tick(5000);
+  assert.equal(track.getAttribute('data-belt'), 'running');
+  pointer('pointerout', 'mouse');
+  assert.equal(track.getAttribute('data-belt'), 'paused');
+  fireEvent.click(strip);
+  tick(4000);
+  fireEvent.click(strip);
+  tick(4799);
+  assert.equal(track.getAttribute('data-belt'), 'running');
+  tick(1);
+  assert.equal(track.getAttribute('data-belt'), 'paused');
+  fireEvent.click(strip);
+  const clearCount = clear.mock.callCount();
+  view.unmount();
+  assert.equal(clear.mock.callCount(), clearCount + 1, 'unmount clears the pending timer');
+  tick(4800);
+});
+
+test('the mock belt remains an unrestricted loop', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  renderEmailStep();
+  const track = screen.getByTestId('school-belt').querySelector('.school-belt-track');
+  assert.ok(track);
+  act(() => { t.mock.timers.tick(10000); });
+  assertAbsent(track.getAttribute('data-belt'));
+});
+
 test('the image logo replays once per hover or click without making the art a control', () => {
   render(React.createElement(TitleArt, { logo: 'image' }));
   const art = screen.getByTestId('title-art');
@@ -111,6 +162,11 @@ test('the image float ends within five seconds and replay lasts one cycle', () =
   assert.ok(total > 0 && total <= 5, `initial float lasts ${total}s`);
   assert.match(floatRules, /\.animate-logo-float-once\s*\{\s*animation-iteration-count:\s*1;/);
   assert.match(css, /@keyframes logo-float \{\s*0%, 100% \{ transform: translateY\(0\); \}/);
+});
+
+test('paused belt retains its animation position and the loop remains 120 seconds', () => {
+  assert.match(css, /\.school-belt-track\s*\{\s*animation:\s*school-belt 120s linear infinite;/);
+  assert.match(css, /\.school-belt-track\[data-belt="paused"\]\s*\{\s*animation-play-state:\s*paused;/);
 });
 
 test('the logo bounce and badge loop stop for reduced motion', () => {

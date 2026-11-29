@@ -383,6 +383,7 @@
 /* Onboarding title (docs/261110-0837-onboarding_title_screen_plan.md): school badges flow in one loop.
    The list is drawn twice and every badge carries its own right margin, so -50% lands exactly on the copy. */
 .school-belt-track { animation: school-belt 120s linear infinite; }
+.school-belt-track[data-belt="paused"] { animation-play-state: paused; }
 @keyframes school-belt { to { transform: translateX(-50%); } }
 
 @media (prefers-reduced-motion: reduce) {

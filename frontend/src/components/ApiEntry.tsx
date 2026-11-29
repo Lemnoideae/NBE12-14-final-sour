@@ -29,7 +29,7 @@ function GuestLanding({ notice, onNavigate }: {
             <h1 ref={heading} tabIndex={-1} className="sr-only">대대대</h1>
             <div className="guest-title-art">
               <TitleArt logo="image" />
-              <SchoolBelt />
+              <SchoolBelt motion="limited" />
             </div>
             <p>학교 이메일로 인증하고 클릭으로 우리 학교 순위를 끌어올리는 실시간 캠퍼스 대항전. 전국 대학과 겨루며 캠퍼스를 키워 보세요.</p>
             {notice && <p role="status" className="text-sm text-[#792e17]">{notice}</p>}
