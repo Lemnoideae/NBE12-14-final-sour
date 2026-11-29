@@ -82,12 +82,17 @@ type OtherView = AllianceScreen | 'ranking_screens' | 'our_guestbook_screens' | 
   | 'support_guest' | 'my_info' | 'purchase_history' | 'member_support' | 'admin';
 type GameView = ({ mode: 'visiting'; schoolId: SchoolId }
   | { mode: 'shop'; schoolId: SchoolId | null } // Retain the campus under the shop, irrespective of viewport.
-  | { mode: OtherView; schoolId: null }) & { focusCenter?: boolean; allianceEntry?: AllianceEntry };
+  | { mode: OtherView; schoolId: null }) & { focusCenter?: boolean; allianceEntry?: AllianceEntry; historyFromShop?: boolean; openShopOnArrival?: boolean };
 
 const useActivitySource = selectByMode<(myUniversityId: number | null) => UniversityActivitySource | null>({
   api: useApiUniversityActivitySource,
   mock: () => null,
 });
+
+function findShopNavButton() {
+  const nav = document.querySelector('nav[aria-label="주요 메뉴"], nav[aria-label="캠퍼스 메뉴"]');
+  return [...(nav?.querySelectorAll('button') ?? [])].find((button) => button.textContent?.trim() === '상점');
+}
 
 function AppContent() {
   const [view, setView] = useState<GameView>({ mode: 'gameplay', schoolId: null, focusCenter: API_MODE === 'api' });
@@ -149,7 +154,11 @@ function AppContent() {
   else if ((API_MODE === 'api' ? shopOpen : viewMode === 'shop') && purchaseConfirming) visitBlocked = '아이템 구매 확인을 닫은 뒤 방문할 수 있습니다.';
 
   useEffect(() => {
-    if (API_MODE === 'api') { setShopOpen(false); setPurchaseConfirming(false); }
+    if (API_MODE === 'api') {
+      if (view.openShopOnArrival) findShopNavButton()?.focus({ preventScroll: true });
+      setShopOpen(view.openShopOnArrival === true);
+      setPurchaseConfirming(false);
+    }
   }, [view]);
 
   const centerMain = useRef<HTMLElement>(null);
@@ -819,7 +828,11 @@ function AppContent() {
           </div>
         ) : viewMode === 'purchase_history' ? (
           <div className={viewWrap}>
-            <PurchaseHistoryScreenPhone onBack={() => setViewMode('my_info')} onGoToLogin={() => setViewMode('login')} />
+            <PurchaseHistoryScreenPhone backTo={view.historyFromShop ? 'shop' : 'my-info'} onBack={() => {
+              if (!view.historyFromShop) { setViewMode('my_info'); return; }
+              setActiveTab('campus');
+              setView({ mode: 'gameplay', schoolId: null, openShopOnArrival: true });
+            }} onGoToLogin={() => setViewMode('login')} />
           </div>
         ) : viewMode === 'member_support' ? (
           <div className={viewWrap}>
@@ -1001,11 +1014,9 @@ function AppContent() {
         </div>
         </PhoneShellVariantContext.Provider>
         {API_MODE === 'api' && shopOpen && <BottomSheetDialog label="캠퍼스 잡화점" onClose={closeShop}
-          placement={gameLayout === 'wide' ? 'center' : 'sheet'} restoreFocus={() => {
-            const nav = document.querySelector('nav[aria-label="주요 메뉴"], nav[aria-label="캠퍼스 메뉴"]');
-            return [...(nav?.querySelectorAll('button') ?? [])].find((button) => button.textContent?.trim() === '상점') ?? centerMain.current;
-          }}>
-          <ShopScreenPhone embedded onNavigateTab={navigateTab} onConfirmationChange={setPurchaseConfirming} />
+          placement={gameLayout === 'wide' ? 'center' : 'sheet'} restoreFocus={() => findShopNavButton() ?? centerMain.current}>
+          <ShopScreenPhone embedded onNavigateTab={navigateTab} onConfirmationChange={setPurchaseConfirming}
+            onOpenPurchaseHistory={() => setView({ mode: 'purchase_history', schoolId: null, historyFromShop: true })} />
         </BottomSheetDialog>}
         {/* SCRUM-121: one bot check for every screen that sends my campus clicks. */}
         {API_MODE === 'mock' && game.botCheckOpen && <BotCheckDialog onVerified={game.completeBotCheck} onClose={game.closeBotCheck} />}

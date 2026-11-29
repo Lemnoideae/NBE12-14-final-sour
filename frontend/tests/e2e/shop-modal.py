@@ -39,7 +39,10 @@ def run(browser, url, width, visiting, out):
     height = 900 if width == 1440 else 720 if desktop else 844 if width == 390 else 740
     page = browser.new_page(viewport={'width': width, 'height': height}, has_touch=not desktop, reduced_motion='reduce')
     def fixture(route):
-        if '/map/universities' in route.request.url:
+        if '/items/me/history' in route.request.url:
+            data = {'items': [], 'page': 0, 'size': 20, 'totalCount': 0, 'hasNext': False}
+            route.fulfill(status=200, json={'code': 'SUCCESS', 'message': '', 'data': data})
+        elif '/map/universities' in route.request.url:
             data = [{'rank': 1, 'universityId': 5, 'name': '서울대학교', 'logoUrl': None,
                      'totalScore': 1000, 'latitude': None, 'longitude': None}]
             route.fulfill(status=200, json={'code': 'SUCCESS', 'message': '', 'data': data})
@@ -115,7 +118,41 @@ def run(browser, url, width, visiting, out):
             assert last.evaluate('''e => { const r=e.getBoundingClientRect(), p=e.closest('dialog').getBoundingClientRect();
                 return r.bottom <= p.bottom + 1 && r.top >= p.top - 1; }''')
         page.keyboard.press('Escape')
-        print(json.dumps({'width': width, 'height': height, 'visiting': visiting, 'rect': rect, 'keyboard': 'PASS'}, ensure_ascii=False), flush=True)
+        expect(shop).to_be_hidden()
+        tab_to(page, opener)
+        page.keyboard.press('Enter')
+        expect(shop).to_be_visible()
+        history_button = shop.get_by_role('button', name='구매 내역', exact=True)
+        button_rect = history_button.bounding_box()
+        assert button_rect is not None and button_rect['width'] >= 44 and button_rect['height'] >= 44, button_rect
+        heading_rect = shop.get_by_role('heading', name='캠퍼스 잡화점').bounding_box()
+        assert heading_rect is not None
+        balance = shop.get_by_text('보유 기여도 1,000점', exact=True)
+        balance_rect = balance.bounding_box()
+        group_rect = balance.locator('..').bounding_box()
+        assert balance_rect is not None and group_rect is not None
+        if width == 320:
+            assert group_rect['y'] >= heading_rect['y'] + heading_rect['height'], (group_rect, heading_rect)
+        if width == 1440:
+            gap = button_rect['x'] - (balance_rect['x'] + balance_rect['width'])
+            assert 8 <= gap <= 16, gap
+        if not visiting:
+            shop.locator('header').screenshot(path=str(out / f'pi-4b-{width}-shop-header.png'))
+        tab_to(page, history_button)
+        page.keyboard.press('Enter')
+        expect(shop).to_be_hidden()
+        expect(page.get_by_role('heading', name='아이템 구매 내역', level=1)).to_be_visible()
+        back = page.get_by_role('button', name='상점으로 돌아가기')
+        tab_to(page, back)
+        page.keyboard.press('Enter')
+        expect(shop).to_be_visible()
+        expect(shop.get_by_role('button', name='✕ 닫기' if desktop else '▼ 터치하여 닫기')).to_be_focused()
+        expect(page.locator('[data-game-layout="my-campus"]')).to_have_count(1)
+        expect(page.get_by_test_id('visit-tag')).to_have_count(0)
+        page.keyboard.press('Escape')
+        expect(shop).to_be_hidden()
+        expect(page.get_by_role('navigation', name='캠퍼스 메뉴' if desktop else '주요 메뉴').get_by_role('button', name='상점', exact=True)).to_be_focused()
+        print(json.dumps({'width': width, 'height': height, 'visiting': visiting, 'rect': rect, 'history_button': button_rect, 'balance': balance_rect, 'group': group_rect, 'keyboard': 'PASS'}, ensure_ascii=False), flush=True)
     finally:
         page.close()
 

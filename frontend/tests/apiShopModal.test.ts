@@ -5,6 +5,7 @@ import React from 'react';
 import { JSDOM } from 'jsdom';
 import { installDialogStub } from './helpers/dialogStub';
 import { stubMatchMedia } from './helpers/matchMedia';
+import { assertAbsent, assertSameNode } from './helpers/domAssert';
 
 const assets = registerHooks({ load(url, context, nextLoad) {
   if (/\/api\/mode\.ts$/.test(url)) return { format: 'module', source: 'export const API_MODE = "api"; export function selectByMode(impl) { return impl.api; }', shortCircuit: true };
@@ -150,6 +151,41 @@ test('구매 요청 중 상점을 닫아도 응답을 처리하고 다시 연 �
   fireEvent.click(opener);
   const reopened = await screen.findByRole('dialog', { name: '캠퍼스 잡화점' });
   assert.ok(await within(reopened).findByText(/아메리카노 구매 완료/));
+});
+
+test('상점 기여도 심볼과 구매 내역 왕복, 닫은 뒤 초점 복귀', async () => {
+  mount();
+  const opener = screen.getByRole('navigation', { name: '주요 메뉴' }).querySelector('button')!;
+  opener.focus(); fireEvent.click(opener);
+  const shop = await screen.findByRole('dialog', { name: '캠퍼스 잡화점' });
+  const balance = within(shop).getByText('보유 기여도 1,000점');
+  assert.equal(balance.querySelectorAll('svg[aria-hidden="true"]').length, 1);
+  assert.equal(balance.firstElementChild?.tagName.toLowerCase(), 'svg');
+  fireEvent.click(within(shop).getByRole('button', { name: '구매 내역' }));
+  assert.equal(shop.isConnected, false);
+  await screen.findByRole('heading', { name: '아이템 구매 내역', level: 1 });
+  fireEvent.click(screen.getByRole('button', { name: '상점으로 돌아가기' }));
+  const reopened = await screen.findByRole('dialog', { name: '캠퍼스 잡화점' });
+  assertSameNode(document.activeElement, within(reopened).getByRole('button', { name: /닫기/ }));
+  fireEvent(reopened, new dom.window.Event('cancel', { cancelable: true }));
+  assert.equal(document.activeElement === document.body, false);
+  assert.equal(document.activeElement?.textContent?.trim(), '상점');
+  assert.ok(screen.getByRole('button', { name: '캠퍼스 클릭 영역' }));
+});
+
+test('방문 중 상점에서 구매 내역을 보면 돌아올 때 내 캠퍼스를 연다', async () => {
+  const wide = Object.assign(new dom.window.EventTarget(), { matches: true });
+  mount(wide);
+  const list = await screen.findByRole('region', { name: '학교 목록' });
+  fireEvent.click(await within(list).findByRole('button', { name: '서울대학교' }));
+  fireEvent.click(within(list).getByRole('button', { name: '서울대학교 방문' }));
+  await screen.findByTestId('visit-tag');
+  fireEvent.click(within(screen.getByRole('navigation', { name: '캠퍼스 메뉴' })).getByRole('button', { name: '상점' }));
+  fireEvent.click(within(await screen.findByRole('dialog', { name: '캠퍼스 잡화점' })).getByRole('button', { name: '구매 내역' }));
+  fireEvent.click(await screen.findByRole('button', { name: '상점으로 돌아가기' }));
+  await screen.findByRole('dialog', { name: '캠퍼스 잡화점' });
+  assertAbsent(screen.queryByTestId('visit-tag'));
+  assert.ok(document.querySelector('[data-game-layout="my-campus"]'));
 });
 
 test('세션 종료는 상점 대화상자를 닫는다', async () => {

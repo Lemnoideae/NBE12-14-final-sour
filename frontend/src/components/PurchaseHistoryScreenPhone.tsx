@@ -11,15 +11,18 @@ import { PhoneShell } from './PhoneShell';
 const BUTTON = 'pixel-plaque plaque-wood min-h-11 min-w-11 px-3 py-2 text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default';
 const dateFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' });
 
-export function PurchaseHistoryScreenPhone({ onBack, onGoToLogin }: { onBack: () => void; onGoToLogin: () => void }) {
+export function PurchaseHistoryScreenPhone({ onBack, onGoToLogin, backTo = 'my-info' }: {
+  onBack: () => void; onGoToLogin: () => void; backTo?: 'shop' | 'my-info';
+}) {
+  const backLabel = backTo === 'shop' ? '상점으로' : '내 정보로';
   const signedIn = useAuthSession().status === 'signed-in';
   const me = useMyInfo();
   if (signedIn && !me.data) return <LoadNotice status={me.isError ? 'failed' : 'loading'} name="내 정보"
-    failureDetail={errorMessage(me.error)} onRetry={() => void me.refetch()} onBack={onBack} backLabel="내 정보로" />;
+    failureDetail={errorMessage(me.error)} onRetry={() => void me.refetch()} onBack={onBack} backLabel={backLabel} />;
   return (
     <PhoneShell>
       <header className="bg-[#faecc7] border-b-2 border-[#261608] p-2 flex items-center gap-3 shrink-0 font-pixel text-[#261608]">
-        <button type="button" onClick={onBack} className={BUTTON} aria-label="내 정보로 돌아가기">
+        <button type="button" onClick={onBack} className={BUTTON} aria-label={`${backLabel} 돌아가기`}>
           <ChevronLeft className="w-4 h-4 inline" aria-hidden="true" /> 뒤로
         </button>
         <h1 className="text-sm font-black">아이템 구매 내역</h1>

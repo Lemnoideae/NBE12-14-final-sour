@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, Store, X } from 'lucide-react';
+import { AlertTriangle, Award, Check, ReceiptText, Store, X } from 'lucide-react';
 import { soundManager } from '../utils/sound';
 import { BottomNav, NavTab } from './BottomNav';
 import { type MockStoreItem } from '../data/gameRules';
@@ -13,6 +13,7 @@ import { PhoneShell } from './PhoneShell';
 interface ShopScreenPhoneProps {
   embedded?: boolean;
   onConfirmationChange?: (confirming: boolean) => void;
+  onOpenPurchaseHistory?: () => void;
   onNavigateTab: (tab: NavTab) => void;
 }
 
@@ -33,7 +34,13 @@ export function ShopScreenPhone(props: ShopScreenPhoneProps) {
     <ShopFrame embedded={props.embedded ?? false}>
       <header className="flex flex-wrap items-center justify-between gap-2 border-b-3 border-[#261608] bg-[#8b5327] px-3 py-2 font-pixel text-[#fef3c7]">
         <h2 className="flex items-center gap-1.5 text-sm font-black"><Store aria-hidden="true" className="size-4 shrink-0" />캠퍼스 잡화점</h2>
-        <p className="border-2 border-[#261608] bg-[#fdf5df] px-2 py-1 text-xs font-bold text-[#261608]">보유 기여도 {shop.balance?.toLocaleString('ko-KR') ?? '—'}점</p>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <p className="inline-flex items-center gap-1 border-2 border-[#261608] bg-[#fdf5df] px-2 py-1 text-xs font-bold text-[#261608]"><Award aria-hidden="true" className="size-4 shrink-0" />보유 기여도 {shop.balance?.toLocaleString('ko-KR') ?? '—'}점</p>
+          {props.onOpenPurchaseHistory && <button type="button" onClick={props.onOpenPurchaseHistory}
+            className="pixel-plaque plaque-parchment min-h-11 min-w-11 px-3 py-2 inline-flex items-center gap-1 text-xs font-bold cursor-pointer">
+            <ReceiptText aria-hidden="true" className="size-4 shrink-0" />구매 내역
+          </button>}
+        </div>
       </header>
       <div className="dither-wood bg-[#6e3d16] p-2.5">
         <ApiItemShop shop={shop} onConfirmationChange={props.onConfirmationChange} />

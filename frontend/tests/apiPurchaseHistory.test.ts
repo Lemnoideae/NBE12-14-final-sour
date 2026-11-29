@@ -28,6 +28,8 @@ const { userKeys } = await import('../src/api/users');
 const { ApiSessionWatcher } = await import('../src/components/onboarding/ApiLoginPhone');
 const { PurchaseHistoryScreenPhone } = await import('../src/components/PurchaseHistoryScreenPhone');
 const { MyInfoScreenPhone } = await import('../src/components/MyInfoScreenPhone');
+const { ShopScreenPhone } = await import('../src/components/ShopScreenPhone');
+const { MockGameProvider } = await import('../src/hooks/useMockGame');
 const { useApiItemShopController } = await import('../src/hooks/useItemShop');
 const clients: Array<ReturnType<typeof createQueryClient>> = [];
 afterEach(() => { cleanup(); for (const client of clients.splice(0)) client.clear(); });
@@ -47,7 +49,8 @@ const gate = { upgradeBlocked: false, beginUpgrade: () => () => undefined };
 function Controller() { shop = useApiItemShopController(gate); return null; }
 interface Call { path: string; auth: string | null; signal?: AbortSignal | null; method?: string }
 function mount(options: { signedIn?: boolean; history?: (page: number, call: Call) => Promise<Response>;
-  buy?: () => Promise<Response>; profileScreen?: boolean; strict?: boolean; faults?: ApiFaults } = {}) {
+  buy?: () => Promise<Response>; profileScreen?: boolean; strict?: boolean; faults?: ApiFaults;
+  noProfile?: boolean; backTo?: 'shop' | 'my-info' } = {}) {
   let profile = ME;
   let rows = [ROW];
   let effect: ActiveItemEffect | null = null;
@@ -57,7 +60,7 @@ function mount(options: { signedIn?: boolean; history?: (page: number, call: Cal
     const call = { path: url.pathname + url.search, auth: new Headers(init?.headers).get('Authorization'), signal: init?.signal, method: init?.method };
     calls.push(call);
     if (url.pathname.endsWith('/history')) return options.history ? options.history(Number(url.searchParams.get('page')), call) : ok(pageOf(rows));
-    if (url.pathname.endsWith('/users/me')) return ok(profile);
+    if (url.pathname.endsWith('/users/me')) return options.noProfile ? new Promise<Response>(() => {}) : ok(profile);
     if (url.pathname.endsWith('/auth/reissue')) return options.signedIn === false ? fail(401, 'AUTH_INVALID_REFRESH_TOKEN') : ok({ accessToken: 'member-a', expiresInSeconds: 3600 });
     if (url.pathname.endsWith('/items')) return ok([{ id: 801, name: '기록 커피', content: '커피', type: 'MULTIPLIER', payType: 'CONTRIBUTION', price: 70, durationSeconds: 60 }]);
     if (url.pathname.endsWith('/items/me/active')) return ok(effect);
@@ -65,9 +68,13 @@ function mount(options: { signedIn?: boolean; history?: (page: number, call: Cal
     throw new Error(`Unexpected path: ${url.pathname}`);
   }) as typeof fetch });
   const queryClient = createQueryClient(); clients.push(queryClient);
-  if (options.signedIn !== false) { client.session.signIn('member-a'); queryClient.setQueryData(userKeys.me, profile); }
+  if (options.noProfile) {
+    const defaults = queryClient.getDefaultOptions();
+    queryClient.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, gcTime: Infinity } });
+  }
+  if (options.signedIn !== false) { client.session.signIn('member-a'); if (!options.noProfile) queryClient.setQueryData(userKeys.me, profile); }
   const ui = options.profileScreen ? React.createElement(MyInfoScreenPhone, { onBack: () => navigation.push('back'), onGoToLogin: () => navigation.push('login'), onOpenPurchaseHistory: () => navigation.push('history') })
-    : React.createElement(PurchaseHistoryScreenPhone, { onBack: () => navigation.push('back'), onGoToLogin: () => navigation.push('login') });
+    : React.createElement(PurchaseHistoryScreenPhone, { onBack: () => navigation.push('back'), onGoToLogin: () => navigation.push('login'), backTo: options.backTo });
   render(React.createElement(options.strict ? React.StrictMode : React.Fragment, null,
     React.createElement(ApiProvider, { client, queryClient, children: React.createElement(React.Fragment, null,
       React.createElement(ApiSessionWatcher, { onEnded: () => navigation.push('ended') }),
@@ -146,6 +153,18 @@ test('비회원은 내역 조회 없이 로그인 안내, 뒤로가기로 내 �
   const f = mount({ signedIn: false }); await screen.findByText('구매 내역을 보려면 로그인해 주세요.');
   fireEvent.click(screen.getByRole('button', { name: '로그인' })); fireEvent.click(screen.getByRole('button', { name: '내 정보로 돌아가기' }));
   assert.deepEqual(f.navigation, ['login', 'back']); assert.equal(f.historyCalls().length, 0);
+});
+
+test('상점에서 진입한 내역의 프로필 로딩 안내도 상점으로 돌아간다', () => {
+  const f = mount({ noProfile: true, backTo: 'shop' });
+  fireEvent.click(screen.getByRole('button', { name: '상점으로' }));
+  assert.deepEqual(f.navigation, ['back']);
+});
+
+test('목업 상점에는 구매 내역 버튼을 추가하지 않는다', () => {
+  render(React.createElement(MockGameProvider, { children: React.createElement(ShopScreenPhone, { onNavigateTab: () => {}, onOpenPurchaseHistory: () => {} }) }));
+  assert.ok(screen.getByText('원목 선반 진열대'));
+  assertAbsent(screen.queryByRole('button', { name: '구매 내역' }));
 });
 
 test('내 정보에 실제 구매 내역 진입 버튼을 노출한다', async () => {
