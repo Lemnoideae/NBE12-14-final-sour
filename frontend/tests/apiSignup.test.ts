@@ -3,7 +3,7 @@ import { after, afterEach, test } from 'node:test';
 import { registerHooks } from 'node:module';
 import React from 'react';
 import { JSDOM } from 'jsdom';
-import { assertAbsent } from './helpers/domAssert';
+import { assertAbsent, assertSameNode } from './helpers/domAssert';
 
 // API-mode sign-up screen (SCRUM-151) against a fake backend: success, wrong code, duplicate nickname, password
 // rules and an expired sign-up token. jsdom checks the flow; the real backend run is the browser check.
@@ -31,6 +31,8 @@ const { createApiClient } = await import('../src/api/client');
 const { createApiFaults } = await import('../src/api/faults');
 const { createQueryClient } = await import('../src/api/queryClient');
 const { ApiSignupPhone } = await import('../src/components/onboarding/ApiSignupPhone');
+const { MockRequestProvider } = await import('../src/hooks/useMockRequest');
+const { ApiEntry } = await import('../src/components/ApiEntry');
 
 const queryClients: Array<ReturnType<typeof createQueryClient>> = [];
 afterEach(() => {
@@ -60,8 +62,10 @@ const fail = (status: number, code: string, message: string) => json(status, { c
 type Handler = (body: Record<string, unknown>, url: URL) => Response | Promise<Response>;
 
 /** A backend that answers like the real one for the calls the screen makes; tests override single routes. */
-function mount(overrides: Record<string, Handler> = {}) {
+function mount(overrides: Record<string, Handler> = {}, entry = false) {
   const routes: Record<string, Handler> = {
+    'POST /api/v1/auth/reissue': () => fail(401, 'AUTH_INVALID_REFRESH_TOKEN', '로그인이 만료되었습니다.'),
+    'GET /api/v1/rankings/universities': () => ok({ items: [], page: 0, size: 10, totalCount: 0, hasNext: false, myUniversity: null }),
     'POST /api/v1/auth/email/code': () => ok({ university: HANYANG, expiresInSeconds: 300 }),
     'POST /api/v1/auth/email/verify': (body) => (body.code === RIGHT_CODE
       ? ok({ signupToken: 'signup-token', university: HANYANG, expiresInSeconds: 1800 })
@@ -86,13 +90,19 @@ function mount(overrides: Record<string, Handler> = {}) {
     return handler ? handler(body, url) : fail(404, 'COMMON_NOT_FOUND', '없음');
   }) as typeof globalThis.fetch;
   const queryClient = createQueryClient();
+  // An in-flight query can settle after teardown and schedule its five-minute GC timer again.
+  // These tests exercise the signup clock, not query-cache eviction.
+  const defaults = queryClient.getDefaultOptions();
+  queryClient.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, gcTime: Infinity } });
   queryClients.push(queryClient);
   const goneToCampus: string[] = [];
   const client = createApiClient({ fetch, faults: createApiFaults({ delayMs: 0, failDelayMs: 0 }) });
   render(React.createElement(ApiProvider, {
     client,
     queryClient,
-    children: React.createElement(ApiSignupPhone, {
+    children: entry ? React.createElement(MockRequestProvider, {
+      children: React.createElement(ApiEntry, { children: React.createElement('h1', null, '내 캠퍼스') }),
+    }) : React.createElement(ApiSignupPhone, {
       onGoToCampus: () => goneToCampus.push('campus'),
       onGoToLogin: () => goneToCampus.push('login'),
     }),
@@ -100,8 +110,18 @@ function mount(overrides: Record<string, Handler> = {}) {
   return { client, calls, routes: () => calls.map((call) => call.route), goneToCampus };
 }
 
+const formScope = () => {
+  const panel = screen.queryByRole('tabpanel');
+  return panel ? within(panel) : screen;
+};
+
+async function selectAuthTab(name: '로그인' | '회원가입') {
+  fireEvent.click(await screen.findByRole('tab', { name }));
+  return within(screen.getByRole('tabpanel', { name }));
+}
+
 async function requestCode(email = 'student@hanyang.ac.kr') {
-  fireEvent.change(screen.getByLabelText('학교 이메일 주소'), { target: { value: email } });
+  fireEvent.change(formScope().getByLabelText('학교 이메일 주소'), { target: { value: email } });
   fireEvent.click(screen.getByRole('button', { name: '인증 코드 받기' }));
 }
 
@@ -113,8 +133,8 @@ async function enterCode(code: string) {
 
 async function setPassword(password = PASSWORD, confirm = password) {
   await screen.findByTestId('password-step');
-  fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: password } });
-  fireEvent.change(screen.getByLabelText('비밀번호 확인'), { target: { value: confirm } });
+  fireEvent.change(formScope().getByLabelText('비밀번호'), { target: { value: password } });
+  fireEvent.change(formScope().getByLabelText('비밀번호 확인'), { target: { value: confirm } });
   fireEvent.click(screen.getByRole('button', { name: '다음' }));
 }
 
@@ -242,6 +262,107 @@ for (const scenario of ['경고 경계와 두 단계', '만료 시 가입 요청
         }
       }
     } finally { Date.now = originalNow; }
+  });
+}
+
+test('SCRUM-342: 숨긴 회원가입 탭은 코드·이메일과 시계를 보존하고 토큰이 만료되면 이메일 단계로 복귀한다', async () => {
+  const originalNow = Date.now;
+  const start = originalNow();
+  let time = start;
+  const setTime = (value: number) => { time = value; };
+  Date.now = () => time;
+  try {
+    const { routes } = mount({}, true);
+    const email = 'student@hanyang.ac.kr';
+    await selectAuthTab('회원가입');
+    await requestCode(email);
+    const step = await screen.findByTestId('code-step');
+    const firstDigit = within(step).getByLabelText<HTMLInputElement>('인증 코드 1번째 자리');
+    fireEvent.change(firstDigit, { target: { value: '1' } });
+    await selectAuthTab('로그인');
+    assertAbsent(screen.queryByRole('tabpanel', { name: '회원가입' }));
+    await advanceClock(2000, setTime, start);
+    const signup = await selectAuthTab('회원가입');
+    assertSameNode(signup.getByTestId('code-step'), step);
+    assert.equal(firstDigit.value, '1');
+    assert.ok(signup.getByText(email) !== null);
+    assert.match(signup.getByTestId('code-remaining').textContent ?? '', /04:58/);
+    assert.equal(routes().filter((route) => route.endsWith('/email/code')).length, 1);
+
+    await enterCode(RIGHT_CODE);
+    await screen.findByTestId('password-step');
+    const login = await selectAuthTab('로그인');
+    await advanceClock(1802000, setTime, start);
+    assertAbsent(login.queryByRole('alert'), '숨긴 회원가입 만료 메시지는 로그인 패널에 나타나지 않는다');
+    const returned = await selectAuthTab('회원가입');
+    assert.equal(returned.getByLabelText<HTMLInputElement>('학교 이메일 주소').value, email);
+    assert.match(returned.getByRole('alert').textContent ?? '', /가입 가능 시간.*지났/);
+    assertAbsent(returned.queryByTestId('password-step'));
+  } finally { Date.now = originalNow; }
+});
+
+test('SCRUM-342: 가입 코드 발급 뒤 직접 로그인하면 캠퍼스로 들어가고 로그아웃 뒤 가입은 초기화된다', async () => {
+  const { client, routes } = mount({}, true);
+  await selectAuthTab('회원가입');
+  await requestCode('new@hanyang.ac.kr');
+  await screen.findByTestId('code-step');
+
+  const login = await selectAuthTab('로그인');
+  fireEvent.change(login.getByLabelText('학교 이메일 주소'), { target: { value: 'member@hanyang.ac.kr' } });
+  fireEvent.change(login.getByLabelText('비밀번호'), { target: { value: PASSWORD } });
+  fireEvent.click(login.getByRole('button', { name: '로그인하기' }));
+  await screen.findByRole('heading', { name: '내 캠퍼스' });
+  assertAbsent(screen.queryByRole('tablist'));
+  assert.equal(routes().filter((route) => route.endsWith('/auth/login')).length, 1);
+  assert.equal(routes().filter((route) => route.endsWith('/auth/signup')).length, 0);
+
+  await act(async () => { client.session.signOut(); });
+  assert.equal(screen.getByRole('tab', { name: '로그인' }).getAttribute('aria-selected'), 'true');
+  const signup = await selectAuthTab('회원가입');
+  assert.equal(signup.getByLabelText<HTMLInputElement>('학교 이메일 주소').value, '');
+  assertAbsent(signup.queryByTestId('code-step'));
+});
+
+for (const result of ['success', 'failure', 'session-ended'] as const) {
+  test(`SCRUM-342: 회원가입 완료 탭과 세션 흐름 (${result})`, async () => {
+    const { client, routes } = mount(result === 'failure' ? {
+      'POST /api/v1/auth/login': () => fail(401, 'AUTH_INVALID_CREDENTIALS', '로그인 실패'),
+    } : {}, true);
+    await selectAuthTab('회원가입');
+    await requestCode(); await enterCode(RIGHT_CODE); await setPassword(); await fillProfile('새내기');
+    fireEvent.click(screen.getByRole('button', { name: /입학하기/ }));
+    await screen.findByRole('heading', { name: '한양대학교 입학을 환영합니다!' });
+    assertAbsent(screen.queryByRole('heading', { name: '내 캠퍼스' }));
+    assert.equal(routes().filter((route) => route.endsWith('/auth/login')).length, 1);
+
+    if (result === 'failure') {
+      assert.match(formScope().getByRole('status').textContent ?? '', /다시 로그인해 주세요/);
+      fireEvent.click(formScope().getByRole('button', { name: '캠퍼스로 이동' }));
+      const login = within(screen.getByRole('tabpanel', { name: '로그인' }));
+      assertSameNode(document.activeElement, login.getByLabelText('학교 이메일 주소'));
+      assertAbsent(screen.queryByRole('heading', { name: '내 캠퍼스' }));
+      const signup = await selectAuthTab('회원가입');
+      assert.ok(signup.getByLabelText('학교 이메일 주소') !== null);
+    } else {
+      const login = await selectAuthTab('로그인');
+      assert.match(login.getByRole('status').textContent ?? '', /회원가입 탭에서 ‘캠퍼스로 이동’을 눌러 주세요/);
+      assertAbsent(login.queryByRole('button', { name: '캠퍼스로 이동' }));
+      const signup = await selectAuthTab('회원가입');
+      if (result === 'session-ended') {
+        await act(async () => { client.session.close('password-changed'); });
+        assert.ok(screen.getByRole('tabpanel', { name: '로그인' }) !== null);
+        assert.ok(screen.getByText(/새 비밀번호로 다시 로그인/) !== null);
+        const reset = await selectAuthTab('회원가입');
+        assert.ok(reset.getByLabelText('학교 이메일 주소') !== null);
+        assertAbsent(reset.queryByRole('button', { name: '캠퍼스로 이동' }));
+      } else {
+        fireEvent.click(signup.getByRole('button', { name: '캠퍼스로 이동' }));
+        await screen.findByRole('heading', { name: '내 캠퍼스' });
+        assertAbsent(screen.queryByRole('tablist'));
+        await act(async () => { client.session.signOut(); });
+        assert.equal(screen.getByRole('tab', { name: '로그인' }).getAttribute('aria-selected'), 'true');
+      }
+    }
   });
 }
 

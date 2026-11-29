@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type SubmitEvent, type ReactNode } from 'react';
-import { ChevronDown, Heart } from 'lucide-react';
+import { BookOpen, ChevronDown, Heart, List, MapPin, RefreshCw } from 'lucide-react';
 import { useAuthSession } from '../api/ApiProvider';
 import { errorMessage, isApiError } from '../api/errors';
 import { mergeGuestbookPages, useCreateGuestbook, useGuestbookPages, useSetGuestbookLike, validateGuestbookContent, type GuestbookItem, type GuestbookLike } from '../api/guestbooks';
@@ -18,7 +18,7 @@ const dateFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', da
 function Frame({ title, onClose, children }: { title: string; onClose?: () => void; children: ReactNode }) {
   return <section className="h-full w-full min-w-0 flex flex-col bg-[#fdf5df] text-[#261608] font-pixel border-t-4 border-[#261608]">
     <header className="flex items-center justify-between gap-2 px-3 py-1 border-b-2 border-[#261608] bg-[#faecc7] shrink-0">
-      <div className="min-w-0"><h2 className="font-bold text-sm break-words">{title} 방명록</h2><p className="text-[10px]">다른 학교 학생들이 남긴 응원 · 최신순</p></div>
+      <div className="min-w-0"><h2 className="font-bold text-sm break-words flex items-start gap-1"><BookOpen aria-hidden="true" className="size-4 shrink-0" /><span className="min-w-0 break-words">{title} 방명록</span></h2><p className="text-[10px]">다른 학교 학생들이 남긴 응원 · 최신순</p></div>
       {onClose && <button type="button" aria-label="방명록 닫기" className={buttonClass} onClick={onClose}><ChevronDown aria-hidden className="w-4 h-4" /></button>}
     </header>
     {children}
@@ -105,8 +105,12 @@ function GuestbookContents({ universityId, title, member, onClose, onGoToMap, on
   const writeError = write.isError ? guestbookWriteError(write.error) : '';
   return <Frame title={title} onClose={onClose}>
     <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 flex flex-col gap-3 text-xs" aria-busy={list.isFetching}>
-      <div className="flex items-center justify-between gap-2"><span>불러온 글 {items.length}개</span>
-        <button type="button" className={buttonClass} disabled={list.isFetching} onClick={() => void list.refetch()}>방명록 새로고침</button></div>
+      <div className="flex items-center justify-between gap-2"><span className="inline-flex items-center gap-1"><List aria-hidden="true" className="size-4 shrink-0" />불러온 글 {items.length}개</span>
+        <button type="button" className={`${buttonClass} flex items-center gap-1`} disabled={list.isFetching} onClick={() => void list.refetch()}>
+          <RefreshCw className="size-4 shrink-0" aria-hidden="true" />
+          방명록 새로고침
+        </button>
+      </div>
       <p className="text-[#8b5327] text-[10px]">좋아요는 로그인 후 이용할 수 있습니다. 좋아요 수와 내 상태는 서버 조회값입니다.</p>
       {list.isPending && <p role="status">방명록을 불러오고 있습니다.</p>}
       {list.isError && <div role="alert">{errorMessage(list.error)}
@@ -135,7 +139,7 @@ function GuestbookContents({ universityId, title, member, onClose, onGoToMap, on
     </div>
     <div className="shrink-0 max-h-[50%] overflow-y-auto border-t-2 border-[#261608] bg-[#faecc7] p-3 text-xs">
       {!member && <div><p>방명록을 작성하려면 로그인해 주세요.</p>{onGoToLogin && <button type="button" className={buttonClass} onClick={onGoToLogin}>로그인</button>}</div>}
-      {ownSchool && <div><p>우리 학교에는 글을 남길 수 없어요. 다른 학교에 응원을 남겨 보세요.</p>{onGoToMap && <button type="button" className={buttonClass} onClick={onGoToMap}>지도로 이동</button>}</div>}
+      {ownSchool && <div><p>우리 학교에는 글을 남길 수 없어요. 다른 학교에 응원을 남겨 보세요.</p>{onGoToMap && <div className="flex justify-end"><button type="button" className="pixel-plaque plaque-red px-3 min-h-11 font-pixel text-xs inline-flex items-center gap-1" onClick={onGoToMap}><MapPin aria-hidden="true" className="size-4 shrink-0" />지도로 이동</button></div>}</div>}
       {member && !ownSchool && <form aria-label="방명록 작성" onSubmit={submit} noValidate className="flex flex-col gap-2">
             <label htmlFor={`${id}-content`}>방명록 내용 (필수 · 500자 이하)</label>
             <textarea ref={inputRef} id={`${id}-content`} name="content" required rows={2} disabled={write.isPending}

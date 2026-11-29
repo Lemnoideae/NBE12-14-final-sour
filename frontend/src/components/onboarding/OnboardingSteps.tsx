@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { Mail, Check, RefreshCw, Clock, ArrowRight, Sparkles, CheckCircle2, Inbox, Hourglass, KeyRound, LogIn, LogOut } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Mail, Check, RefreshCw, Clock, ArrowRight, Sparkles, CheckCircle2, Inbox, Hourglass, KeyRound, LogIn, LogOut, UserPlus } from 'lucide-react';
 import { CampusLayoutScene } from '../CampusScene';
 import brandLogo from '../../assets/brand/daedaedae-logo-final.png';
 import { PhoneShell } from '../PhoneShell';
@@ -45,46 +45,97 @@ const SchoolBadge: React.FC<{ school: OnboardingSchool; size?: string }> = ({ sc
 
 /** Accessible name of the title scene; the logo text stays readable on its own. */
 export const TITLE_SCENE_LABEL = '타이틀 그림: 시계탑 캠퍼스로 걸어 들어가는 새내기들';
+/** Initial automatic motion stays under five seconds (WCAG 2.2.2). */
+export const TITLE_MOTION_MS = 4800;
 
-/**
- * Square title art (docs/261110-0837-onboarding_title_screen_plan.md 4): the text logo in a tall sky over
- * the composed title scene, pinned to day so the logo always reads against a light sky.
- */
-const TitleArt: React.FC = () => (
-  <div data-testid="title-art" className="w-full aspect-square relative border-3 border-[#261608] shadow-[3px_3px_0px_#261608] overflow-hidden bg-[#5db6ee] shrink-0">
-    <CampusLayoutScene layout={TITLE_LAYOUT} phase="day" testId="title-scene" label={TITLE_SCENE_LABEL} className="absolute inset-0 block w-full h-full" />
-    <div className="absolute inset-x-0 top-0 pt-[5%] flex flex-col items-center z-10 pointer-events-none">
-      <div className="animate-logo-bounce flex flex-col items-center">
-        <p
-          className="font-pixel text-4xl sm:text-5xl font-black text-[#facc15] tracking-wider select-none leading-none"
-          style={{ textShadow: '3px 3px 0px #261608, -2px -2px 0px #261608, 2px -2px 0px #261608, -2px 2px 0px #261608, 0px 4px 0px #e11d48' }}
+export const AUTH_ENTRY_ICON_CLASS = 'size-4 shrink-0';
+export const AUTH_ENTRY_ICONS = { login: LogIn, signup: UserPlus };
+
+/** Square title art pinned to day; mock onboarding keeps its original text logo. */
+export const TitleArt: React.FC<{ logo?: 'text' | 'image' }> = ({ logo = 'text' }) => {
+  const [replay, setReplay] = useState(0);
+  const imageLogo = logo === 'image';
+  const replayFloat = () => setReplay((count) => count + 1);
+
+  return (
+    <div
+      data-testid="title-art"
+      className="w-full aspect-square relative border-3 border-[#261608] shadow-[3px_3px_0px_#261608] overflow-hidden bg-[#5db6ee] shrink-0"
+      onPointerEnter={imageLogo ? (event) => { if (event.pointerType !== 'touch') replayFloat(); } : undefined}
+      onClick={imageLogo ? replayFloat : undefined}
+    >
+      <CampusLayoutScene layout={TITLE_LAYOUT} phase="day" testId="title-scene" label={TITLE_SCENE_LABEL} className="absolute inset-0 block w-full h-full" />
+      <div className="absolute inset-x-0 top-0 pt-[5%] flex flex-col items-center z-10 pointer-events-none">
+        {/* Restart only the logo wrapper; the scene and the belt stay mounted. */}
+        <div
+          key={imageLogo ? replay : 'text'}
+          className={`flex flex-col items-center ${imageLogo ? `animate-logo-float w-[70%]${replay > 0 ? ' animate-logo-float-once' : ''}` : 'animate-logo-bounce'}`}
         >
-          대대대
-        </p>
-        <span className="font-pixel text-[11px] font-bold text-[#ffffff] bg-[#e11d48] border-2 border-[#261608] px-2 py-0.5 mt-1 shadow-[2px_2px_0px_#261608]">
-          전국 대학 대항전 픽셀 클리커
-        </span>
+          {imageLogo ? (
+            <img src={brandLogo} alt="대대대" width={1200} height={672} fetchPriority="high" className="block h-auto w-full" />
+          ) : (
+            <p
+              className="font-pixel text-4xl sm:text-5xl font-black text-[#facc15] tracking-wider select-none leading-none"
+              style={{ textShadow: '3px 3px 0px #261608, -2px -2px 0px #261608, 2px -2px 0px #261608, -2px 2px 0px #261608, 0px 4px 0px #e11d48' }}
+            >
+              대대대
+            </p>
+          )}
+          <span className="font-pixel text-[11px] font-bold text-[#ffffff] bg-[#e11d48] border-2 border-[#261608] px-2 py-0.5 mt-1 shadow-[2px_2px_0px_#261608]">
+            전국 대학 대항전 픽셀 클리커
+          </span>
+        </div>
       </div>
     </div>
-  </div>
-);
+  );
+};
 
 /**
  * Strip under the title art (plan 5, F1): the schools of the mock league as badges flowing in one loop.
  * Decorative, so the badges are hidden from screen readers; the caption says what they are.
  */
-const SchoolBelt: React.FC = () => (
-  <div data-testid="school-belt" className="mt-2 flex flex-col items-center gap-1 shrink-0">
-    <p className="font-pixel text-[10px] font-bold text-[#8b5327]">전국 {REAL_UNIVERSITIES.length}개 대학 대항전</p>
-    <div aria-hidden="true" className="w-full overflow-hidden border-y-2 border-[#261608] bg-[#faecc7] py-1">
-      <div className="school-belt-track flex w-max">
-        {[...REAL_UNIVERSITIES, ...REAL_UNIVERSITIES].map((school, i) => (
-          <SchoolBadge key={i} school={school} size="w-6 h-6 text-[11px] mr-1.5" />
-        ))}
+export const SchoolBelt: React.FC<{ motion?: 'loop' | 'limited' }> = ({ motion = 'loop' }) => {
+  const [running, setRunning] = useState(true);
+  const hovering = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const limited = motion === 'limited';
+
+  const runFor = useCallback(() => {
+    clearTimeout(timer.current);
+    setRunning(true);
+    timer.current = setTimeout(() => {
+      timer.current = undefined;
+      if (!hovering.current) setRunning(false);
+    }, TITLE_MOTION_MS);
+  }, []);
+
+  useEffect(() => {
+    if (!limited) return;
+    runFor();
+    return () => { clearTimeout(timer.current); timer.current = undefined; hovering.current = false; };
+  }, [limited, runFor]);
+
+  return (
+    <div data-testid="school-belt" className="mt-2 flex flex-col items-center gap-1 shrink-0">
+      <p className="font-pixel text-[10px] font-bold text-[#8b5327]">전국 {REAL_UNIVERSITIES.length}개 대학 대항전</p>
+      <div
+        aria-hidden="true"
+        className="w-full overflow-hidden border-y-2 border-[#261608] bg-[#faecc7] py-1"
+        onPointerEnter={limited ? (event) => { if (event.pointerType !== 'touch') { hovering.current = true; setRunning(true); } } : undefined}
+        onPointerLeave={limited ? (event) => {
+          if (event.pointerType !== 'touch') { hovering.current = false; clearTimeout(timer.current); timer.current = undefined; setRunning(false); }
+        } : undefined}
+        onClick={limited ? runFor : undefined}
+      >
+        <div className="school-belt-track flex w-max" data-belt={limited ? (running ? 'running' : 'paused') : undefined}>
+          {[...REAL_UNIVERSITIES, ...REAL_UNIVERSITIES].map((school, i) => (
+            <SchoolBadge key={i} school={school} size="w-6 h-6 text-[11px] mr-1.5" />
+          ))}
+        </div>
       </div>
     </div>
-  </div>
-);
+  );
+};
 
 const formatClock = (seconds: number) =>
   `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}`;
@@ -104,14 +155,14 @@ interface EmailStepProps {
   sampleEmails?: readonly string[];
   /** Shows a link to the login screen for members who already signed up (API mode). */
   onGoToLogin?: () => void;
+  showTitle?: boolean;
 }
 
 const PENDING_LABEL = '요청 중…';
 
-export const EmailStep: React.FC<EmailStepProps> = ({ email, onEmailChange, onRequestCode, error, pending = false, sampleEmails = MOCK_SAMPLE_EMAILS, onGoToLogin }) => (
+export const EmailStep: React.FC<EmailStepProps> = ({ email, onEmailChange, onRequestCode, error, pending = false, sampleEmails = MOCK_SAMPLE_EMAILS, onGoToLogin, showTitle = true }) => (
   <>
-    <TitleArt />
-    <SchoolBelt />
+    {showTitle && <><TitleArt /><SchoolBelt /></>}
     <form
       className="rpg-box p-3 mt-3 flex flex-col gap-2"
       onSubmit={(event) => {
@@ -597,20 +648,22 @@ interface LoginStepProps {
   notice?: string | null;
   error?: string | null;
   pending?: boolean;
+  showBrand?: boolean;
+  showHeading?: boolean;
 }
 
 export const LoginStep: React.FC<LoginStepProps> = ({
-  email, password, onEmailChange, onPasswordChange, onLogin, onGoToSignup, notice, error, pending = false,
+  email, password, onEmailChange, onPasswordChange, onLogin, onGoToSignup, notice, error, pending = false, showBrand = true, showHeading = true,
 }) => {
   const inputClass = 'w-full bg-[#ffffff] border-2 border-[#261608] px-2.5 py-1.5 text-xs font-mono text-[#261608] placeholder:text-stone-400 focus:outline-none focus:bg-[#fef9c3] shadow-[inset_1px_1px_0px_#261608]';
   return (
     <>
-      <div className="flex flex-col items-center shrink-0">
+      {showBrand && <div className="flex flex-col items-center shrink-0">
         <img src={brandLogo} alt="대대대" width={1200} height={672} className="w-full max-w-[280px] h-auto" />
         <span className="font-pixel text-[11px] font-bold text-[#ffffff] bg-[#e11d48] border-2 border-[#261608] px-2 py-0.5 mt-1 shadow-[2px_2px_0px_#261608]">
           전국 대학 대항전 픽셀 클리커
         </span>
-      </div>
+      </div>}
       <form
         className="rpg-box p-3 mt-3 flex flex-col gap-2"
         onSubmit={(event) => {
@@ -619,10 +672,10 @@ export const LoginStep: React.FC<LoginStepProps> = ({
           onLogin();
         }}
       >
-        <div className="flex items-center gap-1.5 border-b-2 border-[#261608]/20 pb-1.5">
+        {showHeading && <div className="flex items-center gap-1.5 border-b-2 border-[#261608]/20 pb-1.5">
           <LogIn className="w-4 h-4 text-[#8b5327]" />
           <h2 className="font-pixel text-xs sm:text-sm font-bold text-[#261608]">로그인</h2>
-        </div>
+        </div>}
         {notice && (
           <p role="status" className="font-pixel text-[10px] font-bold text-[#9a3412] bg-[#ffedd5] border border-[#9a3412] px-1.5 py-1 leading-tight">{notice}</p>
         )}

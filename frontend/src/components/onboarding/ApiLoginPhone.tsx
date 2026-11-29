@@ -14,15 +14,14 @@ import { LoginStep, PhoneFrame, SignedInStep } from './OnboardingSteps.tsx';
 // Login, logout and the session restore in API mode (SCRUM-152). The access token stays in memory (SCRUM-148); after
 // a reload the refresh cookie brings the session back through POST /auth/reissue.
 
-interface ApiLoginPhoneProps {
-  onGoToSignup: () => void;
-  onGoToCampus: () => void;
-  /** Signed in: opens my account screen (SCRUM-166). */
-  onOpenMyInfo?: () => void;
-}
+type ApiLoginPhoneProps = { onGoToSignup: () => void } & (
+  | { variant: 'inline'; onSignedIn?: () => void; onGoToCampus?: never; onOpenMyInfo?: never }
+  | { variant?: 'phone'; onSignedIn?: never; onGoToCampus: () => void; onOpenMyInfo?: () => void }
+);
 
 /** The login form when signed out, the account with a logout button when signed in. */
-export const ApiLoginPhone: React.FC<ApiLoginPhoneProps> = ({ onGoToSignup, onGoToCampus, onOpenMyInfo }) => {
+export const ApiLoginPhone: React.FC<ApiLoginPhoneProps> = (props) => {
+  const inline = props.variant === 'inline';
   const client = useApiClient();
   const session = useAuthSession();
   const restore = useSessionRestore();
@@ -37,11 +36,14 @@ export const ApiLoginPhone: React.FC<ApiLoginPhoneProps> = ({ onGoToSignup, onGo
 
   let content: React.ReactNode;
   if (session.status === 'signed-in') {
-    content = (
+    // Only signup's automatic login keeps the guest card open after sign-in.
+    content = inline ? (!signIn.isPending && (
+      <p role="status" className="p-3 text-sm">로그인되어 있어요. 회원가입 탭에서 ‘캠퍼스로 이동’을 눌러 주세요.</p>
+    )) : (
       <SignedInStep
         nickname={me.data?.nickname ?? nickname}
-        onGoToCampus={onGoToCampus}
-        onOpenMyInfo={onOpenMyInfo}
+        onGoToCampus={props.onGoToCampus}
+        onOpenMyInfo={props.onOpenMyInfo}
         error={error ?? (me.isError ? `내 정보를 불러오지 못했습니다. ${errorMessage(me.error)}` : null)}
         pending={signOut.isPending}
         onLogout={() => {
@@ -63,7 +65,7 @@ export const ApiLoginPhone: React.FC<ApiLoginPhoneProps> = ({ onGoToSignup, onGo
   } else if (restore.isPending) {
     content = <p role="status" className="my-auto text-center font-pixel text-xs text-[#8b5327]">로그인 상태를 확인하는 중…</p>;
   } else {
-    const notice = session.ended?.message
+    const notice = inline ? null : session.ended?.message
       ?? (restore.isError ? `로그인 상태를 확인하지 못했습니다. ${errorMessage(restore.error)}` : null);
     content = (
       <LoginStep
@@ -72,9 +74,11 @@ export const ApiLoginPhone: React.FC<ApiLoginPhoneProps> = ({ onGoToSignup, onGo
         onEmailChange={(value) => { setEmail(value); setError(null); }}
         onPasswordChange={(value) => { setPassword(value); setError(null); }}
         notice={notice}
+        showBrand={!inline}
+        showHeading={!inline}
         error={error}
         pending={signIn.isPending}
-        onGoToSignup={onGoToSignup}
+        onGoToSignup={props.onGoToSignup}
         onLogin={() => {
           const trimmed = email.trim();
           if (!trimmed || !password) {
@@ -86,6 +90,7 @@ export const ApiLoginPhone: React.FC<ApiLoginPhoneProps> = ({ onGoToSignup, onGo
               setNickname(user.nickname);
               setPassword('');
               setError(null);
+              props.onSignedIn?.();
             },
             onError: (failure) => {
               const fields = fieldErrorMap(failure);
@@ -97,6 +102,7 @@ export const ApiLoginPhone: React.FC<ApiLoginPhoneProps> = ({ onGoToSignup, onGo
     );
   }
 
+  if (inline) return <>{content}</>;
   if (fullShell) return <PhoneFrame label="로그인">{content}</PhoneFrame>;
   return (
     <div className="w-full flex flex-col items-center py-2">

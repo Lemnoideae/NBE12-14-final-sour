@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { PhoneShellVariantContext } from '../PhoneShell.tsx';
 import { useApiClient } from '../../api/ApiProvider';
@@ -20,20 +20,12 @@ import {
 } from '../../api/auth';
 import { errorMessage, fieldErrorMap, isApiError } from '../../api/errors';
 import { useDepartments } from '../../api/universities';
-import { REAL_UNIVERSITIES } from '../../data/universitiesData.ts';
-import { CodeStep, DoneStep, EmailStep, PasswordStep, PhoneFrame, ProfileStep, type OnboardingSchool } from './OnboardingSteps.tsx';
+import { schoolBadge } from '../../data/schoolBadge';
+import { CodeStep, DoneStep, EmailStep, PasswordStep, PhoneFrame, ProfileStep } from './OnboardingSteps.tsx';
 
 // Sign-up against the backend (SCRUM-151): email → code → password → nickname and department → POST /auth/signup,
 // then a login with the same email and password (SignupResponse: "클라이언트는 이어서 로그인 API를 호출한다", SCRUM-152).
 // The mock onboarding (OnboardingPhone) stays for VITE_API_MODE=mock.
-
-/** Badge look from the frontend table; a school the table lacks still gets a plain badge. */
-export function schoolBadge(university: NamedRef): OnboardingSchool {
-  const known = REAL_UNIVERSITIES.find((school) => school.id === university.id);
-  return known
-    ? { name: known.name, firstSyllable: known.firstSyllable, badgeColor: known.badgeColor }
-    : { name: university.name, firstSyllable: [...university.name][0] ?? '?', badgeColor: '#8b5327' };
-}
 
 type Stage =
   | { step: 'email' }
@@ -50,12 +42,14 @@ const NICKNAME_TAKEN = '이미 사용 중인 닉네임입니다.';
 const codeOf = (error: unknown) => (isApiError(error) ? error.code : null);
 
 interface ApiSignupPhoneProps {
+  variant?: 'phone' | 'inline';
+  onProgressChange?: (active: boolean) => void;
   onGoToCampus: () => void;
   /** Link for members who already signed up. */
   onGoToLogin?: () => void;
 }
 
-export const ApiSignupPhone: React.FC<ApiSignupPhoneProps> = ({ onGoToCampus, onGoToLogin }) => {
+export const ApiSignupPhone: React.FC<ApiSignupPhoneProps> = ({ variant = 'phone', onProgressChange, onGoToCampus, onGoToLogin }) => {
   const client = useApiClient();
   const fullShell = useContext(PhoneShellVariantContext) === 'full';
   const [stage, setStage] = useState<Stage>({ step: 'email' });
@@ -93,23 +87,24 @@ export const ApiSignupPhone: React.FC<ApiSignupPhoneProps> = ({ onGoToCampus, on
   };
 
   /** Back to the first step, e.g. when the sign-up token expired; what was typed for the account is dropped. */
-  const restart = (message: string | null) => {
+  const restart = useCallback((message: string | null) => {
     setStage({ step: 'email' });
+    onProgressChange?.(false);
     setPassword('');
     setConfirm('');
     setNickname('');
     setDepartmentId('');
     setNicknameStatus(null);
-    show(message);
-  };
+    setError(message);
+    setNotice(null);
+  }, [onProgressChange]);
 
   const tokenExpiresAt = stage.step === 'password' || stage.step === 'profile' ? stage.tokenExpiresAt : null;
   useEffect(() => {
     if (tokenExpiresAt !== null && now >= tokenExpiresAt && !pending) {
       restart('가입 가능 시간이 지났어요. 이메일 인증을 다시 해 주세요.');
     }
-  // restart uses only stable state setters.
-  }, [tokenExpiresAt, now, pending]);
+  }, [tokenExpiresAt, now, pending, restart]);
 
   const sendCode = (email: string, resend: boolean) => {
     codeRequest.mutate(email, {
@@ -125,6 +120,7 @@ export const ApiSignupPhone: React.FC<ApiSignupPhoneProps> = ({ onGoToCampus, on
           resendAt: issuedAt + SIGNUP_SERVER_RULES.resendCooldownSeconds * 1000,
           attemptsLeft: SIGNUP_SERVER_RULES.maxCodeAttempts,
         });
+        onProgressChange?.(true);
         show(null, resend ? NEW_CODE_NOTICE : null);
       },
       onError: (failure) => show(fieldErrorMap(failure).email ?? errorMessage(failure)),
@@ -151,6 +147,7 @@ export const ApiSignupPhone: React.FC<ApiSignupPhoneProps> = ({ onGoToCampus, on
         error={error}
         pending={pending}
         sampleEmails={[]}
+        showTitle={variant !== 'inline'}
         onGoToLogin={onGoToLogin}
       />
     );
@@ -194,8 +191,7 @@ export const ApiSignupPhone: React.FC<ApiSignupPhoneProps> = ({ onGoToCampus, on
         onResend={() => sendCode(stage.email, true)}
         onEditEmail={() => {
           setEmailInput(stage.email);
-          setStage({ step: 'email' });
-          show(null);
+          restart(null);
         }}
       />
     );
@@ -325,6 +321,7 @@ export const ApiSignupPhone: React.FC<ApiSignupPhoneProps> = ({ onGoToCampus, on
   if (seconds > 0 && seconds <= 300) {
     content = <>{content}<p className="font-pixel text-[10px] text-[#8b5327]">가입 가능 시간이 {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')} 남았어요. 시간이 지나면 이메일 인증부터 다시 해야 해요.</p></>;
   }
+  if (variant === 'inline') return <>{content}</>;
   if (fullShell) return <PhoneFrame label="회원가입">{content}</PhoneFrame>;
   return (
     <div className="w-full flex flex-col items-center py-2">
