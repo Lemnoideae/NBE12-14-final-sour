@@ -16,6 +16,7 @@ export interface ItemShopView {
   reloadCatalog: () => void;
   effect: EffectSnapshot | undefined;
   effectNotice: string | null;
+  effectChecking: boolean;
   reloadEffect: () => void;
   registerEffectPanel: () => () => void;
   effectFetching: boolean;
@@ -41,6 +42,7 @@ export function useApiItemShopController(gate: ClickUpgradeGate): ItemShopView {
   const queryClient = useQueryClient();
   const [generation, setGeneration] = useState(0);
   const [panelCount, setPanelCount] = useState(0);
+  const [manualCheck, setManualCheck] = useState<{ userId: number; generation: number; token: object } | null>(null);
   const [visible, setVisible] = useState(() => document.visibilityState === 'visible');
   const registerEffectPanel = useCallback(() => {
     setPanelCount((count) => count + 1);
@@ -101,8 +103,9 @@ export function useApiItemShopController(gate: ClickUpgradeGate): ItemShopView {
   const catalogNotice = catalog.isError ? `아이템 목록을 불러오지 못했습니다. ${errorMessage(catalog.error)}`
     : catalog.isPending ? '아이템 목록을 불러오는 중…' : !catalog.data?.length ? '판매 중인 아이템이 없습니다.' : null;
   const effectNotice = !signedIn ? '적용 효과를 보려면 로그인해 주세요.'
-    : effects.isError ? `적용 효과를 확인하지 못했습니다. ${errorMessage(effects.error)}`
-    : userId === undefined || effects.isPending || effects.isFetching ? '적용 효과를 확인하는 중…' : null;
+    : effects.isError ? `적용 효과를 확인하지 못했습니다. ${errorMessage(effects.error)}` : null;
+  const effectChecking = signedIn && (userId === undefined || (effects.isPending && !effects.isError)
+    || (manualCheck?.userId === userId && manualCheck.generation === generation));
   const disabledReason = (item: ShopItem): string | null => item.payType === 'CREDIT' ? '결제 준비 중 · 크레딧 상품은 아직 구매할 수 없습니다.'
     : item.type !== 'MULTIPLIER' || item.payType !== 'CONTRIBUTION' ? '아직 지원하지 않는 상품입니다.'
     : !signedIn ? '아이템을 구매하려면 로그인해 주세요.'
@@ -174,10 +177,15 @@ export function useApiItemShopController(gate: ClickUpgradeGate): ItemShopView {
   };
   return {
     items: catalog.data ?? [], catalogNotice, reloadCatalog: () => { void catalog.refetch(); },
-    effect: signedIn ? effects.data : undefined, effectNotice,
+    effect: signedIn ? effects.data : undefined, effectNotice, effectChecking,
     registerEffectPanel, effectFetching: effects.isFetching, effectNextRefreshAt: nextRefreshAt,
     reloadEffect: () => {
-      if (userId !== undefined && queryClient.getQueryState(activeKey)?.fetchStatus !== 'fetching') void effects.refetch({ cancelRefetch: false });
+      if (userId === undefined) return;
+      const token = {};
+      setManualCheck({ userId, generation, token });
+      void effects.refetch({ cancelRefetch: false }).finally(() => {
+        setManualCheck((current) => current?.token === token ? null : current);
+      });
     },
     balance: signedIn ? me.data?.totalContribScore ?? null : null,
     pending: phase === 'buying' || phase === 'checking', error, status, receipt, disabledReason,
