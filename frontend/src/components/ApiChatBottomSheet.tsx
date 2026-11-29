@@ -103,7 +103,7 @@ function AllianceChat({ me, visible, connectionFactory, onOpenAlliance }: RoomPr
   if (!alliance.data) return <div className="p-3 text-sm space-y-2 overflow-y-auto">
     <p role="status">우리 학교가 속한 연합이 없어요. 연합을 만들거나 가입이 승인되면 연합 채팅을 이용할 수 있어요.</p>
     <div className="flex flex-wrap gap-2">
-      <button type="button" className={action()} onClick={() => onOpenAlliance('create')}>
+      <button type="button" className={action('plaque-forest')} onClick={() => onOpenAlliance('create')}>
         <Plus className={SYMBOL} aria-hidden="true" />연합 만들기
       </button>
       <button type="button" className={action()} onClick={() => onOpenAlliance('search')}>

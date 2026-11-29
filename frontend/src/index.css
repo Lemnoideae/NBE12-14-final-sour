@@ -192,6 +192,23 @@
     1px 1px 0px 0px #261608;
 }
 
+.plaque-forest {
+  background-color: #15803d;
+  color: #ffffff;
+  box-shadow:
+    inset 0 0 0 2px #86efac,
+    inset 0 0 0 4px #14532d,
+    3px 3px 0px 0px #261608;
+}
+
+.plaque-forest:active {
+  transform: translate(2px, 2px);
+  box-shadow:
+    inset 0 0 0 2px #86efac,
+    inset 0 0 0 4px #14532d,
+    1px 1px 0px 0px #261608;
+}
+
 .plaque-green {
   background-color: #22c55e;
   color: #ffffff;
@@ -512,7 +529,10 @@
   font-weight: 900;
   cursor: pointer;
 }
-.guest-auth-tabs > [aria-selected="true"] { background: #f7e9be; color: #261608; }
+.guest-auth-tabs > [data-auth-tab="login"] { background: #fef3c7; color: #261608; }
+.guest-auth-tabs > [data-auth-tab="login"][aria-selected="true"] { background: #facc15; }
+.guest-auth-tabs > [data-auth-tab="signup"] { background: #dcfce7; color: #14532d; }
+.guest-auth-tabs > [data-auth-tab="signup"][aria-selected="true"] { background: #15803d; color: #ffffff; }
 .guest-auth-tabs > [aria-selected="true"]::before {
   content: '';
   position: absolute;

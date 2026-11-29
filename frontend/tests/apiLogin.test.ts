@@ -304,6 +304,8 @@ test('SCRUM-342: 인증 탭은 roving tabindex와 방향키를 사용하고, 폼
   const list = await screen.findByRole('tablist', { name: '로그인 또는 회원가입' });
   const login = within(list).getByRole('tab', { name: '로그인' });
   const signup = within(list).getByRole('tab', { name: '회원가입' });
+  assert.equal(login.getAttribute('data-auth-tab'), 'login');
+  assert.equal(signup.getAttribute('data-auth-tab'), 'signup');
   assert.equal(within(list).getAllByRole('tab').length, 2);
   const loginPanel = screen.getByRole('tabpanel', { name: '로그인' });
   assertAbsent(within(loginPanel).queryByRole('heading', { name: '로그인' }), '탭 제목을 폼 안에서 중복하지 않는다');

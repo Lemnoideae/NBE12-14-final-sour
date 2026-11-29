@@ -139,6 +139,8 @@ test('② PC 패널의 미가입 안내는 기존 생성과 검색 목적지로 
   const f = await mount({ embedded: true });
   fireEvent.click(screen.getByRole('button', { name: /연합 채널로 전환/ }));
   await screen.findByText('우리 학교가 속한 연합이 없어요. 연합을 만들거나 가입이 승인되면 연합 채팅을 이용할 수 있어요.');
+  assert.ok(screen.getByRole('button', { name: CREATE }).classList.contains('plaque-forest'));
+  assert.ok(screen.getByRole('button', { name: SEARCH }).classList.contains('plaque-parchment'));
   const reads = [...f.calls];
   for (const name of [CREATE, SEARCH]) fireEvent.click(screen.getByRole('button', { name }));
   assert.deepEqual(f.destinations, ['create', 'search']);
