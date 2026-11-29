@@ -104,7 +104,7 @@ def mock_menu_flow(page, panel, path):
 def shop_metrics(page, path=None, *, open_shop=True, api=False):
     if open_shop:
         page.get_by_role('button', name='상점', exact=True).click()
-    shop = page.locator('[data-game-layout="shop"]')
+    shop = page.get_by_role('dialog', name='캠퍼스 잡화점') if api else page.locator('[data-game-layout="shop"]')
     expect(shop.get_by_text('아이템 진열대' if api else '원목 선반 진열대', exact=True)).to_be_visible()
     reference = shop.get_by_role('region', name='활성 효과 상세') if api else shop.get_by_text('내 클리커 강화 제단', exact=True)
     cards = shop.locator('.game-shelf-card')

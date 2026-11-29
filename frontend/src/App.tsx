@@ -17,6 +17,7 @@ import { GameProfileBar } from './components/GameProfileBar';
 import { AllianceNavProvider, BottomNav, NavTab, type AllianceNavValue } from './components/BottomNav';
 import { RankingsView } from './components/RankingsView';
 import { ShopView } from './components/ShopView';
+import { ShopScreenPhone } from './components/ShopScreenPhone';
 import { CampusMapView } from './components/CampusMapView';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { SpriteSheetViewer } from './components/SpriteSheetViewer';
@@ -101,6 +102,7 @@ function AppContent() {
   const [competition, setCompetition] = useState<{ tab: CompetitionTab; allianceEntry?: AllianceEntry }>({ tab: 'map' });
   const setCompetitionTab = useCallback((tab: CompetitionTab) => setCompetition({ tab }), []);
   const [purchaseConfirming, setPurchaseConfirming] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
   const [isMockMenuOpen, setIsMockMenuOpen] = useState<boolean>(false);
   const [mapContext, setMapContext] = useState<MapContext>(INITIAL_MAP_CONTEXT);
   const [isVisitGuestbookOpen, setIsVisitGuestbookOpen] = useState<boolean>(false);
@@ -144,7 +146,11 @@ function AppContent() {
   const buying = itemShop?.pending || request.isPending('shop-buy');
   let visitBlocked: string | undefined;
   if (buying) visitBlocked = '아이템 구매 처리가 끝난 뒤 방문할 수 있습니다.';
-  else if (viewMode === 'shop' && purchaseConfirming) visitBlocked = '아이템 구매 확인을 닫은 뒤 방문할 수 있습니다.';
+  else if ((API_MODE === 'api' ? shopOpen : viewMode === 'shop') && purchaseConfirming) visitBlocked = '아이템 구매 확인을 닫은 뒤 방문할 수 있습니다.';
+
+  useEffect(() => {
+    if (API_MODE === 'api') { setShopOpen(false); setPurchaseConfirming(false); }
+  }, [view]);
 
   const centerMain = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -178,12 +184,14 @@ function AppContent() {
     setViewMode('single_map');
   };
   const openShop = () => {
+    if (API_MODE === 'api') { setShopOpen(true); return; }
     if (viewMode === 'shop') return;
     setIsVisitGuestbookOpen(false);
     setActiveTab('campus');
     setView({ mode: 'shop', schoolId: visitSchoolId, focusCenter: true });
   };
   const closeShop = () => {
+    if (API_MODE === 'api') { setShopOpen(false); setPurchaseConfirming(false); return; }
     if (visitSchoolId === null) goToMySchool();
     else setView({ mode: 'visiting', schoolId: visitSchoolId, focusCenter: true });
   };
@@ -380,7 +388,7 @@ function AppContent() {
             soundManager.playTabSound();
           }}
           className={`pixel-plaque px-2.5 py-1.5 text-xs font-pixel font-bold flex items-center gap-1.5 cursor-pointer ${
-            viewMode === 'shop' ? 'plaque-yellow' : 'plaque-parchment'
+            (API_MODE === 'api' ? shopOpen : viewMode === 'shop') ? 'plaque-yellow' : 'plaque-parchment'
           }`}
         >
           <ShoppingBag className="w-3.5 h-3.5 text-[#261608]" />
@@ -874,7 +882,7 @@ function AppContent() {
               nav={wideCampus ? (
                 <nav aria-label="캠퍼스 메뉴" className="game-center-nav">
                   <WorkspaceShortcut icon="campus" current onClick={() => setActiveTab('campus')}>내 캠퍼스</WorkspaceShortcut>
-                  <WorkspaceShortcut icon="shop" onClick={openShop}>상점</WorkspaceShortcut>
+                  <WorkspaceShortcut icon="shop" current={shopOpen} onClick={openShop}>상점</WorkspaceShortcut>
                 </nav>
               ) : (
                 <BottomNav
@@ -992,6 +1000,13 @@ function AppContent() {
         </GameWorkspace>
         </div>
         </PhoneShellVariantContext.Provider>
+        {API_MODE === 'api' && shopOpen && <BottomSheetDialog label="캠퍼스 잡화점" onClose={closeShop}
+          placement={gameLayout === 'wide' ? 'center' : 'sheet'} restoreFocus={() => {
+            const nav = document.querySelector('nav[aria-label="주요 메뉴"], nav[aria-label="캠퍼스 메뉴"]');
+            return [...(nav?.querySelectorAll('button') ?? [])].find((button) => button.textContent?.trim() === '상점') ?? centerMain.current;
+          }}>
+          <ShopScreenPhone embedded onNavigateTab={navigateTab} onConfirmationChange={setPurchaseConfirming} />
+        </BottomSheetDialog>}
         {/* SCRUM-121: one bot check for every screen that sends my campus clicks. */}
         {API_MODE === 'mock' && game.botCheckOpen && <BotCheckDialog onVerified={game.completeBotCheck} onClose={game.closeBotCheck} />}
         {campusClicks.botCheck?.open && <ApiBotCheckDialog onVerified={campusClicks.botCheck.onVerified} onClose={campusClicks.botCheck.onClose} />}

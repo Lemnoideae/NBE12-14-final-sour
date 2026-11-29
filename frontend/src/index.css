@@ -1284,6 +1284,12 @@
   background: #fdf5df;
   color: #261608;
 }
+.bottom-sheet-dialog--center {
+  inset: 0;
+  margin: auto;
+  width: min(36rem, calc(100% - 32px));
+  height: min(90dvh, 48rem);
+}
 .bottom-sheet-dialog[open] { display: flex; flex-direction: column; }
 .bottom-sheet-dialog::backdrop { background: rgb(26 15 5 / 75%); }
 /* API purchase modal: native focus containment/Escape; no root scroll locking or manual focus trap. */

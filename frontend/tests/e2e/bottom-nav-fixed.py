@@ -95,6 +95,18 @@ def run_case(browser, url, width, height, name):
         page.route('**/api/v1/**', fixture)
         page.goto(url, wait_until='networkidle')
         open_route(page, name)
+        if name == '상점':
+            dialog = page.get_by_role('dialog', name='캠퍼스 잡화점')
+            expect(dialog).to_be_visible()
+            covered = page.evaluate('''() => {
+              const nav = document.querySelector('nav[aria-label="주요 메뉴"]');
+              const r = nav.getBoundingClientRect();
+              const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+              return !nav.contains(top);
+            }''')
+            assert covered, '상점 모달이 하단 메뉴를 가려야 합니다'
+            page.keyboard.press('Escape')
+            expect(dialog).to_be_hidden()
         before = page.evaluate(MEASURE)
         page.evaluate(SCROLL_END)
         page.wait_for_timeout(200)

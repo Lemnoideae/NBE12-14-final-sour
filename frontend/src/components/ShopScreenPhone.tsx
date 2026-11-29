@@ -32,7 +32,7 @@ export function ShopScreenPhone(props: ShopScreenPhoneProps) {
   return (
     <ShopFrame embedded={props.embedded ?? false}>
       <header className="flex flex-wrap items-center justify-between gap-2 border-b-3 border-[#261608] bg-[#8b5327] px-3 py-2 font-pixel text-[#fef3c7]">
-        <h1 className="flex items-center gap-1.5 text-sm font-black"><Store aria-hidden="true" className="size-4 shrink-0" />캠퍼스 잡화점</h1>
+        <h2 className="flex items-center gap-1.5 text-sm font-black"><Store aria-hidden="true" className="size-4 shrink-0" />캠퍼스 잡화점</h2>
         <p className="border-2 border-[#261608] bg-[#fdf5df] px-2 py-1 text-xs font-bold text-[#261608]">보유 기여도 {shop.balance?.toLocaleString('ko-KR') ?? '—'}점</p>
       </header>
       <div className="dither-wood bg-[#6e3d16] p-2.5">

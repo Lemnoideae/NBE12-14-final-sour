@@ -35,7 +35,7 @@ def run(browser, url, width, view, out):
         root = art.open_stats(page, desktop)
     else:
         page.get_by_role('button', name='상점', exact=True).click()
-        root = page.locator('[data-game-layout="shop"]')
+        root = page.get_by_role('dialog', name='캠퍼스 잡화점')
     panel = root.get_by_role('region', name='활성 효과 상세')
     row = panel.locator('p').filter(has_text='아메리카노 · 서버 배율').first
     expect(row).to_be_visible()
