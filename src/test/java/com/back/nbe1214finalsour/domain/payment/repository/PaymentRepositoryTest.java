@@ -366,6 +366,27 @@ class PaymentRepositoryTest {
                 """, Long.class, "1".repeat(64), userId);
     }
 
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(
+            value = PaymentStatus.class,
+            names = {"IN_PROGRESS", "DONE", "ABORTED", "EXPIRED", "CANCELED"})
+    @DisplayName("READY가 아닌 주문은 기준 시각보다 오래됐어도 상태를 바꾸지 않는다")
+    void expireReadyBeforeIgnoresNonReadyOrder(PaymentStatus status) {
+        // given
+        Payment payment = paymentRepository.saveAndFlush(Payment.ready(userId, ChargeAmount.KRW_5000));
+        forceStatus(payment.getId(), status);
+        setCreatedAt(payment.getId(), EXPIRE_BEFORE.minusMinutes(10));
+        entityManager.clear(); // JDBC로 바꾼 값을 모르는 엔티티를 컨텍스트에 남기지 않음
+
+        // when
+        int updated = paymentRepository.expireReadyBefore(EXPIRE_BEFORE);
+        entityManager.clear(); // 영속성 컨텍스트를 비워 DB에서 다시 읽음
+
+        // then
+        assertThat(updated).isZero();
+        assertThat(paymentRepository.findById(payment.getId()).orElseThrow().getStatus()).isEqualTo(status);
+    }
+
     // READY가 아닌 상태로 바꾼다. DB 제약이 요구하는 컬럼을 같이 채운다
     // DONE: ck_payment_done (payment_key, approved_at) / CANCELED: 여기에 ck_payment_canceled (canceled_at)까지
     private void forceStatus(Long paymentId, PaymentStatus status) {
