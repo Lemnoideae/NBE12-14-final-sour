@@ -62,6 +62,7 @@ function Probe({ stats = false, desktop = false }: { stats?: boolean; desktop?: 
     React.createElement('output', { 'data-testid': 'game' }, JSON.stringify(mock.state)),
     stats && React.createElement(ClickerProvider, { value: view, children: React.createElement(ItemShopProvider, {
       value: { items: [], catalogNotice: null, reloadCatalog: () => {}, effect: undefined, effectNotice: null, reloadEffect: () => {},
+        registerEffectPanel: () => () => {}, effectFetching: false, effectNextRefreshAt: null,
         balance: 80, pending: false, error: null, status: null, receipt: null, disabledReason: () => null, purchase: () => {}, reconcile: null },
       children: React.createElement(CampusStatsSheet, { onGoToShop: () => {}, desktop }),
     }) }),
@@ -127,7 +128,7 @@ test('상세 스탯 API 순서, 접힘 기여도, 레벨표 토글과 강화 후
   await waitFor(() => assert.equal(game().contribution, 80));
   const campus = screen.getByRole('region', { name: '캠퍼스' });
   const altar = screen.getByRole('region', { name: '내 클리커 & 기여도' });
-  const effect = screen.getByRole('region', { name: '서버 적용 효과' });
+  const effect = screen.getByRole('region', { name: '활성 효과 상세' });
   assert.ok(campus.compareDocumentPosition(altar) & Node.DOCUMENT_POSITION_FOLLOWING);
   assert.ok(altar.compareDocumentPosition(effect) & Node.DOCUMENT_POSITION_FOLLOWING);
   assert.ok(screen.getByRole('heading', { name: '상세 스탯' }).querySelector('svg[aria-hidden="true"]'));

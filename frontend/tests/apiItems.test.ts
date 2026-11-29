@@ -27,11 +27,12 @@ const { getItems, getActiveItemEffect, purchaseItem, itemKeys, effectSecondsLeft
 const { userKeys } = await import('../src/api/users');
 const { MockGameProvider, useMockGame } = await import('../src/hooks/useMockGame');
 const { useApiCampusClicks } = await import('../src/hooks/useCampusClicks');
-const { useApiClickerController } = await import('../src/hooks/useClicker');
-const { useApiItemShopController } = await import('../src/hooks/useItemShop');
+const { useApiClickerController, ClickerProvider } = await import('../src/hooks/useClicker');
+const { useApiItemShopController, ItemShopProvider } = await import('../src/hooks/useItemShop');
 const { ApiPlayerSync } = await import('../src/components/ApiPlayerSync');
 const { ApiSessionWatcher } = await import('../src/components/onboarding/ApiLoginPhone');
 const { ApiItemShop } = await import('../src/components/ApiItemShop');
+const { CampusStatsSheet } = await import('../src/components/CampusStatsSheet');
 const clients: Array<ReturnType<typeof createQueryClient>> = [];
 afterEach(() => { cleanup(); for (const client of clients.splice(0)) client.clear(); });
 after(() => { assets.deregister(); dom.window.close(); });
@@ -49,21 +50,24 @@ let latest: ReturnType<typeof useApiItemShopController>;
 let clicks: ReturnType<typeof useApiCampusClicks>;
 let clicker: ReturnType<typeof useApiClickerController>;
 const game = () => JSON.parse(screen.getByTestId('game').textContent ?? '{}') as { contribution: number; clickerId: number; schoolScore: number; departmentScore: number };
-function Probe() {
+function Probe({ secondPanel = false }: { secondPanel?: boolean }) {
   clicks = useApiCampusClicks(); clicker = useApiClickerController(clicks); latest = useApiItemShopController(clicks);
   const mock = useMockGame();
   const [visible, setVisible] = React.useState(true);
   return React.createElement(React.Fragment, null,
     React.createElement(ApiPlayerSync, { getPendingScore: clicks.getPendingScore }),
     React.createElement('output', { 'data-testid': 'game' }, JSON.stringify(mock.state)),
-    React.createElement('button', { onClick: () => clicks.tap(false) }, '클릭'),
-    React.createElement('button', { onClick: () => setVisible((value) => !value) }, '화면 전환'),
+    React.createElement('button', { type: 'button', onClick: () => clicks.tap(false) }, '클릭'),
+    React.createElement('button', { type: 'button', onClick: () => setVisible((value) => !value) }, '화면 전환'),
     visible && React.createElement(ApiItemShop, { shop: latest }),
+    visible && secondPanel && React.createElement(ClickerProvider, { value: clicker, children: React.createElement(ItemShopProvider, {
+      value: latest, children: React.createElement(CampusStatsSheet, { onGoToShop: () => {}, desktop: true }),
+    }) }),
   );
 }
 interface Call { path: string; method?: string; body?: BodyInit | null; auth: string | null; signal?: AbortSignal | null; idempotencyKey?: string | null }
 function mount(options: { signedIn?: boolean; profile?: MyInfo; effect?: ActiveItemEffect | null; catalog?: () => Promise<Response>;
-  buy?: () => Promise<Response>; activeRead?: () => Promise<Response>; readMe?: () => Promise<Response> } = {}) {
+  buy?: () => Promise<Response>; activeRead?: () => Promise<Response>; readMe?: () => Promise<Response>; secondPanel?: boolean; strict?: boolean } = {}) {
   let profile = options.profile ?? ME;
   let effect = options.effect ?? null;
   const calls: Call[] = [];
@@ -96,8 +100,8 @@ function mount(options: { signedIn?: boolean; profile?: MyInfo; effect?: ActiveI
   }) as typeof fetch });
   const queryClient = createQueryClient(); clients.push(queryClient);
   if (options.signedIn !== false) { client.session.signIn('member-a'); queryClient.setQueryData(userKeys.me, profile); }
-  render(React.createElement(React.StrictMode, null, React.createElement(ApiProvider, { client, queryClient,
-    children: React.createElement(MockGameProvider, { children: [React.createElement(ApiSessionWatcher, { key: 'session', onEnded: () => undefined }), React.createElement(Probe, { key: 'probe' })] }),
+  render(React.createElement(options.strict === false ? React.Fragment : React.StrictMode, null, React.createElement(ApiProvider, { client, queryClient,
+    children: React.createElement(MockGameProvider, { children: [React.createElement(ApiSessionWatcher, { key: 'session', onEnded: () => undefined }), React.createElement(Probe, { key: 'probe', secondPanel: options.secondPanel })] }),
   })));
   return { client, queryClient, calls, buys: () => calls.filter((call) => call.path.endsWith('/purchase')),
     setProfile: (value: MyInfo) => { profile = value; }, setEffect: (value: ActiveItemEffect | null) => { effect = value; } };
@@ -106,12 +110,69 @@ const ready = async () => waitFor(() => { assert.equal(latest.catalogNotice, nul
 const buy = () => { void act(() => latest.purchase(COFFEE.id)); };
 const confirm = () => { fireEvent.click(screen.getByRole('button', { name: '서버 커피 구매 선택' })); return screen.getByRole('dialog', { name: '구매 확인 · 서버 커피' }); };
 
+test('공유 스케줄러는 보이는 패널 수와 무관하게 갱신하고 숨김·수동 조회·구매 보류를 지킨다', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 1_000_000 });
+  let hold = false;
+  let release!: (response: Response) => void;
+  const f = mount({ secondPanel: true, strict: false, buy: async () => fail(409, 'ITEM_DUPLICATE_PURCHASE'),
+    activeRead: () => hold ? new Promise((resolve) => { release = resolve; }) : Promise.resolve(ok(null)) });
+  const reads = () => f.calls.filter((call) => call.path.endsWith('/items/me/active')).length;
+  const advance = async (ms: number) => {
+    await act(async () => {
+      t.mock.timers.tick(ms);
+      for (let i = 0; i < 8; i++) { await new Promise<void>((resolve) => setImmediate(resolve)); t.mock.timers.tick(1); }
+    });
+  };
+  try {
+    await advance(1);
+    assert.equal(reads(), 1);
+    assert.equal(screen.getAllByRole('region', { name: '활성 효과 상세' }).length, 2);
+    await advance(1000);
+    assert.equal(screen.getAllByText('3초마다 갱신 (2s)').length, 2);
+    await advance(1000);
+    assert.equal(screen.getAllByText('3초마다 갱신 (1s)').length, 2);
+    await advance(1000); assert.equal(reads(), 2);
+    await advance(3000); assert.equal(reads(), 3);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    fireEvent(document, new dom.window.Event('visibilitychange', { bubbles: true }));
+    await advance(9000); assert.equal(reads(), 3);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    fireEvent(document, new dom.window.Event('visibilitychange', { bubbles: true }));
+    await advance(1); assert.equal(reads(), 4);
+    await advance(1000);
+    hold = true;
+    const refresh = screen.getAllByRole('button', { name: '새로 고침' })[0];
+    fireEvent.click(refresh); fireEvent.click(refresh);
+    await advance(1); assert.equal(reads(), 5);
+    assert.equal(refresh.getAttribute('aria-disabled'), 'true');
+    assert.equal(screen.getAllByText('갱신 중…').length, 2);
+    hold = false;
+    await act(async () => { release(ok(null)); });
+    await advance(1);
+    assert.equal(screen.getAllByText('3초마다 갱신 (3s)').length, 2);
+    await advance(2900); assert.equal(reads(), 5);
+    await advance(100); assert.equal(reads(), 6);
+    await act(async () => latest.purchase(COFFEE.id));
+    await advance(1); assert.ok(latest.reconcile);
+    const error = latest.error;
+    await advance(3000); assert.equal(reads(), 7);
+    assert.ok(latest.reconcile); assert.equal(latest.error, error);
+    fireEvent.click(screen.getByRole('button', { name: '화면 전환' }));
+    await advance(9000); assert.equal(reads(), 7);
+  } finally {
+    cleanup(); f.queryClient.clear();
+    delete (document as { visibilityState?: string }).visibilityState;
+    t.mock.timers.reset();
+  }
+});
+
 test('공개 목록·인증 활성 효과·본문 없는 201 구매 DTO를 그대로 사용한다', async () => {
   const calls: Call[] = [];
   const receipt = { userItemId: 99, item: { id: 801, name: '서버 커피', payType: 'CONTRIBUTION' }, price: 70, expiredAt: EFFECT.expiredAt, myContribScore: 10, myCreditBalance: 1200 };
   const client = createApiClient({ fetch: (async (input, init) => {
     const path = String(input); calls.push({ path, method: init?.method, body: init?.body, auth: new Headers(init?.headers).get('Authorization') });
-    return ok(path.endsWith('/purchase') ? receipt : path.endsWith('/active') ? null : [COFFEE, CREDIT], path.endsWith('/purchase') ? 201 : 200);
+    if (path.endsWith('/purchase')) return ok(receipt, 201);
+    return ok(path.endsWith('/active') ? null : [COFFEE, CREDIT]);
   }) as typeof fetch }); client.session.signIn('member');
   assert.deepEqual(await getItems(client), [COFFEE, CREDIT]); assert.equal(await getActiveItemEffect(client), null);
   assert.deepEqual(await purchaseItem(client, 801, 'purchase-key'), receipt);
@@ -161,7 +222,10 @@ test('서버 가격·이름·기간만 표시하고 크레딧 상품은 비활�
 for (const state of ['empty', 'failure'] as const) {
   test(`목록 ${state}를 목업으로 대체하지 않고 실제 재조회를 제공한다`, async () => {
     let healthy = false;
-    const f = mount({ catalog: async () => healthy ? ok([COFFEE, CREDIT]) : state === 'empty' ? ok([]) : fail(400, 'COMMON_INVALID_INPUT') });
+    const f = mount({ catalog: async () => {
+      if (healthy) return ok([COFFEE, CREDIT]);
+      return state === 'empty' ? ok([]) : fail(400, 'COMMON_INVALID_INPUT');
+    } });
     await waitFor(() => assert.match(latest.catalogNotice ?? '', state === 'empty' ? /판매 중인 아이템이 없/ : /불러오지 못/));
     assertAbsent(screen.queryByRole('button', { name: '커피 한 잔 구매 선택' }));
     await act(async () => latest.purchase(COFFEE.id)); assert.equal(f.buys().length, 0);
@@ -230,7 +294,7 @@ test('구매 201 뒤 효과 조회 실패는 성공을 유지하고 GET만 재�
   await waitFor(() => assert.match(latest.effectNotice ?? '', /확인하지 못/));
   assert.equal(game().contribution, 10); assert.equal(latest.receipt?.userItemId, 991); assert.equal(latest.reconcile, null);
   assertAbsent(screen.queryByRole('dialog')); assert.equal(latest.pending, false);
-  readFails = false; fireEvent.click(screen.getByRole('button', { name: '적용 효과 다시 조회' })); await ready();
+  readFails = false; fireEvent.click(screen.getByRole('button', { name: '새로 고침' })); await ready();
   assert.equal(f.buys().length, 1); assert.ok(screen.getByText('활성 효과 없음'), '적용되지 않은 서버 효과를 구매 응답만으로 만들지 않는다');
 });
 

@@ -60,7 +60,7 @@ export function ApiItemShop({ shop, onConfirmationChange }: { shop: ItemShopView
   }, [selectedId, shop.items]);
   return (
     <section aria-label="서버 아이템 상점" className="flex flex-col gap-3">
-      <ActiveItemEffect shop={shop} title="활성 효과 상세" />
+      <ActiveItemEffect shop={shop} />
       <h2 className="font-pixel text-xs font-black text-[#fef3c7]">아이템 진열대</h2>
       {shop.catalogNotice && <div className="rpg-box p-2 text-xs font-pixel text-[#8b5327]">
         <p role="status">{shop.catalogNotice}</p>
