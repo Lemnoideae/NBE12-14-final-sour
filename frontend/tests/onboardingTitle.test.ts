@@ -23,8 +23,8 @@ for (const [key, value] of Object.entries({
   HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true,
 })) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 
-const { cleanup, render, screen } = await import('@testing-library/react');
-const { EmailStep, TITLE_SCENE_LABEL } = await import('../src/components/onboarding/OnboardingSteps');
+const { cleanup, fireEvent, render, screen, within } = await import('@testing-library/react');
+const { EmailStep, TitleArt, TITLE_SCENE_LABEL } = await import('../src/components/onboarding/OnboardingSteps');
 const { CampusAmbienceProvider } = await import('../src/hooks/useCampusTimePhase');
 const { CAMPUS_SUN_POSITION, TITLE_LAYOUT, TITLE_LOGO_BOX, validateSceneLayout } = await import('../src/data/campusLayouts');
 const { spriteBox } = await import('../src/data/campusGeometry');
@@ -65,7 +65,8 @@ test('the email step shows a square title scene by day instead of the pasted cam
   assertAbsent(document.querySelector('img[src*="pixel_campus_day"]'));
   const scene = screen.getByRole('img', { name: TITLE_SCENE_LABEL });
   assert.equal(scene.querySelector('[data-sky]')?.getAttribute('data-sky'), 'day', 'the title sky is pinned to day');
-  assert.ok(art.textContent?.includes('대대대'), 'the text logo stays readable text');
+  assert.ok(screen.getByText('대대대', { exact: true }).closest('.animate-logo-bounce') !== null, 'the text logo keeps the original bounce');
+  assertAbsent(art.querySelector('.animate-logo-float'), 'the mock keeps the text-logo animation');
 });
 
 test('a badge strip under the title shows every school of the mock league in one loop', () => {
@@ -77,8 +78,42 @@ test('a badge strip under the title shows every school of the mock league in one
   assert.equal(track.children.length, REAL_UNIVERSITIES.length * 2, 'the list is drawn twice so the loop is seamless');
 });
 
-test('the logo bounce and the badge loop stop for reduced motion', () => {
-  const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
+test('the image logo replays once per hover or click without making the art a control', () => {
+  render(React.createElement(TitleArt, { logo: 'image' }));
+  const art = screen.getByTestId('title-art');
+  const motion = () => within(art).getByRole('img', { name: '대대대' }).closest('.animate-logo-float');
+  const enter = (pointerType: string) => fireEvent(art, Object.assign(new dom.window.MouseEvent('pointerover', { bubbles: true }), { pointerType }));
+  const initial = motion();
+  assert.ok(initial);
+  assert.equal(initial.classList.contains('animate-logo-float-once'), false);
+  assertAbsent(art.getAttribute('tabindex'));
+  assertAbsent(art.getAttribute('role'));
+  assertAbsent(within(art).queryByRole('button'));
+
+  enter('touch');
+  assertAbsent(art.querySelector('.animate-logo-float-once'), 'touch entry alone must not replay before the tap');
+  enter('mouse');
+  const hover = motion();
+  assert.ok(hover && hover.classList.contains('animate-logo-float-once'));
+  assert.equal(initial.isConnected, false, 'hover replaces the animation wrapper to restart it');
+  fireEvent.click(art);
+  assert.ok(motion()?.classList.contains('animate-logo-float-once'));
+  assert.equal(hover.isConnected, false, 'click restarts even a replay');
+});
+
+const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
+
+test('the image float ends within five seconds and replay lasts one cycle', () => {
+  const floatRules = css.match(/@media \(prefers-reduced-motion: no-preference\) \{[^@]*?\n\}/)?.[0] ?? '';
+  const initial = floatRules.match(/\.animate-logo-float\s*\{\s*animation:\s*logo-float ([\d.]+)s ease-in-out (\d+);/);
+  assert.ok(initial, 'the initial float must have a finite duration and iteration count');
+  const total = Number(initial[1]) * Number(initial[2]);
+  assert.ok(total > 0 && total <= 5, `initial float lasts ${total}s`);
+  assert.match(floatRules, /\.animate-logo-float-once\s*\{\s*animation-iteration-count:\s*1;/);
+  assert.match(css, /@keyframes logo-float \{\s*0%, 100% \{ transform: translateY\(0\); \}/);
+});
+
+test('the logo bounce and badge loop stop for reduced motion', () => {
   const blocks = [...css.matchAll(/@media \(prefers-reduced-motion: reduce\) \{([^@]*?)\n\}/g)].map((m) => m[1]).join('\n');
   for (const cls of ['.animate-logo-bounce', '.school-belt-track']) {
     assert.match(blocks, new RegExp(`\\${cls}[^{]*\\{[^}]*animation: none`), `${cls} keeps moving under reduced motion`);

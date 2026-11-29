@@ -371,6 +371,15 @@
   animation: logo-bounce 1.4s steps(4, end) infinite;
 }
 
+@keyframes logo-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6%); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .animate-logo-float { animation: logo-float 2.4s ease-in-out 2; }
+  .animate-logo-float-once { animation-iteration-count: 1; }
+}
+
 /* Onboarding title (docs/261110-0837-onboarding_title_screen_plan.md): school badges flow in one loop.
    The list is drawn twice and every badge carries its own right margin, so -50% lands exactly on the copy. */
 .school-belt-track { animation: school-belt 120s linear infinite; }
@@ -467,11 +476,20 @@
   gap: .875rem;
   padding: clamp(1rem, 5%, 2rem);
 }
-.guest-hero-art { display: block; inline-size: 100%; block-size: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+.guest-title-art { inline-size: 100%; max-inline-size: 28rem; min-inline-size: 0; align-self: center; }
 .guest-actions { display: flex; flex-wrap: wrap; gap: .75rem; inline-size: 100%; }
-.guest-actions button { flex: 1 1 8rem; min-block-size: 3rem; padding: .5rem 1rem; font-weight: 900; cursor: pointer; }
+.guest-actions button, .guest-support {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .375rem;
+  padding: .5rem 1rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+.guest-actions button { flex: 1 1 8rem; min-block-size: 3rem; }
 .guest-actions .plaque-green { background-color: #166534; }
-.guest-support { min-block-size: 44px; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
+.guest-support { min-inline-size: 44px; min-block-size: 44px; }
 .guest-entry :focus-visible { outline: 2px solid #49331d; outline-offset: 3px; }
 .guest-step { display: grid; gap: .5rem; max-inline-size: 28rem; margin-inline: auto; --shell-offset: 5rem; }
 .guest-step > button { justify-self: start; }
@@ -487,11 +505,14 @@
 .guest-rankings :is(th, td) { overflow-wrap: anywhere; padding: .5rem .25rem; border-block-end: 1px solid #d5bd8d; text-align: start; }
 .guest-rankings thead { background: #f7e9be; }
 .guest-rankings tbody th { font-weight: 700; }
+.guest-school-name { display: flex; align-items: center; gap: .375rem; }
+.guest-school-name > span:last-child { min-inline-size: 0; }
+.guest-school-logo { flex: none; inline-size: 24px; block-size: 24px; object-fit: contain; }
+.guest-school-badge { display: grid; place-items: center; border: 1px solid #261608; color: #fff; font-size: .75rem; }
 .guest-rankings tr > :is(:first-child, :last-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .guest-rankings tr > :last-child { text-align: end; }
 @media (min-width: 64rem) {
   .guest-landing { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-  .guest-hero-art { aspect-ratio: 2 / 1; }
 }
 .game-width { inline-size: 100%; max-inline-size: 90rem; margin-inline: auto; }
 .game-top-bar {

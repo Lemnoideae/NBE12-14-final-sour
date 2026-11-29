@@ -1,8 +1,19 @@
-import { useId, useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/errors';
-import { usePublicUniversityTop } from '../api/rankings';
+import { usePublicUniversityTop, type UniversityRankingPage } from '../api/rankings';
+import { schoolBadge } from '../data/schoolBadge';
+import { validImageUrl } from '../utils/sharedImages';
 
 const formatScore = new Intl.NumberFormat('ko-KR');
+
+function UniversityLogo({ universityId, name, logoUrl }: Pick<UniversityRankingPage['items'][number], 'universityId' | 'name' | 'logoUrl'>) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (logoUrl && logoUrl !== failedUrl && validImageUrl(logoUrl)) {
+    return <img className="guest-school-logo" src={logoUrl} alt="" width={24} height={24} loading="lazy" onError={() => setFailedUrl(logoUrl)} />;
+  }
+  const { firstSyllable, badgeColor } = schoolBadge({ id: universityId, name });
+  return <span aria-hidden="true" className="guest-school-logo guest-school-badge" style={{ backgroundColor: badgeColor }}>{firstSyllable}</span>;
+}
 
 /** Only the public scores; no links to personal, department, or visit views. */
 export function PublicUniversityTop() {
@@ -37,10 +48,15 @@ export function PublicUniversityTop() {
             <tr><th scope="col">순위</th><th scope="col">대학</th><th scope="col">점수</th></tr>
           </thead>
           <tbody>
-            {data.map(({ universityId, rank, name, totalScore }) => (
+            {data.map(({ universityId, rank, name, logoUrl, totalScore }) => (
               <tr key={universityId}>
                 <td>{rank}위</td>
-                <th scope="row">{name}</th>
+                <th scope="row">
+                  <div className="guest-school-name">
+                    <UniversityLogo universityId={universityId} name={name} logoUrl={logoUrl} />
+                    <span>{name}</span>
+                  </div>
+                </th>
                 <td>{formatScore.format(totalScore)}점</td>
               </tr>
             ))}

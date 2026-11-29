@@ -22,12 +22,12 @@ for (const [key, value] of Object.entries({ window: dom.window, document: dom.wi
   HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true,
 })) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 
-const { render, screen, act, cleanup, waitFor, fireEvent, within } = await import('@testing-library/react');
+const { render, renderHook, screen, act, cleanup, waitFor, fireEvent, within } = await import('@testing-library/react');
 const { ApiProvider } = await import('../src/api/ApiProvider');
 const { createApiClient } = await import('../src/api/client');
 const { createQueryClient } = await import('../src/api/queryClient');
 const { userKeys } = await import('../src/api/users');
-const { RANKING_PAGE_SIZE, formatRankChange, getRankingPage } = await import('../src/api/rankings');
+const { RANKING_PAGE_SIZE, formatRankChange, getRankingPage, usePublicUniversityTop } = await import('../src/api/rankings');
 const { useApiMySchoolRank } = await import('../src/hooks/useMySchoolRank');
 const { MockGameProvider } = await import('../src/hooks/useMockGame');
 const { useApiRankingBoard, toApiRows, toApiMine } = await import('../src/hooks/useRankingBoard');
@@ -141,6 +141,19 @@ function mountSchoolMenu({ own, target, signedIn = true, enabled = true, isMine 
   }) }));
   return { reads, writes, visits };
 }
+
+test('공개 TOP 10 훅은 학교 로고 URL과 null을 모두 전달한다', async () => {
+  const logoUrl = 'https://example.test/school.png';
+  const page = SCHOOL_PAGES[0];
+  const client = createApiClient({ fetch: (async () => ok({
+    ...page, items: [{ ...page.items[0], logoUrl }, page.items[1]],
+  })) as typeof fetch });
+  const queryClient = createQueryClient(); clients.push(queryClient);
+  const { result } = renderHook(usePublicUniversityTop, {
+    wrapper: ({ children }: { children: React.ReactNode }) => React.createElement(ApiProvider, { client, queryClient, children }),
+  });
+  await waitFor(() => assert.deepEqual(result.current.data?.map((row) => row.logoUrl), [logoUrl, null]));
+});
 
 test('학교 순위 점수가 누락되거나 숫자가 아니면 0점으로 바꾸지 않고 응답 오류로 처리한다', async () => {
   let response: unknown = SCHOOL_PAGES[0];

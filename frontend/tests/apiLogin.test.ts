@@ -30,6 +30,7 @@ const { ApiProvider } = await import('../src/api/ApiProvider');
 const { createApiClient } = await import('../src/api/client');
 const { createApiFaults } = await import('../src/api/faults');
 const { createQueryClient } = await import('../src/api/queryClient');
+const { MockRequestProvider } = await import('../src/hooks/useMockRequest');
 const { ApiLoginPhone, ApiSessionWatcher, ApiAccountNavLabel } = await import('../src/components/onboarding/ApiLoginPhone');
 const { ApiEntry } = await import('../src/components/ApiEntry');
 
@@ -95,7 +96,10 @@ function mount({ restore = true, overrides = {}, entry = false }: { restore?: bo
   render(React.createElement(React.StrictMode, null, React.createElement(ApiProvider, {
     client,
     queryClient,
-    children: entry ? React.createElement(ApiEntry, { children: React.createElement('h1', null, '내 캠퍼스') }) : [
+    // Source tests have no Vite mode, so the guest support view resolves its mock sender.
+    children: entry ? React.createElement(MockRequestProvider, {
+      children: React.createElement(ApiEntry, { children: React.createElement('h1', null, '내 캠퍼스') }),
+    }) : [
       React.createElement(ApiSessionWatcher, { key: 'watcher', onEnded: () => { events.ended += 1; } }),
       React.createElement('nav', { key: 'nav' }, React.createElement(ApiAccountNavLabel)),
       React.createElement(ApiLoginPhone, {
@@ -230,11 +234,40 @@ test('SCRUM-210: 복원 도중에는 게스트 진입점도 캠퍼스도 표시�
   assert.deepEqual(routes(), ['POST /api/v1/auth/reissue']);
 });
 
+test('SCRUM-341: 첫 화면은 숨긴 제목에 초점을 두고, 캠퍼스 그림과 세 버튼을 보여 준다', async () => {
+  mount({ entry: true, restore: false });
+  const heading = await screen.findByRole('heading', { level: 1, name: '대대대' });
+  assert.match(heading.className, /\bsr-only\b/);
+  assertSameNode(document.activeElement, heading);
+  assertAbsent(screen.queryByText('대학교 대 대학교 캠퍼스 대항전'));
+  assertAbsent(document.querySelector('img[src$="/lv07.webp"]'));
+  const art = screen.getByTestId('title-art');
+  assert.match(art.className, /\baspect-square\b/);
+  assert.ok(within(art).getByTestId('title-scene'));
+  const logo = within(art).getByRole('img', { name: '대대대' });
+  assert.match(logo.getAttribute('src') ?? '', /\/assets\/brand\/daedaedae-logo-final\.png$/);
+  assert.deepEqual([logo.getAttribute('width'), logo.getAttribute('height')], ['1200', '672']);
+  assert.ok(logo.closest('.animate-logo-float')?.textContent?.includes('전국 대학 대항전 픽셀 클리커'));
+  const belt = screen.getByTestId('school-belt');
+  const copy = screen.getByText('학교 이메일로 인증하고 클릭으로 우리 학교 순위를 끌어올리는 실시간 캠퍼스 대항전. 전국 대학과 겨루며 캠퍼스를 키워 보세요.');
+  assert.ok(art.compareDocumentPosition(belt) & Node.DOCUMENT_POSITION_FOLLOWING);
+  assert.ok(belt.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING);
+  for (const name of ['로그인', '회원가입', '비회원 문의']) {
+    assert.ok(screen.getByRole('button', { name }).querySelector('svg[aria-hidden="true"]') !== null, `${name} 심볼은 장식이다`);
+  }
+  const support = screen.getByRole('button', { name: '비회원 문의' });
+  assert.match(support.className, /\bpixel-plaque\b.*\bplaque-parchment\b/);
+  fireEvent.click(support);
+  await screen.findByRole('heading', { level: 1, name: '비회원 문의' });
+  const supportScreen = screen.getByRole('main', { name: '비로그인 서비스' });
+  assertSameNode(document.activeElement, supportScreen);
+  fireEvent.click(screen.getByRole('button', { name: '뒤로가기' }));
+  assertSameNode(document.activeElement, screen.getByRole('heading', { level: 1, name: '대대대' }));
+});
+
 test('SCRUM-210: 첫 화면에서 로그인 후 내 캠퍼스로, 세션 종료 후 안내와 함께 첫 화면으로 돌아간다', async () => {
   const { client, routes } = mount({ entry: true, restore: false });
   await screen.findByRole('heading', { level: 1, name: '대대대' });
-  assert.ok(screen.getByText('대학교 대 대학교 캠퍼스 대항전'));
-  assert.ok(screen.getByText('학교 이메일로 인증하고 클릭으로 우리 학교 순위를 끌어올리는 실시간 캠퍼스 대항전. 전국 대학과 겨루며 캠퍼스를 키워 보세요.'));
   assertAbsent(screen.queryByRole('heading', { name: '내 캠퍼스' }));
   assert.ok(screen.getByRole('button', { name: '회원가입' }));
   assert.ok(screen.getByRole('button', { name: '비회원 문의' }));
@@ -264,7 +297,10 @@ test('SCRUM-211: 무인증 첫 페이지만 요청하고 공동 순위·서버 �
   const { calls } = mount({ entry: true, restore: false, overrides: { [PUBLIC_TOP]: () => publicPage(rows) } });
   const table = await screen.findByRole('table', { name: '전국 대학 TOP 10' });
   assert.equal(within(table).getAllByRole('row').length, 11);
-  assert.deepEqual(within(table).getAllByRole('rowheader').map((node) => node.textContent), rows.slice(0, 10).map(({ name }) => name));
+  const headers = within(table).getAllByRole('rowheader');
+  for (const [index, { name }] of rows.slice(0, 10).entries()) {
+    assertSameNode(headers[index], within(table).getByRole('rowheader', { name }), '학교명과 서버 제공 순서가 유지된다');
+  }
   assert.deepEqual(within(table).getAllByRole('cell').slice(0, 4).map((node) => node.textContent), ['1위', '12,345점', '1위', '12,345점']);
   assertAbsent(within(table).queryByRole('button'));
   assertAbsent(within(table).queryByRole('link'));
@@ -273,6 +309,29 @@ test('SCRUM-211: 무인증 첫 페이지만 요청하고 공동 순위·서버 �
   fireEvent.click(screen.getByRole('button', { name: '첫 화면으로' }));
   await screen.findByRole('table', { name: '전국 대학 TOP 10' });
   assert.deepEqual(calls, [{ route: 'POST /api/v1/auth/reissue', authorization: null }, { route: PUBLIC_TOP, authorization: null }]);
+});
+
+test('SCRUM-341: 공개 TOP 10 학교 로고가 없거나 실패하면 행 제목을 유지한 채 첫 글자 배지를 표시한다', async () => {
+  const name = '아주긴대학교이름으로공개순위의대학열에서학교명을그대로확인합니다';
+  const logoUrl = 'https://example.test/school.png';
+  const rows = [
+    { rank: 1, universityId: 200, name, logoUrl, totalScore: 12345, rankChange: null },
+    { rank: 2, universityId: 201, name: '가람대학교', logoUrl: null, totalScore: 0, rankChange: null },
+  ];
+  mount({ entry: true, restore: false, overrides: { [PUBLIC_TOP]: () => publicPage(rows) } });
+  const table = await screen.findByRole('table', { name: '전국 대학 TOP 10' });
+  const logoRow = within(table).getByRole('rowheader', { name });
+  const missing = within(table).getByRole('rowheader', { name: '가람대학교' });
+  assertAbsent(missing.querySelector('img'));
+  assert.equal(missing.querySelector('[aria-hidden="true"]')?.textContent, '가');
+  const image = logoRow.querySelector('img');
+  assert.ok(image !== null, '서버 로고를 그린다');
+  assert.deepEqual(['src', 'alt', 'width', 'height'].map((attr) => image.getAttribute(attr)), [logoUrl, '', '24', '24']);
+  assertAbsent(within(table).queryByRole('img'));
+  fireEvent.error(image);
+  assertAbsent(logoRow.querySelector('img'));
+  assert.equal(logoRow.querySelector('[aria-hidden="true"]')?.textContent, '아');
+  assertSameNode(within(table).getByRole('rowheader', { name }), logoRow);
 });
 
 test('SCRUM-211: 순위 조회 중과 실패에도 가입할 수 있고, 명시적 재시도 후 빈 상태를 표시한다', async () => {

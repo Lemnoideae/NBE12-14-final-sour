@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Mail, Check, RefreshCw, Clock, ArrowRight, Sparkles, CheckCircle2, Inbox, Hourglass, KeyRound, LogIn, LogOut } from 'lucide-react';
+import { Mail, Check, RefreshCw, Clock, ArrowRight, Sparkles, CheckCircle2, Inbox, Hourglass, KeyRound, LogIn, LogOut, UserPlus } from 'lucide-react';
 import { CampusLayoutScene } from '../CampusScene';
 import brandLogo from '../../assets/brand/daedaedae-logo-final.png';
 import { PhoneShell } from '../PhoneShell';
@@ -46,34 +46,53 @@ const SchoolBadge: React.FC<{ school: OnboardingSchool; size?: string }> = ({ sc
 /** Accessible name of the title scene; the logo text stays readable on its own. */
 export const TITLE_SCENE_LABEL = '타이틀 그림: 시계탑 캠퍼스로 걸어 들어가는 새내기들';
 
-/**
- * Square title art (docs/261110-0837-onboarding_title_screen_plan.md 4): the text logo in a tall sky over
- * the composed title scene, pinned to day so the logo always reads against a light sky.
- */
-const TitleArt: React.FC = () => (
-  <div data-testid="title-art" className="w-full aspect-square relative border-3 border-[#261608] shadow-[3px_3px_0px_#261608] overflow-hidden bg-[#5db6ee] shrink-0">
-    <CampusLayoutScene layout={TITLE_LAYOUT} phase="day" testId="title-scene" label={TITLE_SCENE_LABEL} className="absolute inset-0 block w-full h-full" />
-    <div className="absolute inset-x-0 top-0 pt-[5%] flex flex-col items-center z-10 pointer-events-none">
-      <div className="animate-logo-bounce flex flex-col items-center">
-        <p
-          className="font-pixel text-4xl sm:text-5xl font-black text-[#facc15] tracking-wider select-none leading-none"
-          style={{ textShadow: '3px 3px 0px #261608, -2px -2px 0px #261608, 2px -2px 0px #261608, -2px 2px 0px #261608, 0px 4px 0px #e11d48' }}
+export const AUTH_ENTRY_ICON_CLASS = 'size-4 shrink-0';
+export const AUTH_ENTRY_ICONS = { login: LogIn, signup: UserPlus };
+
+/** Square title art pinned to day; mock onboarding keeps its original text logo. */
+export const TitleArt: React.FC<{ logo?: 'text' | 'image' }> = ({ logo = 'text' }) => {
+  const [replay, setReplay] = useState(0);
+  const imageLogo = logo === 'image';
+  const replayFloat = () => setReplay((count) => count + 1);
+
+  return (
+    <div
+      data-testid="title-art"
+      className="w-full aspect-square relative border-3 border-[#261608] shadow-[3px_3px_0px_#261608] overflow-hidden bg-[#5db6ee] shrink-0"
+      onPointerEnter={imageLogo ? (event) => { if (event.pointerType !== 'touch') replayFloat(); } : undefined}
+      onClick={imageLogo ? replayFloat : undefined}
+    >
+      <CampusLayoutScene layout={TITLE_LAYOUT} phase="day" testId="title-scene" label={TITLE_SCENE_LABEL} className="absolute inset-0 block w-full h-full" />
+      <div className="absolute inset-x-0 top-0 pt-[5%] flex flex-col items-center z-10 pointer-events-none">
+        {/* Restart only the logo wrapper; the scene and the belt stay mounted. */}
+        <div
+          key={imageLogo ? replay : 'text'}
+          className={`flex flex-col items-center ${imageLogo ? `animate-logo-float w-[70%]${replay > 0 ? ' animate-logo-float-once' : ''}` : 'animate-logo-bounce'}`}
         >
-          대대대
-        </p>
-        <span className="font-pixel text-[11px] font-bold text-[#ffffff] bg-[#e11d48] border-2 border-[#261608] px-2 py-0.5 mt-1 shadow-[2px_2px_0px_#261608]">
-          전국 대학 대항전 픽셀 클리커
-        </span>
+          {imageLogo ? (
+            <img src={brandLogo} alt="대대대" width={1200} height={672} fetchPriority="high" className="block h-auto w-full" />
+          ) : (
+            <p
+              className="font-pixel text-4xl sm:text-5xl font-black text-[#facc15] tracking-wider select-none leading-none"
+              style={{ textShadow: '3px 3px 0px #261608, -2px -2px 0px #261608, 2px -2px 0px #261608, -2px 2px 0px #261608, 0px 4px 0px #e11d48' }}
+            >
+              대대대
+            </p>
+          )}
+          <span className="font-pixel text-[11px] font-bold text-[#ffffff] bg-[#e11d48] border-2 border-[#261608] px-2 py-0.5 mt-1 shadow-[2px_2px_0px_#261608]">
+            전국 대학 대항전 픽셀 클리커
+          </span>
+        </div>
       </div>
     </div>
-  </div>
-);
+  );
+};
 
 /**
  * Strip under the title art (plan 5, F1): the schools of the mock league as badges flowing in one loop.
  * Decorative, so the badges are hidden from screen readers; the caption says what they are.
  */
-const SchoolBelt: React.FC = () => (
+export const SchoolBelt: React.FC = () => (
   <div data-testid="school-belt" className="mt-2 flex flex-col items-center gap-1 shrink-0">
     <p className="font-pixel text-[10px] font-bold text-[#8b5327]">전국 {REAL_UNIVERSITIES.length}개 대학 대항전</p>
     <div aria-hidden="true" className="w-full overflow-hidden border-y-2 border-[#261608] bg-[#faecc7] py-1">

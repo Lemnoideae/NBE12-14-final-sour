@@ -20,20 +20,12 @@ import {
 } from '../../api/auth';
 import { errorMessage, fieldErrorMap, isApiError } from '../../api/errors';
 import { useDepartments } from '../../api/universities';
-import { REAL_UNIVERSITIES } from '../../data/universitiesData.ts';
-import { CodeStep, DoneStep, EmailStep, PasswordStep, PhoneFrame, ProfileStep, type OnboardingSchool } from './OnboardingSteps.tsx';
+import { schoolBadge } from '../../data/schoolBadge';
+import { CodeStep, DoneStep, EmailStep, PasswordStep, PhoneFrame, ProfileStep } from './OnboardingSteps.tsx';
 
 // Sign-up against the backend (SCRUM-151): email → code → password → nickname and department → POST /auth/signup,
 // then a login with the same email and password (SignupResponse: "클라이언트는 이어서 로그인 API를 호출한다", SCRUM-152).
 // The mock onboarding (OnboardingPhone) stays for VITE_API_MODE=mock.
-
-/** Badge look from the frontend table; a school the table lacks still gets a plain badge. */
-export function schoolBadge(university: NamedRef): OnboardingSchool {
-  const known = REAL_UNIVERSITIES.find((school) => school.id === university.id);
-  return known
-    ? { name: known.name, firstSyllable: known.firstSyllable, badgeColor: known.badgeColor }
-    : { name: university.name, firstSyllable: [...university.name][0] ?? '?', badgeColor: '#8b5327' };
-}
 
 type Stage =
   | { step: 'email' }
