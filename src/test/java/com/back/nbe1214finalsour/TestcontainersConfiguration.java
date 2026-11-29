@@ -23,7 +23,7 @@ import org.testcontainers.utility.DockerImageName;
  * {@code @DirtiesContext}로 중간에 컨텍스트를 닫으면 그 뒤 테스트들이 꺼진 컨테이너에 붙어 실패한다. {@code @DirtiesContext}를 쓰지 않는다.
  */
 @TestConfiguration(proxyBeanMethods = false)
-@ImportTestcontainers(TestcontainersConfiguration.Containers.class)
+@ImportTestcontainers
 class TestcontainersConfiguration {
 
     // 이미지 버전 (이슈 #26). latest를 쓰면 받는 시점마다 버전이 바뀌므로 고정한다.
@@ -37,22 +37,22 @@ class TestcontainersConfiguration {
     // Floci: 묶음 태그(2, 2.5)가 없어 정확한 버전으로 고정한다
     static final String FLOCI_IMAGE = "floci/floci:2.5.0";
 
-    // 인터페이스의 필드는 자동으로 public static final이다
-    interface Containers {
+    // 컨텍스트들이 DB 하나를 같이 쓰고, 컨텍스트마다 HikariCP 풀(최대 10개, 처음부터 채워 둠)이 따로 있다. 필요한 연결 = 컨텍스트 수 × 10
+    // 측정: 2026-11-29 통합 테스트 전체에서 컨텍스트 8개 → 80개. 한도 150은 컨텍스트 15개까지 들어가는 값이다 (여유 7개)
+    // 컨텍스트가 16개를 넘으면 일부러 실패하게 둔 값이다. "sorry, too many clients already"나 연결 획득 실패로 통합 테스트가 깨지면,
+    // 한도를 올리지 말고 컨텍스트가 늘어난 원인을 찾는다: 테스트 클래스에 따로 붙인 @MockitoBean·@MockitoSpyBean·@TestPropertySource 조합은
+    // 컨텍스트를 새로 띄우므로 @IntegrationTest에 모은다. 컨텍스트 수는 테스트 로그의 캐시 통계(size)로 확인한다
+    // fsync=off는 Testcontainers 기본 명령을 유지한 것
+    @ServiceConnection
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse(POSTGRES_IMAGE))
+            .withCommand("postgres", "-c", "fsync=off", "-c", "max_connections=150");
 
-        // 컨텍스트들이 DB 하나를 같이 쓴다. 컨텍스트마다 HikariCP 풀(최대 10개, 처음부터 채워 둠)이 있어서 기본 한도 100으로는 부족하다.
-        // 스프링 테스트 컨텍스트 캐시 최대 32개 × 풀 10개 = 320을 넘게 잡는다. fsync=off는 Testcontainers 기본 명령을 유지한 것
-        @ServiceConnection
-        PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse(POSTGRES_IMAGE))
-                .withCommand("postgres", "-c", "fsync=off", "-c", "max_connections=400");
+    @ServiceConnection(name = "redis")
+    static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse(REDIS_IMAGE)).withExposedPorts(6379);
 
-        @ServiceConnection(name = "redis")
-        GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse(REDIS_IMAGE)).withExposedPorts(6379);
-
-        // S3 대신 쓰는 AWS 에뮬레이터 (로고 이미지 업로드). 인증 토큰 없이 쓸 수 있다
-        @ServiceConnection
-        FlociContainer FLOCI = new FlociContainer(DockerImageName.parse(FLOCI_IMAGE));
-    }
+    // S3 대신 쓰는 AWS 에뮬레이터 (로고 이미지 업로드). 인증 토큰 없이 쓸 수 있다
+    @ServiceConnection
+    static final FlociContainer FLOCI = new FlociContainer(DockerImageName.parse(FLOCI_IMAGE));
 
     @Bean
     ApplicationRunner markRedisReady(StringRedisTemplate redis) {
