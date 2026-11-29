@@ -18,10 +18,14 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.quality.Strictness;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,6 +47,10 @@ class PaymentServiceTest {
     private static final long AMOUNT = 5_000L;
     private static final String METHOD = "카드";
     private static final OffsetDateTime APPROVED_AT = OffsetDateTime.parse("2026-11-27T16:00:00+09:00");
+    private static final Instant NOW = Instant.parse("2026-11-29T01:00:00Z");
+
+    @Spy
+    private Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 
     @Mock
     private PaymentRepository paymentRepository;
@@ -323,5 +331,20 @@ class PaymentServiceTest {
                     .isEqualTo(ErrorCode.PAY_AMOUNT_MISMATCH);
             then(tossPaymentsClient).shouldHaveNoInteractions();
         }
+    }
+
+    @Test
+    @DisplayName("READY 만료를 실행하면 현재 시각보다 30분 이전을 기준으로 만료 쿼리를 실행하고 만료 건수를 돌려준다")
+    void expireStaleReadyOrdersUsesThirtyMinutesBeforeNow() {
+        // given
+        OffsetDateTime expectedBefore = OffsetDateTime.ofInstant(NOW, ZoneOffset.UTC).minusMinutes(30);
+        given(paymentRepository.expireReadyBefore(expectedBefore)).willReturn(3);
+
+        // when
+        int expired = paymentService.expireStaleReadyOrders();
+
+        // then
+        assertThat(expired).isEqualTo(3);
+        then(paymentRepository).should().expireReadyBefore(expectedBefore);
     }
 }
