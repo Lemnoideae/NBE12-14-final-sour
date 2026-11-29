@@ -1,13 +1,10 @@
 package com.back.nbe1214finalsour.domain.payment.repository;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import com.back.nbe1214finalsour.IntegrationTest;
 import com.back.nbe1214finalsour.domain.payment.entity.ChargeAmount;
 import com.back.nbe1214finalsour.domain.payment.entity.Payment;
 import com.back.nbe1214finalsour.domain.payment.entity.PaymentStatus;
 import jakarta.persistence.EntityManager;
-import java.time.OffsetDateTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,11 +14,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.OffsetDateTime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
 @IntegrationTest
 @Transactional
 class PaymentRepositoryTest {
 
     private static final String PAYMENT_KEY = "tgen_20261127160000AbCd1";
+    private static final OffsetDateTime EXPIRE_BEFORE = OffsetDateTime.parse("2026-11-29T10:00:00+09:00");
 
     @Autowired
     private PaymentRepository paymentRepository;
@@ -314,6 +316,29 @@ class PaymentRepositoryTest {
         assertThat(found.getFailCode()).isNull();
     }
 
+    @Test
+    @DisplayName("기준 시각보다 먼저 만든 READY 주문만 EXPIRED로 바꾸고 바꾼 수를 돌려준다")
+    void expireReadyBeforeExpiresOnlyOldReadyOrders() {
+        // given
+        Payment old1 = paymentRepository.saveAndFlush(Payment.ready(userId, ChargeAmount.KRW_5000));
+        Payment old2 = paymentRepository.saveAndFlush(Payment.ready(userId, ChargeAmount.KRW_5000));
+        Payment recent = paymentRepository.saveAndFlush(Payment.ready(userId, ChargeAmount.KRW_5000));
+        setCreatedAt(old1.getId(), EXPIRE_BEFORE.minusMinutes(10));
+        setCreatedAt(old2.getId(), EXPIRE_BEFORE.minusMinutes(1));
+        setCreatedAt(recent.getId(), EXPIRE_BEFORE.plusMinutes(1));
+        entityManager.clear(); // JDBC로 바꾼 값을 모르는 엔티티를 컨텍스트에 남기지 않음
+
+        // when
+        int updated = paymentRepository.expireReadyBefore(EXPIRE_BEFORE);
+        entityManager.clear(); // 영속성 컨텍스트를 비워 DB에서 다시 읽음
+
+        // then
+        assertThat(updated).isEqualTo(2);
+        assertThat(paymentRepository.findById(old1.getId()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.EXPIRED);
+        assertThat(paymentRepository.findById(old2.getId()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.EXPIRED);
+        assertThat(paymentRepository.findById(recent.getId()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.READY);
+    }
+
     // 다른 회원: 첫 회원과 같은 대학·학과로 만든다. 닉네임·이메일 해시는 유니크라 다른 테스트가 쓰지 않는 값을 쓴다
     private Long insertOtherUser() {
         return jdbcTemplate.queryForObject("""
@@ -342,5 +367,10 @@ class PaymentRepositoryTest {
         }
         // IN_PROGRESS, ABORTED, EXPIRED는 상태 외에 필요한 컬럼이 없다
         jdbcTemplate.update("UPDATE payment SET status = ? WHERE id = ?", status.name(), paymentId);
+    }
+
+    // 주문 생성 시각을 바꾼다. created_at은 DB가 now()로 채우므로 오래된 주문을 만들 때 쓴다
+    private void setCreatedAt(Long paymentId, OffsetDateTime createdAt) {
+        jdbcTemplate.update("UPDATE payment SET created_at = ? WHERE id = ?", createdAt, paymentId);
     }
 }
