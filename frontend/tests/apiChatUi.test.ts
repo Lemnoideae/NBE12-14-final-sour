@@ -66,7 +66,7 @@ async function mount(options: { signedOut?: boolean; history?: (url: URL) => Res
 
 test('로그인 전에는 REST/소켓을 열지 않고 로그인으로 안내한다', async () => {
   const f = await mount({ signedOut: true });
-  fireEvent.click(screen.getByRole('button', { name: /다른 채널: 연합 채팅/ }));
+  fireEvent.click(screen.getByRole('button', { name: /연합 채널로 전환/ }));
   screen.getByRole('heading', { name: '연합 채팅' });
   assertNoAllianceActions();
   assert.equal((screen.getByRole('button', { name: '금칙어' }) as HTMLButtonElement).disabled, true);
@@ -126,7 +126,7 @@ test('오류 큐는 메시지를 알리고 연결 중단은 전송을 막는다'
 
 test('① PC 패널에서 연합 이력과 실시간 메시지를 볼 수 있다', async () => {
   const f = await mount({ embedded: true, alliance: () => success({ id: 9, name: '서울', totalScore: 0, status: 'ACTIVE', durationHours: 24, expiredAt: '2026-11-20T13:00:00+09:00' }) });
-  fireEvent.click(screen.getByRole('button', { name: /다른 채널: 연합 채팅/ }));
+  fireEvent.click(screen.getByRole('button', { name: /연합 채널로 전환/ }));
   await waitFor(() => assert.equal(f.callbacks.length, 2));
   act(() => { f.callbacks[1].onStatus('connected'); f.callbacks[1].onReady(); });
   await waitFor(() => assert.ok(f.calls.includes('/api/v1/chat/alliances/9/messages?size=20')));
@@ -137,7 +137,7 @@ test('① PC 패널에서 연합 이력과 실시간 메시지를 볼 수 있다
 
 test('② PC 패널의 미가입 안내는 기존 생성과 검색 목적지로 이동만 한다', async () => {
   const f = await mount({ embedded: true });
-  fireEvent.click(screen.getByRole('button', { name: /다른 채널: 연합 채팅/ }));
+  fireEvent.click(screen.getByRole('button', { name: /연합 채널로 전환/ }));
   await screen.findByText('우리 학교가 속한 연합이 없어요. 연합을 만들거나 가입이 승인되면 연합 채팅을 이용할 수 있어요.');
   const reads = [...f.calls];
   for (const name of [CREATE, SEARCH]) fireEvent.click(screen.getByRole('button', { name }));
@@ -161,7 +161,7 @@ test('연합 탭은 처음 열 때 내 연합을 조회하고, 소속 연합이 
   let failure = true;
   const f = await mount({ alliance: () => failure ? new Response(JSON.stringify({ code: 'COMMON_INTERNAL_ERROR', message: '연합 조회 실패' }), { status: 500 }) : success(null) });
   assert.ok(!f.calls.includes('/api/v1/alliances/me'), '교내 채팅만 쓰면 연합을 조회하지 않는다');
-  fireEvent.click(screen.getByRole('button', { name: /다른 채널: 연합 채팅/ }));
+  fireEvent.click(screen.getByRole('button', { name: /연합 채널로 전환/ }));
   await waitFor(() => assert.match(screen.getByRole('alert').textContent ?? '', /연합 조회 실패/));
   assertNoAllianceActions();
   failure = false;
@@ -173,10 +173,19 @@ test('연합 탭은 처음 열 때 내 연합을 조회하고, 소속 연합이 
 
 test('연합 탭은 연합 방 소켓·이력을 따로 열고, 탭을 오가도 두 방의 메시지와 전송 대상이 섞이지 않는다', async () => {
   const f = await mount({ alliance: () => success({ id: 9, name: '서울', totalScore: 0, status: 'ACTIVE', durationHours: 24, expiredAt: '2026-11-20T13:00:00+09:00' }) });
+  const toUnion = screen.getByRole('button', { name: '연합 채널로 전환' });
+  assert.equal(toUnion.textContent, '연합 채널');
+  assert.ok(toUnion.classList.contains('plaque-yellow'));
+  assert.ok(toUnion.querySelector('svg[aria-hidden="true"]'));
+  assert.ok(screen.getByRole('button', { name: '금칙어' }).classList.contains('plaque-red'));
   act(() => f.callbacks[0].onMessage(message(1, { content: '교내 인사' })));
   fireEvent.change(screen.getByRole('textbox', { name: '채팅 메시지' }), { target: { value: '교내에게' } });
-  fireEvent.click(screen.getByRole('button', { name: /다른 채널: 연합 채팅/ }));
+  fireEvent.click(screen.getByRole('button', { name: /연합 채널로 전환/ }));
   await waitFor(() => assert.equal(f.callbacks.length, 2));
+  screen.getByRole('heading', { name: '연합 채팅' });
+  const toSchool = screen.getByRole('button', { name: '교내 채널로 전환' });
+  assert.equal(toSchool.textContent, '교내 채널');
+  assert.ok(toSchool.classList.contains('plaque-yellow'));
   assert.deepEqual(f.rooms, [{ kind: 'university', id: 1 }, { kind: 'alliance', id: 9 }]);
   act(() => { f.callbacks[1].onStatus('connected'); f.callbacks[1].onReady(); });
   await waitFor(() => assert.ok(f.calls.includes('/api/v1/chat/alliances/9/messages?size=20')));
@@ -192,20 +201,21 @@ test('연합 탭은 연합 방 소켓·이력을 따로 열고, 탭을 오가도
   fireEvent.click(screen.getByRole('button', { name: '금칙어' }));
   assertSameNode(document.activeElement, screen.getByRole('heading', { name: '공통 금칙어 목록' }));
   assertAbsent(screen.queryByRole('textbox', { name: '채팅 메시지' }));
-  assertAbsent(screen.queryByRole('button', { name: /다른 채널/ }));
+  assertAbsent(screen.queryByRole('button', { name: '교내 채널로 전환' }));
+  assertAbsent(screen.queryByRole('button', { name: '연합 채널로 전환' }));
   fireEvent.click(screen.getByRole('button', { name: '채팅으로 돌아가기' }));
   assertSameNode(document.activeElement, screen.getByRole('button', { name: '금칙어' }));
   screen.getByRole('heading', { name: '연합 채팅' });
   assertSameNode(screen.getByRole('textbox', { name: '채팅 메시지' }), input);
   assert.equal(input.value, '연합에게');
   fireEvent.click(screen.getByRole('button', { name: '전송' }));
-  fireEvent.click(screen.getByRole('button', { name: /다른 채널: 교내 채팅/ }));
+  fireEvent.click(screen.getByRole('button', { name: /교내 채널로 전환/ }));
   screen.getByRole('heading', { name: '교내 채팅' });
   assert.equal((screen.getByRole('textbox', { name: '채팅 메시지' }) as HTMLTextAreaElement).value, '교내에게');
   fireEvent.click(screen.getByRole('button', { name: '전송' }));
   assert.deepEqual(f.sentTo, ['alliance#9', 'university#1']);
   assert.deepEqual(f.sends, ['연합에게', '교내에게']);
-  fireEvent.click(screen.getByRole('button', { name: /다른 채널: 연합 채팅/ }));
+  fireEvent.click(screen.getByRole('button', { name: /연합 채널로 전환/ }));
   assert.equal(f.callbacks.length, 2, '탭을 다시 열어도 연합 소켓을 새로 만들지 않는다');
   f.ui.unmount();
   assert.equal(f.counts().stopped, 2, '시트를 닫으면 두 방의 소켓을 모두 닫는다');
@@ -218,15 +228,15 @@ test('숨긴 연합 채팅은 폴링하지 않고, 다시 열면 바뀐 소속�
   const f = await mount({ alliance: () => success({ id: allianceId, name: `연합 ${allianceId}`, totalScore: 0,
     status: 'ACTIVE', durationHours: 24, expiredAt: expiry }) });
   const reads = () => f.calls.filter((path) => path === '/api/v1/alliances/me').length;
-  fireEvent.click(screen.getByRole('button', { name: /다른 채널: 연합 채팅/ }));
+  fireEvent.click(screen.getByRole('button', { name: /연합 채널로 전환/ }));
   await waitFor(() => assert.equal(f.rooms.at(-1)?.id, 9));
-  fireEvent.click(screen.getByRole('button', { name: /다른 채널: 교내 채팅/ }));
+  fireEvent.click(screen.getByRole('button', { name: /교내 채널로 전환/ }));
   allianceId = 10;
   await act(async () => { t.mock.timers.tick(30_000); });
   assert.equal(reads(), 1);
   assert.equal(f.counts().stopped, 0);
 
-  fireEvent.click(screen.getByRole('button', { name: /다른 채널: 연합 채팅/ }));
+  fireEvent.click(screen.getByRole('button', { name: /연합 채널로 전환/ }));
   await waitFor(() => assert.deepEqual(f.rooms, [{ kind: 'university', id: 1 }, { kind: 'alliance', id: 9 }, { kind: 'alliance', id: 10 }]));
   assert.equal(reads(), 2);
   assert.equal(f.counts().stopped, 1, '기존 연합 소켓만 닫는다');

@@ -175,6 +175,23 @@
     3px 3px 0px 0px #261608;
 }
 
+.plaque-red {
+  background-color: #b91c1c;
+  color: #ffffff;
+  box-shadow:
+    inset 0 0 0 2px #fecaca,
+    inset 0 0 0 4px #7f1d1d,
+    3px 3px 0px 0px #261608;
+}
+
+.plaque-red:active {
+  transform: translate(2px, 2px);
+  box-shadow:
+    inset 0 0 0 2px #fecaca,
+    inset 0 0 0 4px #7f1d1d,
+    1px 1px 0px 0px #261608;
+}
+
 .plaque-green {
   background-color: #22c55e;
   color: #ffffff;

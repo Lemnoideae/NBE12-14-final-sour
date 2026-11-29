@@ -102,7 +102,18 @@ test('방명록 새로고침은 장식 아이콘을 숨기고, 재조회 중에�
 test('우리 학교는 DB 프로필의 학교 ID를 사용하며 작성 불가·지도 이동, 비회원은 조회도 하지 않는다', async () => {
   const f = mount({ own: true }); await screen.findByText(/우리 학교에는 글을 남길 수 없어요/);
   assert.deepEqual(f.calls.map((call) => call.school), [1]); assertAbsent(screen.queryByRole('textbox'));
-  fireEvent.click(screen.getByRole('button', { name: '지도로 이동' })); assert.deepEqual(f.navigation, ['map']);
+  const heading = screen.getByRole('heading', { name: '한양대학교 방명록' });
+  assert.ok(heading.querySelector('svg[aria-hidden="true"]'));
+  assert.ok(heading.classList.contains('break-words'));
+  const count = screen.getByText('불러온 글 0개');
+  assert.ok(count.querySelector('svg[aria-hidden="true"]'));
+  const map = screen.getByRole('button', { name: '지도로 이동' });
+  assert.ok(map.querySelector('svg[aria-hidden="true"]'));
+  assert.ok(map.classList.contains('plaque-red'));
+  assert.ok(map.classList.contains('min-h-11'));
+  assert.ok(map.parentElement?.classList.contains('flex'));
+  assert.ok(map.parentElement?.classList.contains('justify-end'));
+  fireEvent.click(map); assert.deepEqual(f.navigation, ['map']);
   cleanup(); const guest = mount({ own: true, signedIn: false }); await screen.findByText('우리 학교 방명록을 보려면 로그인해 주세요.'); assert.equal(guest.calls.length, 0);
 });
 

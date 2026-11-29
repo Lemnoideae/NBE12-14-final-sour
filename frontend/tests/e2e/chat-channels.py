@@ -97,7 +97,7 @@ def verify(page, url, desktop, screenshot):
         return page.get_by_role('dialog', name='채팅', exact=True)
 
     def switch(scope, target):
-        activate(scope.get_by_role('button', name=f'다른 채널: {target} 열기'))
+        activate(scope.get_by_role('button', name=f'{target.replace("채팅", "채널")}로 전환'))
         expect(scope.get_by_role('heading', name=target, exact=True)).to_be_visible()
 
     def words_round_trip(scope, channel):
@@ -116,6 +116,17 @@ def verify(page, url, desktop, screenshot):
     chat = open_chat()
     school, union = '교내 채팅', '연합 채팅'
     check_header(chat, desktop)
+    to_union = chat.get_by_role('button', name='연합 채널로 전환')
+    words = chat.get_by_role('button', name='금칙어')
+    expect(to_union).to_have_text('연합 채널')
+    assert 'plaque-yellow' in to_union.get_attribute('class')
+    assert 'plaque-red' in words.get_attribute('class')
+    if screenshot:
+        # Exercise the native disabled styling without changing authentication or API fixtures.
+        words.evaluate('(button) => { button.disabled = true; }')
+        assert words.evaluate('(button) => getComputedStyle(button).opacity') == '0.5'
+        page.screenshot(path=screenshot.with_name(f'{screenshot.stem}-disabled.png'))
+        words.evaluate('(button) => { button.disabled = false; }')
     words_round_trip(chat, school)
     input_box = chat.get_by_role('textbox', name='채팅 메시지')
     expect(input_box).to_be_enabled()
