@@ -155,14 +155,14 @@ interface EmailStepProps {
   sampleEmails?: readonly string[];
   /** Shows a link to the login screen for members who already signed up (API mode). */
   onGoToLogin?: () => void;
+  showTitle?: boolean;
 }
 
 const PENDING_LABEL = '요청 중…';
 
-export const EmailStep: React.FC<EmailStepProps> = ({ email, onEmailChange, onRequestCode, error, pending = false, sampleEmails = MOCK_SAMPLE_EMAILS, onGoToLogin }) => (
+export const EmailStep: React.FC<EmailStepProps> = ({ email, onEmailChange, onRequestCode, error, pending = false, sampleEmails = MOCK_SAMPLE_EMAILS, onGoToLogin, showTitle = true }) => (
   <>
-    <TitleArt />
-    <SchoolBelt />
+    {showTitle && <><TitleArt /><SchoolBelt /></>}
     <form
       className="rpg-box p-3 mt-3 flex flex-col gap-2"
       onSubmit={(event) => {
@@ -648,20 +648,21 @@ interface LoginStepProps {
   notice?: string | null;
   error?: string | null;
   pending?: boolean;
+  showBrand?: boolean;
 }
 
 export const LoginStep: React.FC<LoginStepProps> = ({
-  email, password, onEmailChange, onPasswordChange, onLogin, onGoToSignup, notice, error, pending = false,
+  email, password, onEmailChange, onPasswordChange, onLogin, onGoToSignup, notice, error, pending = false, showBrand = true,
 }) => {
   const inputClass = 'w-full bg-[#ffffff] border-2 border-[#261608] px-2.5 py-1.5 text-xs font-mono text-[#261608] placeholder:text-stone-400 focus:outline-none focus:bg-[#fef9c3] shadow-[inset_1px_1px_0px_#261608]';
   return (
     <>
-      <div className="flex flex-col items-center shrink-0">
+      {showBrand && <div className="flex flex-col items-center shrink-0">
         <img src={brandLogo} alt="대대대" width={1200} height={672} className="w-full max-w-[280px] h-auto" />
         <span className="font-pixel text-[11px] font-bold text-[#ffffff] bg-[#e11d48] border-2 border-[#261608] px-2 py-0.5 mt-1 shadow-[2px_2px_0px_#261608]">
           전국 대학 대항전 픽셀 클리커
         </span>
-      </div>
+      </div>}
       <form
         className="rpg-box p-3 mt-3 flex flex-col gap-2"
         onSubmit={(event) => {
