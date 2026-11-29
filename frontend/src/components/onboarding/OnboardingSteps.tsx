@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Mail, Check, RefreshCw, Clock, ArrowRight, Sparkles, CheckCircle2, Inbox, Hourglass, KeyRound, LogIn, LogOut, UserPlus } from 'lucide-react';
 import { CampusLayoutScene } from '../CampusScene';
 import brandLogo from '../../assets/brand/daedaedae-logo-final.png';
@@ -45,6 +45,8 @@ const SchoolBadge: React.FC<{ school: OnboardingSchool; size?: string }> = ({ sc
 
 /** Accessible name of the title scene; the logo text stays readable on its own. */
 export const TITLE_SCENE_LABEL = '타이틀 그림: 시계탑 캠퍼스로 걸어 들어가는 새내기들';
+/** Initial automatic motion stays under five seconds (WCAG 2.2.2). */
+export const TITLE_MOTION_MS = 4800;
 
 export const AUTH_ENTRY_ICON_CLASS = 'size-4 shrink-0';
 export const AUTH_ENTRY_ICONS = { login: LogIn, signup: UserPlus };
@@ -98,24 +100,20 @@ export const SchoolBelt: React.FC<{ motion?: 'loop' | 'limited' }> = ({ motion =
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const limited = motion === 'limited';
 
-  useEffect(() => {
-    if (!limited) return;
-    setRunning(true);
-    timer.current = setTimeout(() => {
-      timer.current = undefined;
-      if (!hovering.current) setRunning(false);
-    }, 4800);
-    return () => { clearTimeout(timer.current); timer.current = undefined; hovering.current = false; };
-  }, [limited]);
-
-  const replay = () => {
+  const runFor = useCallback(() => {
     clearTimeout(timer.current);
     setRunning(true);
     timer.current = setTimeout(() => {
       timer.current = undefined;
       if (!hovering.current) setRunning(false);
-    }, 4800);
-  };
+    }, TITLE_MOTION_MS);
+  }, []);
+
+  useEffect(() => {
+    if (!limited) return;
+    runFor();
+    return () => { clearTimeout(timer.current); timer.current = undefined; hovering.current = false; };
+  }, [limited, runFor]);
 
   return (
     <div data-testid="school-belt" className="mt-2 flex flex-col items-center gap-1 shrink-0">
@@ -127,7 +125,7 @@ export const SchoolBelt: React.FC<{ motion?: 'loop' | 'limited' }> = ({ motion =
         onPointerLeave={limited ? (event) => {
           if (event.pointerType !== 'touch') { hovering.current = false; clearTimeout(timer.current); timer.current = undefined; setRunning(false); }
         } : undefined}
-        onClick={limited ? replay : undefined}
+        onClick={limited ? runFor : undefined}
       >
         <div className="school-belt-track flex w-max" data-belt={limited ? (running ? 'running' : 'paused') : undefined}>
           {[...REAL_UNIVERSITIES, ...REAL_UNIVERSITIES].map((school, i) => (

@@ -24,7 +24,7 @@ for (const [key, value] of Object.entries({
 })) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 
 const { act, cleanup, fireEvent, render, screen, within } = await import('@testing-library/react');
-const { EmailStep, SchoolBelt, TitleArt, TITLE_SCENE_LABEL } = await import('../src/components/onboarding/OnboardingSteps');
+const { EmailStep, SchoolBelt, TitleArt, TITLE_MOTION_MS, TITLE_SCENE_LABEL } = await import('../src/components/onboarding/OnboardingSteps');
 const { CampusAmbienceProvider } = await import('../src/hooks/useCampusTimePhase');
 const { CAMPUS_SUN_POSITION, TITLE_LAYOUT, TITLE_LOGO_BOX, validateSceneLayout } = await import('../src/data/campusLayouts');
 const { spriteBox } = await import('../src/data/campusGeometry');
@@ -94,7 +94,7 @@ test('limited belt pauses in place, resumes on pointer and resets its replay tim
   assertAbsent(strip.getAttribute('role'));
   assertAbsent(strip.getAttribute('tabindex'));
   assertAbsent(strip.querySelector('button, a, [tabindex]'));
-  tick(4799);
+  tick(TITLE_MOTION_MS - 1);
   assert.equal(track.getAttribute('data-belt'), 'running');
   tick(1);
   assert.equal(track.getAttribute('data-belt'), 'paused');
@@ -109,7 +109,7 @@ test('limited belt pauses in place, resumes on pointer and resets its replay tim
   fireEvent.click(strip);
   tick(4000);
   fireEvent.click(strip);
-  tick(4799);
+  tick(TITLE_MOTION_MS - 1);
   assert.equal(track.getAttribute('data-belt'), 'running');
   tick(1);
   assert.equal(track.getAttribute('data-belt'), 'paused');
@@ -117,7 +117,7 @@ test('limited belt pauses in place, resumes on pointer and resets its replay tim
   const clearCount = clear.mock.callCount();
   view.unmount();
   assert.equal(clear.mock.callCount(), clearCount + 1, 'unmount clears the pending timer');
-  tick(4800);
+  tick(TITLE_MOTION_MS);
 });
 
 test('the mock belt remains an unrestricted loop', (t) => {
@@ -158,8 +158,9 @@ test('the image float ends within five seconds and replay lasts one cycle', () =
   const floatRules = css.match(/@media \(prefers-reduced-motion: no-preference\) \{[^@]*?\n\}/)?.[0] ?? '';
   const initial = floatRules.match(/\.animate-logo-float\s*\{\s*animation:\s*logo-float ([\d.]+)s ease-in-out (\d+);/);
   assert.ok(initial, 'the initial float must have a finite duration and iteration count');
-  const total = Number(initial[1]) * Number(initial[2]);
-  assert.ok(total > 0 && total <= 5, `initial float lasts ${total}s`);
+  const totalMs = Number(initial[1]) * Number(initial[2]) * 1000;
+  assert.equal(totalMs, TITLE_MOTION_MS, 'logo float와 TITLE_MOTION_MS를 함께 바꾸라');
+  assert.ok(TITLE_MOTION_MS > 0 && TITLE_MOTION_MS < 5000, 'TITLE_MOTION_MS must be positive and less than five seconds');
   assert.match(floatRules, /\.animate-logo-float-once\s*\{\s*animation-iteration-count:\s*1;/);
   assert.match(css, /@keyframes logo-float \{\s*0%, 100% \{ transform: translateY\(0\); \}/);
 });
