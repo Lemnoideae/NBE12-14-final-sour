@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft } from 'lucide-react';
 import { useApiClient, useAuthSession } from '../api/ApiProvider';
@@ -11,16 +11,19 @@ import { PhoneShell } from './PhoneShell';
 const BUTTON = 'pixel-plaque plaque-wood min-h-11 min-w-11 px-3 py-2 text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default';
 const dateFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' });
 
-export function PurchaseHistoryScreenPhone({ onBack, onGoToLogin }: { onBack: () => void; onGoToLogin: () => void }) {
+export function PurchaseHistoryScreenPhone({ onBack, onGoToLogin }: {
+  onBack: () => void; onGoToLogin: () => void;
+}) {
+  const backLabel = '상점으로';
   const signedIn = useAuthSession().status === 'signed-in';
   const me = useMyInfo();
   if (signedIn && !me.data) return <LoadNotice status={me.isError ? 'failed' : 'loading'} name="내 정보"
-    failureDetail={errorMessage(me.error)} onRetry={() => void me.refetch()} onBack={onBack} backLabel="내 정보로" />;
+    failureDetail={errorMessage(me.error)} onRetry={() => void me.refetch()} onBack={onBack} backLabel={backLabel} />;
   return (
     <PhoneShell>
       <header className="bg-[#faecc7] border-b-2 border-[#261608] p-2 flex items-center gap-3 shrink-0 font-pixel text-[#261608]">
-        <button type="button" onClick={onBack} className={BUTTON} aria-label="내 정보로 돌아가기">
-          <ChevronLeft className="w-4 h-4 inline" aria-hidden="true" /> 뒤로
+        <button type="button" onClick={onBack} className={BUTTON} aria-label={`${backLabel} 돌아가기`}>
+          <ChevronLeft className="w-4 h-4 inline" aria-hidden="true" /> {backLabel}
         </button>
         <h1 className="text-sm font-black">아이템 구매 내역</h1>
       </header>
@@ -53,6 +56,20 @@ function HistoryPages({ userId }: { userId: number }) {
     navigate(0);
     if (page === 0) void history.refetch();
   };
+  let content: ReactNode = null;
+  if (history.isPending) {
+    content = <p className="text-xs">구매 내역을 불러오는 중…</p>;
+  } else if (history.isError) {
+    content = <div className="flex flex-col gap-3">
+      <p role="alert" className="text-xs text-[#7f1d1d]">구매 내역을 불러오지 못했습니다. {errorMessage(history.error)}</p>
+      <button type="button" className={BUTTON} onClick={() => void history.refetch()} disabled={history.isFetching}>구매 내역 다시 조회</button>
+    </div>;
+  } else if (data) {
+    content = data.items.length === 0 ? <p className="text-xs">{page === 0 ? '아직 구매한 아이템이 없습니다.' : '이 페이지에 구매 내역이 없습니다. 최신 내역을 확인해 주세요.'}</p>
+      : <ol aria-label="구매 내역" className="list-decimal pl-5 space-y-3">
+        {data.items.map((row) => <HistoryRow key={row.userItemId} row={row} />)}
+      </ol>;
+  }
   return (
     <div className="flex-1 min-h-0 flex flex-col font-pixel text-[#261608]">
       <div className="p-3 flex items-center justify-between gap-2 shrink-0 border-b border-[#8b5327]">
@@ -60,15 +77,7 @@ function HistoryPages({ userId }: { userId: number }) {
         <button type="button" className={BUTTON} onClick={latest} disabled={history.isFetching}>최신 내역</button>
       </div>
       <div ref={scroll} className="flex-1 min-h-0 overflow-y-auto p-3" aria-busy={history.isFetching}>
-        {history.isPending ? <p className="text-xs">구매 내역을 불러오는 중…</p>
-          : history.isError ? <div className="flex flex-col gap-3">
-            <p role="alert" className="text-xs text-[#7f1d1d]">구매 내역을 불러오지 못했습니다. {errorMessage(history.error)}</p>
-            <button type="button" className={BUTTON} onClick={() => void history.refetch()} disabled={history.isFetching}>구매 내역 다시 조회</button>
-          </div>
-          : data && (data.items.length === 0 ? <p className="text-xs">{page === 0 ? '아직 구매한 아이템이 없습니다.' : '이 페이지에 구매 내역이 없습니다. 최신 내역을 확인해 주세요.'}</p>
-            : <ol aria-label="구매 내역" className="list-decimal pl-5 space-y-3">
-              {data.items.map((row) => <HistoryRow key={row.userItemId} row={row} />)}
-            </ol>)}
+        {content}
       </div>
       <footer className="shrink-0 p-3 border-t-2 border-[#261608] bg-[#faecc7] flex flex-col gap-2">
         <p role="status" className="text-[11px] text-center">
@@ -84,7 +93,9 @@ function HistoryPages({ userId }: { userId: number }) {
 }
 
 function HistoryRow({ row }: { row: PurchaseHistoryItem }) {
-  const unit = row.item?.payType === 'CONTRIBUTION' ? '점 (기여도)' : row.item?.payType === 'CREDIT' ? '크레딧' : '· 결제 수단 확인 불가';
+  let unit = '· 결제 수단 확인 불가';
+  if (row.item?.payType === 'CONTRIBUTION') unit = '점 (기여도)';
+  else if (row.item?.payType === 'CREDIT') unit = '크레딧';
   return (
     <li data-testid="purchase-history-row" className="rpg-box p-3 bg-[#fdf5df] border-2 border-[#261608] shadow-[2px_2px_0px_#261608] text-[11px] break-words">
       <h2 className="text-xs font-black mb-2">{row.item?.name ?? '상품 정보 없음'}</h2>

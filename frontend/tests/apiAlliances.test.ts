@@ -534,7 +534,7 @@ test('로그인하지 않았으면 로그인 안내만 보이고 서버를 부�
   fireEvent.click(await screen.findByRole('button', { name: '로그인' }));
   assert.deepEqual(f.navigation, ['login']);
   assert.deepEqual(f.calls, []);
-  fireEvent.click(screen.getByRole('button', { name: '이전 화면으로 돌아가기' }));
+  fireEvent.click(screen.getByRole('button', { name: '뒤로가기' }));
   assert.deepEqual(f.navigation, ['login', 'back']);
 });
 

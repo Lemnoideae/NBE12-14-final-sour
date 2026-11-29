@@ -1,5 +1,5 @@
 import { ChevronLeft, RefreshCw } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuthSession } from '../api/ApiProvider';
 import { useAdminPendingSupportCount } from '../api/admin';
 import { errorMessage } from '../api/errors';
@@ -53,46 +53,55 @@ export function AdminScreenPhone({ onBack, onGoToLogin, schoolName }: AdminScree
 
   if (signedIn && !me.data) {
     return <LoadNotice status={me.isError ? 'failed' : 'loading'} name="내 정보" failureDetail={errorMessage(me.error)}
-      onRetry={() => void me.refetch()} onBack={onBack} backLabel="내 정보로" />;
+      onRetry={() => void me.refetch()} onBack={onBack} backLabel="캠퍼스로" />;
   }
 
   // A status change opened from the abuse ranking goes back to the ranking.
-  const [back, backLabel] = view.kind === 'support' ? [() => setView({ kind: 'supports' }), '문의 목록으로 돌아가기']
-    : view.kind === 'users' && view.target ? [() => setView({ kind: 'abuse' }), '어뷰징 순위로 돌아가기']
-    : view.kind === 'home' ? [onBack, '내 정보로 돌아가기'] : [() => setView({ kind: 'home' }), '관리자 홈으로 돌아가기'];
+  let back = () => setView({ kind: 'home' });
+  let destination = '관리자 홈으로';
+  if (view.kind === 'support') {
+    back = () => setView({ kind: 'supports' }); destination = '문의 목록으로';
+  } else if (view.kind === 'users' && view.target) {
+    back = () => setView({ kind: 'abuse' }); destination = '어뷰징 순위로';
+  } else if (view.kind === 'home') {
+    back = onBack; destination = '캠퍼스로';
+  }
+
+  let content: ReactNode;
+  if (view.kind === 'supports' && me.data) {
+    content = <AdminSupportList adminId={me.data.id} state={supportList} onChange={setSupportList}
+      onOpen={(id) => setView({ kind: 'support', id })} onGoToLogin={onGoToLogin} />;
+  } else if (view.kind === 'users' && me.data) {
+    content = <AdminUserStatusPanel key={view.target?.userId ?? 'blank'} adminId={me.data.id} target={view.target} onGoToLogin={onGoToLogin} />;
+  } else if (view.kind === 'abuse' && me.data) {
+    content = <AdminAbuseRanking adminId={me.data.id} page={abusePage} onPage={setAbusePage}
+      onChangeStatus={(target) => setView({ kind: 'users', target })} onGoToLogin={onGoToLogin} />;
+  } else if (view.kind === 'tools' && me.data) {
+    content = <AdminTestToolsPanel schoolName={schoolName} />;
+  } else if (view.kind === 'support' && me.data) {
+    content = <AdminSupportDetailView key={view.id} adminId={me.data.id} supportId={view.id}
+      onBackToList={() => setView({ kind: 'supports' })} onGoToLogin={onGoToLogin} />;
+  } else if (!signedIn) {
+    content = <div role="status" className={`${BOX} items-center text-center`}>
+      <p className="text-sm font-bold">관리자 계정으로 로그인해 주세요</p>
+      <button type="button" onClick={onGoToLogin} className={BUTTON}>로그인</button>
+    </div>;
+  } else if (isAdmin) {
+    content = <AdminHome onGoToLogin={onGoToLogin} onOpen={(kind) => setView({ kind })} />;
+  } else {
+    content = <p role="status" data-testid="admin-denied" className={`${BOX} text-sm font-bold text-center`}>관리자만 이용할 수 있어요.</p>;
+  }
 
   return (
     <PhoneShell>
       <header className="bg-[#faecc7] border-b-2 border-[#261608] p-2 flex items-center gap-3 shrink-0 font-pixel text-[#261608]">
-        <button type="button" onClick={() => { soundManager.playTabSound(); back(); }} className={BUTTON} aria-label={backLabel}>
-          <ChevronLeft className="w-4 h-4 inline" aria-hidden="true" /> 뒤로
+        <button type="button" onClick={() => { soundManager.playTabSound(); back(); }} className={BUTTON} aria-label={`${destination} 돌아가기`}>
+          <ChevronLeft className="w-4 h-4 inline" aria-hidden="true" /> {destination}
         </button>
         <h1 ref={heading} tabIndex={-1} className="text-sm font-black">{TITLE[view.kind]}</h1>
       </header>
       <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-3 font-pixel text-[#261608]">
-        {view.kind === 'supports' && me.data ? (
-          <AdminSupportList adminId={me.data.id} state={supportList} onChange={setSupportList}
-            onOpen={(id) => setView({ kind: 'support', id })} onGoToLogin={onGoToLogin} />
-        ) : view.kind === 'users' && me.data ? (
-          <AdminUserStatusPanel key={view.target?.userId ?? 'blank'} adminId={me.data.id} target={view.target} onGoToLogin={onGoToLogin} />
-        ) : view.kind === 'abuse' && me.data ? (
-          <AdminAbuseRanking adminId={me.data.id} page={abusePage} onPage={setAbusePage}
-            onChangeStatus={(target) => setView({ kind: 'users', target })} onGoToLogin={onGoToLogin} />
-        ) : view.kind === 'tools' && me.data ? (
-          <AdminTestToolsPanel schoolName={schoolName} />
-        ) : view.kind === 'support' && me.data ? (
-          <AdminSupportDetailView key={view.id} adminId={me.data.id} supportId={view.id}
-            onBackToList={() => setView({ kind: 'supports' })} onGoToLogin={onGoToLogin} />
-        ) : !signedIn ? (
-          <div role="status" className={`${BOX} items-center text-center`}>
-            <p className="text-sm font-bold">관리자 계정으로 로그인해 주세요</p>
-            <button type="button" onClick={onGoToLogin} className={BUTTON}>로그인</button>
-          </div>
-        ) : isAdmin ? (
-          <AdminHome onGoToLogin={onGoToLogin} onOpen={(kind) => setView({ kind })} />
-        ) : (
-          <p role="status" data-testid="admin-denied" className={`${BOX} text-sm font-bold text-center`}>관리자만 이용할 수 있어요.</p>
-        )}
+        {content}
       </div>
     </PhoneShell>
   );
@@ -103,22 +112,23 @@ function AdminHome({ onGoToLogin, onOpen }: { onGoToLogin: () => void; onOpen: (
 
   if (forbidden) return <AdminForbiddenNotice onGoToLogin={onGoToLogin} />;
 
+  let pendingContent: ReactNode = <p role="status" className="text-xs">답변 대기 문의 불러오는 중…</p>;
+  if (pending.data !== undefined) {
+    pendingContent = <p className="text-sm font-bold">답변 대기 문의 <span data-testid="admin-pending-count">{pending.data.toLocaleString()}</span>건</p>;
+  } else if (pending.isError) {
+    pendingContent = <div role="alert" className="flex flex-col gap-1.5">
+      <p className="text-xs font-bold text-[#991b1b]">답변 대기 문의를 불러오지 못했어요</p>
+      <p className="text-[10px] text-[#8b5327]">{errorMessage(pending.error)}</p>
+      <button type="button" onClick={() => void pending.refetch()} className={`${BUTTON} self-start flex items-center gap-1`}>
+        <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> 다시 시도
+      </button>
+    </div>;
+  }
+
   return (
     <>
       <section aria-label="답변 대기 문의" className={BOX}>
-        {pending.data !== undefined ? (
-          <p className="text-sm font-bold">답변 대기 문의 <span data-testid="admin-pending-count">{pending.data.toLocaleString()}</span>건</p>
-        ) : pending.isError ? (
-          <div role="alert" className="flex flex-col gap-1.5">
-            <p className="text-xs font-bold text-[#991b1b]">답변 대기 문의를 불러오지 못했어요</p>
-            <p className="text-[10px] text-[#8b5327]">{errorMessage(pending.error)}</p>
-            <button type="button" onClick={() => void pending.refetch()} className={`${BUTTON} self-start flex items-center gap-1`}>
-              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> 다시 시도
-            </button>
-          </div>
-        ) : (
-          <p role="status" className="text-xs">답변 대기 문의 불러오는 중…</p>
-        )}
+        {pendingContent}
       </section>
       <nav aria-label="관리자 메뉴" className="flex flex-col gap-2">
         {ADMIN_MENU.map(({ label, detail, opens }) => (

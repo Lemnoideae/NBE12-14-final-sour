@@ -28,6 +28,7 @@ const { userKeys } = await import('../src/api/users');
 const { MockGameProvider, useMockGame } = await import('../src/hooks/useMockGame');
 const { ApiPlayerSync } = await import('../src/components/ApiPlayerSync');
 const { MyInfoScreenPhone } = await import('../src/components/MyInfoScreenPhone');
+const { NicknameScreenPhone, PasswordScreenPhone, WithdrawalScreenPhone } = await import('../src/components/AccountScreens');
 const { ApiLoginPhone } = await import('../src/components/onboarding/ApiLoginPhone');
 const { SCHOOL_ID } = await import('../src/data/schoolIds');
 type MyInfo = import('../src/api/users').MyInfo;
@@ -86,9 +87,27 @@ function mount({ signedIn = true, patch }: { signedIn?: boolean; patch?: (body: 
     React.createElement(ApiPlayerSync, { key: 'sync' }),
     React.createElement(PlayerProbe, { key: 'probe' }),
     React.createElement(MyInfoScreenPhone, { key: 'screen', onBack: () => navigation.push('back'), onGoToLogin: () => navigation.push('login') }),
+    signedIn && React.createElement(NicknameScreenPhone, { key: 'nickname', onBack: () => navigation.push('back'), onGoToLogin: () => navigation.push('login') }),
   ] }) }));
   return { patches, gets, navigation, queryClient };
 }
+test('비로그인 계정 화면은 각각 자연스러운 로그인 안내를 표시한다', () => {
+  const cases = [
+    [NicknameScreenPhone, '로그인하면 닉네임을 바꿀 수 있어요'],
+    [PasswordScreenPhone, '로그인하면 비밀번호를 바꿀 수 있어요'],
+    [WithdrawalScreenPhone, '로그인하면 회원 탈퇴를 할 수 있어요'],
+  ] as const;
+  const client = createApiClient({ fetch: (async () => { throw new Error('비로그인 요청 불가'); }) as typeof fetch });
+  const queryClient = createQueryClient(); queryClients.push(queryClient);
+  for (const [Component, message] of cases) {
+    const view = render(React.createElement(ApiProvider, { client, queryClient, children: React.createElement(Component, {
+      onBack: () => undefined, onGoToLogin: () => undefined,
+    }) }));
+    assert.equal(screen.getByRole('status').querySelector('p')?.textContent, message);
+    view.unmount();
+  }
+});
+
 const nicknameField = () => screen.getByLabelText('닉네임') as HTMLInputElement;
 const saveButton = () => screen.getByRole('button', { name: '닉네임 저장' }) as HTMLButtonElement;
 const changeNickname = (value: string) => fireEvent.change(nicknameField(), { target: { value } });
@@ -154,7 +173,7 @@ test('로그아웃 상태면 로그인 안내를 보이고 조회하지 않는�
   const f = mount({ signedIn: false });
   assert.match(screen.getByRole('status').textContent ?? '', /로그인하면 내 정보를 볼 수 있어요/);
   fireEvent.click(screen.getByRole('button', { name: '로그인' }));
-  fireEvent.click(screen.getByRole('button', { name: '뒤로가기' }));
+  fireEvent.click(screen.getByRole('button', { name: '캠퍼스로 돌아가기' }));
   assert.deepEqual(f.navigation, ['login', 'back']);
   assert.deepEqual(f.gets, []);
 });

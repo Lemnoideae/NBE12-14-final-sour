@@ -110,6 +110,173 @@ const ready = async () => waitFor(() => { assert.equal(latest.catalogNotice, nul
 const buy = () => { void act(() => latest.purchase(COFFEE.id)); };
 const confirm = () => { fireEvent.click(screen.getByRole('button', { name: '서버 커피 구매 선택' })); return screen.getByRole('dialog', { name: '구매 확인 · 서버 커피' }); };
 
+test('구매 확인 중 자동 갱신을 멈추고 닫으면 다시 3초마다 조회한다', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 1_000_000 });
+  const f = mount({ strict: false });
+  const reads = () => f.calls.filter((call) => call.path.endsWith('/items/me/active')).length;
+  const advance = async (ms: number) => { await act(async () => {
+    t.mock.timers.tick(ms);
+    for (let i = 0; i < 8; i++) { await new Promise<void>((resolve) => setImmediate(resolve)); t.mock.timers.tick(1); }
+  }); };
+  try {
+    await advance(1);
+    assert.equal(reads(), 1);
+    const dialog = confirm();
+    const button = within(dialog).getByRole('button', { name: '70점 구매 및 사용' }) as HTMLButtonElement;
+    const before = reads();
+    for (let i = 0; i < 10; i++) {
+      await advance(1000);
+      assert.equal(reads(), before);
+      assert.equal(button.disabled, false);
+      assert.ok(screen.getByText('구매 확인 중 갱신 멈춤'));
+    }
+    fireEvent(dialog, new dom.window.Event('close'));
+    await advance(1);
+    assert.equal(reads(), before + 1);
+    await advance(2900); assert.equal(reads(), before + 1);
+    await advance(100); assert.equal(reads(), before + 2);
+    await advance(3000); assert.equal(reads(), before + 3);
+  } finally { cleanup(); f.queryClient.clear(); t.mock.timers.reset(); }
+});
+
+test('구매 확인 중 수동 새로 고침은 계속 조회한다', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 1_000_000 });
+  const f = mount({ strict: false });
+  const reads = () => f.calls.filter((call) => call.path.endsWith('/items/me/active')).length;
+  const advance = async (ms: number) => { await act(async () => {
+    t.mock.timers.tick(ms);
+    for (let i = 0; i < 8; i++) { await new Promise<void>((resolve) => setImmediate(resolve)); t.mock.timers.tick(1); }
+  }); };
+  try {
+    await advance(1); confirm();
+    assert.ok(screen.getByText('구매 확인 중 갱신 멈춤'));
+    const before = reads();
+    fireEvent.click(screen.getByRole('button', { name: '새로 고침', hidden: true }));
+    await advance(1);
+    assert.equal(reads(), before + 1);
+    await advance(5000);
+    assert.equal(reads(), before + 1);
+  } finally { cleanup(); f.queryClient.clear(); t.mock.timers.reset(); }
+});
+
+test('자동 갱신은 효과 줄을 유지하고 확인 문구를 표시하지 않는다', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 1_000_000 });
+  let release!: (response: Response) => void;
+  let hold = false;
+  const f = mount({ effect: EFFECT, strict: false, activeRead: () => hold
+    ? new Promise((resolve) => { release = resolve; }) : Promise.resolve(ok(EFFECT)) });
+  const advance = async (ms: number) => {
+    await act(async () => {
+      t.mock.timers.tick(ms);
+      for (let i = 0; i < 8; i++) { await new Promise<void>((resolve) => setImmediate(resolve)); t.mock.timers.tick(1); }
+    });
+  };
+  await advance(1);
+  const row = screen.getByText(/서버 커피 · 서버 배율/).closest('p');
+  for (let i = 0; i < 3; i++) {
+    hold = true;
+    await advance(3000);
+    assert.equal(f.calls.filter((call) => call.path.endsWith('/items/me/active')).length, i + 2);
+    assertAbsent(screen.queryByText('적용 효과를 확인하는 중…'));
+    assert.equal(screen.getByText(/서버 커피 · 서버 배율/).closest('p') === row, true);
+    hold = false;
+    await act(async () => release(ok(EFFECT)));
+    await advance(1);
+    assert.equal(screen.getByText(/서버 커피 · 서버 배율/).closest('p') === row, true);
+  }
+});
+
+test('효과 없음 자동 갱신은 줄을 유지하며 자동 실패도 마지막 값을 보존한다', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 1_000_000 });
+  let release!: (response: Response) => void;
+  let hold = false;
+  mount({ strict: false, activeRead: () => hold ? new Promise((resolve) => { release = resolve; }) : Promise.resolve(ok(null)) });
+  const advance = async (ms: number) => { await act(async () => {
+    t.mock.timers.tick(ms);
+    for (let i = 0; i < 8; i++) { await new Promise<void>((resolve) => setImmediate(resolve)); t.mock.timers.tick(1); }
+  }); };
+  await advance(1);
+  const row = screen.getByText('활성 효과 없음');
+  hold = true; await advance(3000);
+  assertAbsent(screen.queryByText('적용 효과를 확인하는 중…'));
+  assert.equal(screen.getByText('활성 효과 없음') === row, true);
+  await act(async () => release(fail(400, 'COMMON_INVALID_INPUT')));
+  await advance(1);
+  assert.ok(screen.getByText(/적용 효과를 확인하지 못했습니다/));
+  assert.equal(screen.getByText('활성 효과 없음') === row, true);
+});
+
+test('첫 조회와 수동 조회는 확인 문구와 마지막 효과를 독립적으로 표시한다', async () => {
+  let release!: (response: Response) => void;
+  let delayed = true;
+  mount({ activeRead: () => delayed ? new Promise((resolve) => { release = resolve; }) : Promise.resolve(ok(EFFECT)) });
+  await waitFor(() => assert.ok(release));
+  assert.ok(screen.getByText('적용 효과를 확인하는 중…'));
+  assertAbsent(screen.queryByText('활성 효과 없음'));
+  assertAbsent(screen.queryByText(/서버 커피 · 서버 배율/));
+  delayed = false;
+  await act(async () => release(ok(EFFECT)));
+  await waitFor(() => assert.ok(screen.getByText(/서버 커피 · 서버 배율/)));
+  const row = screen.getByText(/서버 커피 · 서버 배율/).closest('p');
+  delayed = true;
+  fireEvent.click(screen.getByRole('button', { name: '새로 고침' }));
+  await waitFor(() => assert.ok(screen.getByText('적용 효과를 확인하는 중…')));
+  assert.equal(screen.getByText(/서버 커피 · 서버 배율/).closest('p') === row, true);
+  await act(async () => release(ok(EFFECT)));
+  await waitFor(() => assertAbsent(screen.queryByText('적용 효과를 확인하는 중…')));
+  assert.equal(screen.getByText(/서버 커피 · 서버 배율/).closest('p') === row, true);
+});
+
+test('효과 교체와 없음은 줄을 바꾸고 일치하는 음료 그림만 표시한다', async () => {
+  const coffee = { ...COFFEE, name: '아메리카노' };
+  let effect: ActiveItemEffect | null = null;
+  mount({ catalog: async () => ok([coffee]), activeRead: async () => ok(effect) });
+  await waitFor(() => assert.ok(screen.getByText('활성 효과 없음')));
+  const empty = screen.getByText('활성 효과 없음');
+  effect = { ...EFFECT, name: coffee.name };
+  fireEvent.click(screen.getByRole('button', { name: '새로 고침' }));
+  await waitFor(() => assert.ok(screen.getByText(/아메리카노 · 서버 배율/)));
+  const row = screen.getByText(/아메리카노 · 서버 배율/).closest('p')!;
+  assert.equal(row === empty, false);
+  const image = row.querySelector('img[alt=""]');
+  assert.ok(image); assert.match(image.getAttribute('src') ?? '', /asset/);
+  assert.equal(image.getAttribute('width'), '24'); assert.equal(image.getAttribute('height'), '24');
+  effect = { ...EFFECT, itemId: 999, name: '알 수 없는 물약' };
+  fireEvent.click(screen.getByRole('button', { name: '새로 고침' }));
+  await waitFor(() => assert.ok(screen.getByText(/알 수 없는 물약 · 서버 배율/)));
+  const other = screen.getByText(/알 수 없는 물약 · 서버 배율/).closest('p')!;
+  assert.equal(other === row, false); assertAbsent(other.querySelector('img'));
+  effect = null;
+  fireEvent.click(screen.getByRole('button', { name: '새로 고침' }));
+  await waitFor(() => assert.ok(screen.getByText('활성 효과 없음')));
+  assert.equal(screen.getByText('활성 효과 없음') === other, false);
+});
+
+test('자동 조회 실패와 진행 중인 자동 조회에 합류한 수동 조회는 마지막 줄을 유지한다', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 1_000_000 });
+  let release!: (response: Response) => void;
+  let hold = false;
+  const f = mount({ strict: false, activeRead: () => hold ? new Promise((resolve) => { release = resolve; }) : Promise.resolve(ok(EFFECT)) });
+  const advance = async (ms: number) => { await act(async () => {
+    t.mock.timers.tick(ms);
+    for (let i = 0; i < 8; i++) { await new Promise<void>((resolve) => setImmediate(resolve)); t.mock.timers.tick(1); }
+  }); };
+  await advance(1);
+  const row = screen.getByText(/서버 커피 · 서버 배율/).closest('p');
+  hold = true; await advance(3000);
+  const reads = f.calls.filter((call) => call.path.endsWith('/items/me/active')).length;
+  fireEvent.click(screen.getByRole('button', { name: '새로 고침' }));
+  await advance(1);
+  assert.equal(f.calls.filter((call) => call.path.endsWith('/items/me/active')).length, reads);
+  assert.ok(screen.getByText('적용 효과를 확인하는 중…'));
+  assert.equal(screen.getByText(/서버 커피 · 서버 배율/).closest('p') === row, true);
+  await act(async () => release(fail(400, 'COMMON_INVALID_INPUT')));
+  await advance(1);
+  assertAbsent(screen.queryByText('적용 효과를 확인하는 중…'));
+  assert.ok(screen.getByText(/적용 효과를 확인하지 못했습니다/));
+  assert.equal(screen.getByText(/서버 커피 · 서버 배율/).closest('p') === row, true);
+});
+
 test('공유 스케줄러는 보이는 패널 수와 무관하게 갱신하고 숨김·수동 조회·구매 보류를 지킨다', async (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 1_000_000 });
   let hold = false;

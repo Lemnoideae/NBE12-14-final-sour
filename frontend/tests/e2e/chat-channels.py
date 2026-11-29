@@ -160,6 +160,10 @@ def verify(page, url, desktop, screenshot):
     membership = 'none'
     activate(chat.get_by_role('button', name='연합 다시 확인'))
     expect(chat.get_by_text(re.compile('우리 학교가 속한 연합이 없어요'))).to_be_visible()
+    create = chat.get_by_role('button', name=CREATE, exact=True)
+    colors = create.evaluate("el => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]")
+    assert colors == ['rgb(21, 128, 61)', 'rgb(255, 255, 255)'], colors
+    print(f'COLOR {page.viewport_size} create={colors}', flush=True)
     if screenshot:
         page.screenshot(path=screenshot)
     activate(chat.get_by_role('button', name=CREATE, exact=True))
@@ -171,7 +175,7 @@ def verify(page, url, desktop, screenshot):
 
     if not desktop:
         expect(chat).to_be_hidden()
-        activate(destination.get_by_role('button', name='이전 화면으로 돌아가기'))
+        activate(destination.get_by_role('button', name='뒤로가기'))
         chat = open_chat()
         switch(chat, union)
     activate(chat.get_by_role('button', name=SEARCH, exact=True))
@@ -187,7 +191,7 @@ def verify(page, url, desktop, screenshot):
         expect(destination.get_by_role('textbox', name='연합 ID', exact=True)).to_have_value('25')
     else:
         expect(chat).to_be_hidden()
-        activate(destination.get_by_role('button', name='이전 화면으로 돌아가기'))
+        activate(destination.get_by_role('button', name='뒤로가기'))
         chat = open_chat()
         activate(chat.get_by_role('button', name='채팅창 닫기'))
         expect(chat).to_be_hidden()
@@ -207,7 +211,8 @@ if __name__ == '__main__':
         args.screenshots.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=args.chromium)
-        for width, height, desktop in [(1440, 900, True), (1024, 720, True), (320, 740, False), (667, 375, False)]:
+        for width, height, desktop in [(1440, 900, True), (1280, 900, True), (1024, 720, True),
+                                       (390, 844, False), (320, 740, False), (667, 375, False)]:
             page = browser.new_page(viewport={'width': width, 'height': height}, has_touch=not desktop, reduced_motion='reduce')
             try:
                 screenshot = args.screenshots / f'{width}x{height}.png' if args.screenshots else None
