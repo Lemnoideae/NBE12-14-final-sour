@@ -23,13 +23,13 @@ export function SupportMemberScreenPhone({ onBack, onGoToLogin }: { onBack: () =
   const signedIn = useAuthSession().status === 'signed-in';
   const me = useMyInfo();
   if (signedIn && !me.data) return <LoadNotice status={me.isError ? 'failed' : 'loading'} name="내 정보" failureDetail={errorMessage(me.error)}
-    onRetry={() => void me.refetch()} onBack={onBack} backLabel="내 정보로" />;
+    onRetry={() => void me.refetch()} onBack={onBack} backLabel="캠퍼스로 돌아가기" />;
   return <PhoneShell statusBar={false}>
     {signedIn && me.data ? <SupportWorkspace key={me.data.id} me={me.data} onBack={onBack} /> : <div className="p-4 font-pixel text-[#261608]">
       <h1 className="text-sm font-black mb-3">내 문의</h1>
       <p role="status" className="text-xs mb-3">회원 문의를 이용하려면 로그인해 주세요.</p>
       <button type="button" className={BUTTON} onClick={onGoToLogin}>로그인</button>
-      <button type="button" className={BUTTON} onClick={onBack}>내 정보로</button>
+      <button type="button" className={BUTTON} onClick={onBack}>캠퍼스로 돌아가기</button>
     </div>}
   </PhoneShell>;
 }
@@ -45,7 +45,7 @@ function SupportWorkspace({ me, onBack }: { me: MyInfo; onBack: () => void }) {
   return <div className="flex-1 min-h-0 flex flex-col font-pixel text-[#261608]">
     <header className="bg-[#faecc7] border-b-2 border-[#261608] p-2 flex items-center gap-3 shrink-0">
       <button type="button" className={BUTTON} onClick={view.kind === 'list' ? onBack : goList}>
-        {view.kind === 'list' ? '내 정보로' : '목록으로'}
+        {view.kind === 'list' ? '캠퍼스로 돌아가기' : '목록으로'}
       </button>
       <h1 ref={heading} tabIndex={-1} className="text-sm font-black">{view.kind === 'list' ? '내 문의' : view.kind === 'write' ? '회원 문의 등록' : '문의 상세'}</h1>
     </header>

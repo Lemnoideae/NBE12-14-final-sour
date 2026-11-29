@@ -175,20 +175,38 @@
     3px 3px 0px 0px #261608;
 }
 
-.plaque-green {
-  background-color: #22c55e;
+.plaque-red {
+  background-color: #b91c1c;
   color: #ffffff;
-  box-shadow: 
-    inset 0 0 0 2px #86efac,
-    inset 0 0 0 4px #15803d,
+  box-shadow:
+    inset 0 0 0 2px #fecaca,
+    inset 0 0 0 4px #7f1d1d,
     3px 3px 0px 0px #261608;
 }
 
-.plaque-green:active {
+.plaque-red:active {
   transform: translate(2px, 2px);
-  box-shadow: 
+  box-shadow:
+    inset 0 0 0 2px #fecaca,
+    inset 0 0 0 4px #7f1d1d,
+    1px 1px 0px 0px #261608;
+}
+
+/* plaque-green은 대비를 위해 plaque-forest와 같은 값을 사용한다. */
+.plaque-forest, .plaque-green {
+  background-color: #15803d;
+  color: #ffffff;
+  box-shadow:
     inset 0 0 0 2px #86efac,
-    inset 0 0 0 4px #15803d,
+    inset 0 0 0 4px #14532d,
+    3px 3px 0px 0px #261608;
+}
+
+.plaque-forest:active, .plaque-green:active {
+  transform: translate(2px, 2px);
+  box-shadow:
+    inset 0 0 0 2px #86efac,
+    inset 0 0 0 4px #14532d,
     1px 1px 0px 0px #261608;
 }
 
@@ -371,9 +389,19 @@
   animation: logo-bounce 1.4s steps(4, end) infinite;
 }
 
+@keyframes logo-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6%); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .animate-logo-float { animation: logo-float 2.4s ease-in-out 2; }
+  .animate-logo-float-once { animation-iteration-count: 1; }
+}
+
 /* Onboarding title (docs/261110-0837-onboarding_title_screen_plan.md): school badges flow in one loop.
    The list is drawn twice and every badge carries its own right margin, so -50% lands exactly on the copy. */
 .school-belt-track { animation: school-belt 120s linear infinite; }
+.school-belt-track[data-belt="paused"] { animation-play-state: paused; }
 @keyframes school-belt { to { transform: translateX(-50%); } }
 
 @media (prefers-reduced-motion: reduce) {
@@ -431,6 +459,12 @@
   padding-block-start: env(safe-area-inset-top);
   padding-inline: max(.5rem, env(safe-area-inset-left)) max(.5rem, env(safe-area-inset-right));
 }
+/* The service header can wrap. Size the main view from the space it actually leaves instead of the fixed offset. */
+.device-full-with-profile--service { block-size: 100dvh; }
+.device-full-with-profile--service > .game-top-bar { flex: none; }
+/* Override the flex item's automatic content minimum; retain the 480px landscape page-scroll floor. */
+.device-full-with-profile--service .game-compact-view { flex: 1 0 480px; min-block-size: 480px; }
+.device-full-with-profile--service .game-compact-view > .phone-shell-full { flex: 1; block-size: auto; }
 
 /* SCRUM-206: shared service chrome and the campus workspace. Panels scroll independently. */
 .game-backdrop {
@@ -462,14 +496,48 @@
   gap: .875rem;
   padding: clamp(1rem, 5%, 2rem);
 }
-.guest-hero-art { display: block; inline-size: 100%; block-size: auto; aspect-ratio: 16 / 9; object-fit: cover; }
-.guest-actions { display: flex; flex-wrap: wrap; gap: .75rem; inline-size: 100%; }
-.guest-actions button { flex: 1 1 8rem; min-block-size: 3rem; padding: .5rem 1rem; font-weight: 900; cursor: pointer; }
-.guest-actions .plaque-green { background-color: #166534; }
-.guest-support { min-block-size: 44px; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
+.guest-title-art { inline-size: 100%; max-inline-size: 28rem; min-inline-size: 0; align-self: center; }
+.guest-auth-card { inline-size: 100%; min-inline-size: 0; }
+.guest-auth-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem; }
+.guest-auth-tabs > button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .375rem;
+  min-block-size: 44px;
+  padding: .5rem .25rem;
+  border: 2px solid #49331d;
+  background: #fffbeb;
+  color: #49331d;
+  font-weight: 900;
+  cursor: pointer;
+}
+.guest-auth-tabs > [data-auth-tab="login"] { background: #fef3c7; color: #261608; }
+.guest-auth-tabs > [data-auth-tab="login"][aria-selected="true"] { background: #facc15; }
+.guest-auth-tabs > [data-auth-tab="signup"] { background: #dcfce7; color: #14532d; }
+.guest-auth-tabs > [data-auth-tab="signup"][aria-selected="true"] { background: #15803d; color: #ffffff; }
+.guest-auth-tabs > [aria-selected="true"]::before {
+  content: '';
+  position: absolute;
+  inset: auto .25rem 0;
+  border-block-end: 3px solid currentColor;
+  pointer-events: none;
+}
+.guest-auth-card > [role="tabpanel"] { margin-block-start: .5rem; }
+.guest-auth-card > [role="tabpanel"] > form { margin-block-start: 0; }
+.guest-support {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .375rem;
+  padding: .5rem 1rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+.guest-support { min-inline-size: 44px; min-block-size: 44px; }
 .guest-entry :focus-visible { outline: 2px solid #49331d; outline-offset: 3px; }
 .guest-step { display: grid; gap: .5rem; max-inline-size: 28rem; margin-inline: auto; --shell-offset: 5rem; }
-.guest-step > button { justify-self: start; }
 .guest-step > .phone-shell-full { border: 2px solid #49331d; }
 .guest-restore { display: grid; place-items: center; }
 .guest-rankings { min-inline-size: 0; padding: clamp(.75rem, 3%, 1.25rem); background: #fffbeb; }
@@ -482,11 +550,14 @@
 .guest-rankings :is(th, td) { overflow-wrap: anywhere; padding: .5rem .25rem; border-block-end: 1px solid #d5bd8d; text-align: start; }
 .guest-rankings thead { background: #f7e9be; }
 .guest-rankings tbody th { font-weight: 700; }
+.guest-school-name { display: flex; align-items: center; gap: .375rem; }
+.guest-school-name > span:last-child { min-inline-size: 0; }
+.guest-school-logo { flex: none; inline-size: 24px; block-size: 24px; object-fit: contain; }
+.guest-school-badge { display: grid; place-items: center; border: 1px solid #261608; color: #fff; font-size: .75rem; }
 .guest-rankings tr > :is(:first-child, :last-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .guest-rankings tr > :last-child { text-align: end; }
 @media (min-width: 64rem) {
   .guest-landing { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-  .guest-hero-art { aspect-ratio: 2 / 1; }
 }
 .game-width { inline-size: 100%; max-inline-size: 90rem; margin-inline: auto; }
 .game-top-bar {
@@ -505,6 +576,25 @@
 .game-top-bar :is(.game-brand, .game-profile-trigger, .game-workspace-action) { font-family: var(--pixel-font); font-size: 1.0625rem; font-weight: 700; line-height: 1.25; }
 .game-brand { display: flex; align-items: center; gap: .5rem; cursor: pointer; min-block-size: 44px; }
 .game-wordmark { display: grid; place-items: center; inline-size: 1.75rem; aspect-ratio: 1; background: #facc15; border: 2px solid #49331d; font-weight: 900; }
+.game-top-bar--service .game-brand { min-inline-size: 0; text-align: start; }
+.game-brand-copy { min-inline-size: 0; overflow-wrap: anywhere; }
+.game-top-bar--service .game-top-bar-actions { max-inline-size: 100%; }
+.game-top-bar--service .game-workspace-action { display: flex; align-items: center; gap: .25rem; white-space: nowrap; }
+@media (max-width: 36rem) {
+  .game-top-bar--service { flex-wrap: nowrap; gap: .25rem; }
+  .game-top-bar--service .game-brand { flex: 1 1 auto; min-inline-size: 0; }
+  .game-top-bar--service .game-brand-copy { display: flex; min-inline-size: 0; white-space: nowrap; overflow-wrap: normal; }
+  .game-top-bar--service .game-brand-copy > span:first-child { flex: none; }
+  .game-top-bar--service .game-brand-caption { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+  .game-top-bar--service .game-top-bar-actions { flex: none; gap: .25rem; }
+  .game-top-bar--service :is(.game-workspace-action, .game-profile-trigger) { inline-size: 44px; block-size: 44px; padding: 0; justify-content: center; }
+  .game-top-bar--service :is(.game-top-bar-text, .game-profile-label, .game-profile-name) {
+    position: absolute; inline-size: 1px; block-size: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+  }
+  .game-top-bar--service .game-profile-trigger::after { display: none; }
+  .game-top-bar--service .game-profile-menu-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: .5rem; }
+}
 /* SCRUM-321: use the wide campus profile typography in every service view. */
 .game-profile {
   position: relative;
@@ -538,6 +628,7 @@
   background: #fffbeb;
   box-shadow: 3px 3px #49331d;
 }
+.game-profile-menu-name { display: none; }
 .game-profile-actions button {
   display: flex;
   align-items: center;
@@ -548,6 +639,8 @@
   text-align: start;
   cursor: pointer;
 }
+.game-profile-separator { border: 0; border-block-start: 1px solid #b8a786; margin-block: .25rem; }
+.game-profile-actions .game-profile-withdrawal { color: #b91c1c; }
 .game-profile-icon { flex: none; inline-size: 1.25em; text-align: center; }
 .game-profile-actions button[aria-disabled='true'] { cursor: wait; }
 .game-profile-actions button:hover:not([aria-disabled='true']) { background: #fde9aa; }
@@ -887,6 +980,43 @@
 [data-desktop-game] .game-ranking-self-badge { font-size: .625rem; white-space: nowrap; }
 [data-desktop-game] .game-ranking-self-score { margin-inline-start: auto; }
 
+.game-hall { flex: none; min-inline-size: 0; margin: .25rem .25rem .5rem 0; padding: .625rem; }
+.game-hall-title { margin-block-end: .5rem; font-size: .9375rem; font-weight: 900; }
+.game-hall-ranks { display: grid; gap: .5rem; }
+.game-hall-rank { min-inline-size: 0; border: 2px solid #261608; background: #faecc7; color: #261608; }
+.game-hall-rank[data-hall-rank='1'] { border-color: #facc15; background: #fff3c4; }
+.game-hall-rank-label { display: flex; align-items: center; gap: .25rem; padding: .25rem .375rem 0; font-size: .75rem; }
+.game-hall-rank-label h3 { font-weight: 900; }
+.game-hall-rank-label svg { color: #8a4c00; fill: #facc15; }
+.game-hall-plaque { position: relative; isolation: isolate; }
+.game-hall-entry { display: block; inline-size: 100%; }
+.game-hall-content {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: .375rem;
+  min-block-size: 2.75rem;
+  padding: .25rem .375rem;
+  color: #261608;
+}
+.game-hall-image { display: grid; place-items: center; inline-size: 2rem; block-size: 2rem; border: 2px solid #261608; color: #fff; }
+.game-hall-name { text-align: start; overflow-wrap: anywhere; font-size: .8125rem; font-weight: 800; }
+.game-hall-score { text-align: end; white-space: nowrap; font: 700 .75rem/1.2 var(--font-mono); }
+.game-hall-score[data-wide-score] { grid-column: 2 / -1; white-space: normal; overflow-wrap: anywhere; }
+.game-hall-controls { display: flex; flex-wrap: wrap; gap: .375rem; padding: 0 .375rem .5rem; }
+.game-hall-control { display: inline-flex; align-items: center; gap: .125rem; min-block-size: 2.75rem; padding-inline: .25rem; font-size: .6875rem; font-weight: 800; }
+.game-hall-control svg { inline-size: .875rem; block-size: .875rem; flex: none; }
+.game-hall button:focus-visible { outline: 2px solid #1d4ed8; outline-offset: -2px; }
+.game-hall-feedback { margin-block-start: .5rem; font-size: .75rem; }
+.game-hall-feedback p { margin-block-end: .25rem; }
+.game-hall-outgoing { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .game-hall-content[data-fading] { animation: game-hall-fade-in .22s ease both; }
+  .game-hall-outgoing { display: grid; position: absolute; inset: 0; pointer-events: none; animation: game-hall-fade-out .22s ease both; }
+}
+@keyframes game-hall-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes game-hall-fade-out { from { opacity: 1; } to { opacity: 0; } }
+
 /* The map itself keeps its sea background; only the workspace shell behind short lists changes. */
 [data-desktop-game] .game-map-frame[data-phone-shell='embedded'] { background: #fdf5df; }
 [data-desktop-game] .game-map-regions {
@@ -911,6 +1041,35 @@
   outline: 2px solid #49331d;
   outline-offset: 2px;
 }
+
+/* The service picker stays next to search; visibility must win over both grid layouts. */
+.game-map-region-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  min-block-size: 44px;
+  padding-inline: .375rem;
+  flex: none;
+  font-size: .75rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.game-map-region-toggle:focus-visible,
+.game-map-service-search [data-testid='map-search-box']:focus-within { outline: 2px solid #49331d; outline-offset: 2px; }
+.game-map-regions--disclosure {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .375rem;
+  padding: .125rem .25rem .25rem;
+}
+.game-map-regions--disclosure > button { min-block-size: 44px; }
+[data-desktop-game] .game-map-regions--disclosure { padding-block-start: .125rem; }
+[data-desktop-game] .game-map-regions--disclosure > button { min-block-size: 0; }
+.game-map-regions.game-map-regions--disclosure[hidden] { display: none; }
+.game-map-cluster-label { font-size: .8125rem; line-height: 1; white-space: nowrap; }
+[data-cluster-region='충남·대전'] .game-map-cluster-label { font-size: .75rem; letter-spacing: -.04em; }
+.game-map-cluster-label small { display: block; font-size: .75rem; line-height: inherit; }
 
 /* PC-only overlay: marker controls stay in CSS pixels, separate from the scaled map art. */
 .game-map-pins {
@@ -1110,6 +1269,12 @@
   overflow: hidden;
   background: #fdf5df;
   color: #261608;
+}
+.bottom-sheet-dialog--center {
+  inset: 0;
+  margin: auto;
+  width: min(36rem, calc(100% - 32px));
+  height: min(90dvh, 48rem);
 }
 .bottom-sheet-dialog[open] { display: flex; flex-direction: column; }
 .bottom-sheet-dialog::backdrop { background: rgb(26 15 5 / 75%); }

@@ -30,6 +30,7 @@ const { ApiProvider } = await import('../src/api/ApiProvider');
 const { createApiClient } = await import('../src/api/client');
 const { createApiFaults } = await import('../src/api/faults');
 const { createQueryClient } = await import('../src/api/queryClient');
+const { MockRequestProvider } = await import('../src/hooks/useMockRequest');
 const { ApiLoginPhone, ApiSessionWatcher, ApiAccountNavLabel } = await import('../src/components/onboarding/ApiLoginPhone');
 const { ApiEntry } = await import('../src/components/ApiEntry');
 
@@ -95,7 +96,10 @@ function mount({ restore = true, overrides = {}, entry = false }: { restore?: bo
   render(React.createElement(React.StrictMode, null, React.createElement(ApiProvider, {
     client,
     queryClient,
-    children: entry ? React.createElement(ApiEntry, { children: React.createElement('h1', null, '내 캠퍼스') }) : [
+    // Source tests have no Vite mode, so the guest support view resolves its mock sender.
+    children: entry ? React.createElement(MockRequestProvider, {
+      children: React.createElement(ApiEntry, { children: React.createElement('h1', null, '내 캠퍼스') }),
+    }) : [
       React.createElement(ApiSessionWatcher, { key: 'watcher', onEnded: () => { events.ended += 1; } }),
       React.createElement('nav', { key: 'nav' }, React.createElement(ApiAccountNavLabel)),
       React.createElement(ApiLoginPhone, {
@@ -111,10 +115,12 @@ function mount({ restore = true, overrides = {}, entry = false }: { restore?: bo
 const navLabel = () => screen.getByRole('navigation').textContent;
 
 async function logIn(password = PASSWORD) {
-  await screen.findByRole('heading', { name: '로그인' });
-  fireEvent.change(screen.getByLabelText('학교 이메일 주소'), { target: { value: ` ${EMAIL} ` } });
-  fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: password } });
-  fireEvent.click(screen.getByRole('button', { name: '로그인하기' }));
+  await screen.findByRole('button', { name: '로그인하기' });
+  const panel = screen.queryByRole('tabpanel', { name: '로그인' });
+  const form = panel ? within(panel) : screen;
+  fireEvent.change(form.getByLabelText('학교 이메일 주소'), { target: { value: ` ${EMAIL} ` } });
+  fireEvent.change(form.getByLabelText('비밀번호'), { target: { value: password } });
+  fireEvent.click(form.getByRole('button', { name: '로그인하기' }));
 }
 
 test('앱을 열면 refresh 쿠키로 세션을 복구한다. 컴포넌트가 여럿이고 StrictMode여도 reissue는 한 번이다', async () => {
@@ -223,31 +229,63 @@ test('로그아웃 요청이 세션 교체로 실패하면 로그인 화면에 �
 test('SCRUM-210: 복원 도중에는 게스트 진입점도 캠퍼스도 표시하지 않는다', async () => {
   const { routes } = mount({ entry: true });
   assert.equal(screen.getByRole('status').textContent, '로그인 상태를 확인하는 중…');
-  assertAbsent(screen.queryByRole('button', { name: '로그인' }));
+  assertAbsent(screen.queryByRole('tab', { name: '로그인' }));
   assertAbsent(screen.queryByRole('heading', { name: '내 캠퍼스' }));
   await screen.findByRole('heading', { name: '내 캠퍼스' });
   assertAbsent(screen.queryByRole('heading', { name: '대대대' }));
   assert.deepEqual(routes(), ['POST /api/v1/auth/reissue']);
 });
 
+test('SCRUM-341: 첫 화면은 숨긴 제목에 초점을 두고 캠퍼스 그림, 인증 탭, 별도 문의를 보여 준다', async () => {
+  mount({ entry: true, restore: false });
+  const heading = await screen.findByRole('heading', { level: 1, name: '대대대' });
+  assert.match(heading.className, /\bsr-only\b/);
+  assertSameNode(document.activeElement, heading);
+  assertAbsent(screen.queryByText('대학교 대 대학교 캠퍼스 대항전'));
+  assertAbsent(document.querySelector('img[src$="/lv07.webp"]'));
+  const art = screen.getByTestId('title-art');
+  assert.match(art.className, /\baspect-square\b/);
+  assert.ok(within(art).getByTestId('title-scene'));
+  const logo = within(art).getByRole('img', { name: '대대대' });
+  assert.match(logo.getAttribute('src') ?? '', /\/assets\/brand\/daedaedae-logo-final\.png$/);
+  assert.deepEqual([logo.getAttribute('width'), logo.getAttribute('height')], ['1200', '672']);
+  assert.ok(logo.closest('.animate-logo-float')?.textContent?.includes('전국 대학 대항전 픽셀 클리커'));
+  const belt = screen.getByTestId('school-belt');
+  assert.equal(belt.querySelector('.school-belt-track')?.getAttribute('data-belt'), 'running');
+  const copy = screen.getByText('학교 이메일로 인증하고 클릭으로 우리 학교 순위를 끌어올리는 실시간 캠퍼스 대항전. 전국 대학과 겨루며 캠퍼스를 키워 보세요.');
+  assert.ok(art.compareDocumentPosition(belt) & Node.DOCUMENT_POSITION_FOLLOWING);
+  assert.ok(belt.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const tabs = screen.getByRole('tablist', { name: '로그인 또는 회원가입' });
+  assert.ok(copy.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING);
+  for (const tab of within(tabs).getAllByRole('tab')) {
+    assert.ok(tab.querySelector('svg[aria-hidden="true"]') !== null, '탭 심볼은 장식이다');
+  }
+  const support = screen.getByRole('button', { name: '비회원 문의' });
+  assert.ok(support.querySelector('svg[aria-hidden="true"]') !== null, '문의 심볼은 장식이다');
+  assert.ok(tabs.compareDocumentPosition(support) & Node.DOCUMENT_POSITION_FOLLOWING);
+  assertAbsent(screen.queryByRole('button', { name: '첫 화면으로' }));
+  assert.match(support.className, /\bpixel-plaque\b.*\bplaque-parchment\b/);
+  fireEvent.click(support);
+  await screen.findByRole('heading', { level: 1, name: '비회원 문의' });
+  const supportScreen = screen.getByRole('main', { name: '비로그인 서비스' });
+  assertSameNode(document.activeElement, supportScreen);
+  assertAbsent(screen.queryByRole('tablist'));
+  fireEvent.click(screen.getByRole('button', { name: '뒤로가기' }));
+  assertSameNode(document.activeElement, screen.getByRole('heading', { level: 1, name: '대대대' }));
+});
+
 test('SCRUM-210: 첫 화면에서 로그인 후 내 캠퍼스로, 세션 종료 후 안내와 함께 첫 화면으로 돌아간다', async () => {
   const { client, routes } = mount({ entry: true, restore: false });
   await screen.findByRole('heading', { level: 1, name: '대대대' });
-  assert.ok(screen.getByText('대학교 대 대학교 캠퍼스 대항전'));
-  assert.ok(screen.getByText('학교 이메일로 인증하고 클릭으로 우리 학교 순위를 끌어올리는 실시간 캠퍼스 대항전. 전국 대학과 겨루며 캠퍼스를 키워 보세요.'));
   assertAbsent(screen.queryByRole('heading', { name: '내 캠퍼스' }));
-  assert.ok(screen.getByRole('button', { name: '회원가입' }));
-  assert.ok(screen.getByRole('button', { name: '비회원 문의' }));
-  fireEvent.click(screen.getByRole('button', { name: '로그인' }));
-  const logo = screen.getByRole('img', { name: '대대대' });
-  assert.match(logo.getAttribute('src') ?? '', /\/assets\/brand\/daedaedae-logo-final\.png$/);
-  assertSameNode(document.activeElement, screen.getByRole('main', { name: '비로그인 서비스' }));
-  fireEvent.click(screen.getByRole('button', { name: '첫 화면으로' }));
-  assertSameNode(document.activeElement, screen.getByRole('heading', { name: '대대대' }));
-  fireEvent.click(screen.getByRole('button', { name: '로그인' }));
+  // Merely opening signup must not prevent an ordinary login from entering the private workspace.
+  fireEvent.click(screen.getByRole('tab', { name: '회원가입' }));
+  fireEvent.click(screen.getByRole('tab', { name: '로그인' }));
+  await logIn('wrong-pass1!');
+  assert.equal((await screen.findByRole('alert')).textContent, '이메일 또는 비밀번호가 올바르지 않습니다.');
   await logIn();
   await screen.findByRole('heading', { name: '내 캠퍼스' });
-  assert.deepEqual(routes(), ['POST /api/v1/auth/reissue', PUBLIC_TOP, 'POST /api/v1/auth/login']);
+  assert.deepEqual(routes(), ['POST /api/v1/auth/reissue', PUBLIC_TOP, 'POST /api/v1/auth/login', 'POST /api/v1/auth/login']);
 
   await act(async () => {
     client.faults.setClickRefusal(true);
@@ -255,7 +293,59 @@ test('SCRUM-210: 첫 화면에서 로그인 후 내 캠퍼스로, 세션 종료 
   });
   assert.equal(client.faults.getClickRefusal(), false);
   assertAbsent(screen.queryByRole('heading', { name: '내 캠퍼스' }));
-  assert.ok(screen.getByText(/새 비밀번호로 다시 로그인/) !== null);
+  const notice = screen.getByText(/새 비밀번호로 다시 로그인/);
+  assert.equal(notice.getAttribute('role'), 'status');
+  assert.ok(notice.compareDocumentPosition(screen.getByRole('tablist')) & Node.DOCUMENT_POSITION_FOLLOWING);
+  assert.equal(screen.getByRole('tab', { name: '로그인' }).getAttribute('aria-selected'), 'true');
+});
+
+test('SCRUM-342: 인증 탭은 roving tabindex와 방향키를 사용하고, 폼 링크는 첫 입력으로 초점을 보낸다', async () => {
+  mount({ entry: true, restore: false });
+  const list = await screen.findByRole('tablist', { name: '로그인 또는 회원가입' });
+  const login = within(list).getByRole('tab', { name: '로그인' });
+  const signup = within(list).getByRole('tab', { name: '회원가입' });
+  assert.equal(login.getAttribute('data-auth-tab'), 'login');
+  assert.equal(signup.getAttribute('data-auth-tab'), 'signup');
+  assert.equal(within(list).getAllByRole('tab').length, 2);
+  const loginPanel = screen.getByRole('tabpanel', { name: '로그인' });
+  assertAbsent(within(loginPanel).queryByRole('heading', { name: '로그인' }), '탭 제목을 폼 안에서 중복하지 않는다');
+  assert.ok(within(loginPanel).getByLabelText('학교 이메일 주소') !== null);
+  assert.ok(within(loginPanel).getByLabelText('비밀번호') !== null);
+  assert.ok(within(loginPanel).getByRole('button', { name: '로그인하기' }) !== null);
+  const signupPanel = document.getElementById(signup.getAttribute('aria-controls') ?? '');
+  assert.ok(signupPanel !== null);
+  assert.equal(loginPanel.id, login.getAttribute('aria-controls'));
+  assert.equal(loginPanel.getAttribute('aria-labelledby'), login.id);
+  assert.equal(signupPanel.getAttribute('aria-labelledby'), signup.id);
+
+  const expectTab = (selected: HTMLElement, visible: HTMLElement, other: HTMLElement, hidden: HTMLElement) => {
+    assert.deepEqual([selected.getAttribute('aria-selected'), selected.tabIndex, visible.hidden], ['true', 0, false]);
+    assert.deepEqual([other.getAttribute('aria-selected'), other.tabIndex, hidden.hidden], ['false', -1, true]);
+    assertSameNode(screen.getByRole('tabpanel'), visible);
+  };
+  expectTab(login, loginPanel, signup, signupPanel);
+  assertAbsent(document.querySelector('.phone-shell-full'));
+  assert.equal(screen.getAllByTestId('title-art').length, 1);
+  assert.equal(screen.getAllByTestId('school-belt').length, 1);
+  assert.equal(document.querySelectorAll('img[alt="대대대"]').length, 1);
+  const loginEmail = within(loginPanel).getByLabelText<HTMLInputElement>('학교 이메일 주소');
+  fireEvent.change(loginEmail, { target: { value: EMAIL } });
+  login.focus();
+  for (const [from, key, to] of [[login, 'ArrowRight', signup], [signup, 'ArrowRight', login],
+    [login, 'ArrowLeft', signup], [signup, 'Home', login], [login, 'End', signup]] as const) {
+    fireEvent.keyDown(from, { key });
+    assertSameNode(document.activeElement, to);
+    if (to === login) expectTab(login, loginPanel, signup, signupPanel);
+    else expectTab(signup, signupPanel, login, loginPanel);
+  }
+
+  fireEvent.click(within(signupPanel).getByRole('button', { name: '이미 가입했어요 · 로그인' }));
+  expectTab(login, loginPanel, signup, signupPanel);
+  assertSameNode(document.activeElement, loginEmail);
+  assert.equal(loginEmail.value, EMAIL);
+  fireEvent.click(within(loginPanel).getByRole('button', { name: /학교 이메일로 가입하기/ }));
+  expectTab(signup, signupPanel, login, loginPanel);
+  assertSameNode(document.activeElement, within(signupPanel).getByLabelText('학교 이메일 주소'));
 });
 
 test('SCRUM-211: 무인증 첫 페이지만 요청하고 공동 순위·서버 순서대로 최대 10개를 표시한다', async () => {
@@ -264,15 +354,41 @@ test('SCRUM-211: 무인증 첫 페이지만 요청하고 공동 순위·서버 �
   const { calls } = mount({ entry: true, restore: false, overrides: { [PUBLIC_TOP]: () => publicPage(rows) } });
   const table = await screen.findByRole('table', { name: '전국 대학 TOP 10' });
   assert.equal(within(table).getAllByRole('row').length, 11);
-  assert.deepEqual(within(table).getAllByRole('rowheader').map((node) => node.textContent), rows.slice(0, 10).map(({ name }) => name));
+  const headers = within(table).getAllByRole('rowheader');
+  for (const [index, { name }] of rows.slice(0, 10).entries()) {
+    assertSameNode(headers[index], within(table).getByRole('rowheader', { name }), '학교명과 서버 제공 순서가 유지된다');
+  }
   assert.deepEqual(within(table).getAllByRole('cell').slice(0, 4).map((node) => node.textContent), ['1위', '12,345점', '1위', '12,345점']);
   assertAbsent(within(table).queryByRole('button'));
   assertAbsent(within(table).queryByRole('link'));
-  fireEvent.click(screen.getByRole('button', { name: '로그인' }));
-  assertAbsent(screen.queryByRole('table'));
-  fireEvent.click(screen.getByRole('button', { name: '첫 화면으로' }));
-  await screen.findByRole('table', { name: '전국 대학 TOP 10' });
+  fireEvent.click(screen.getByRole('tab', { name: '회원가입' }));
+  assertSameNode(screen.getByRole('table', { name: '전국 대학 TOP 10' }), table);
+  fireEvent.click(screen.getByRole('tab', { name: '로그인' }));
+  assertSameNode(screen.getByRole('table', { name: '전국 대학 TOP 10' }), table);
   assert.deepEqual(calls, [{ route: 'POST /api/v1/auth/reissue', authorization: null }, { route: PUBLIC_TOP, authorization: null }]);
+});
+
+test('SCRUM-341: 공개 TOP 10 학교 로고가 없거나 실패하면 행 제목을 유지한 채 첫 글자 배지를 표시한다', async () => {
+  const name = '아주긴대학교이름으로공개순위의대학열에서학교명을그대로확인합니다';
+  const logoUrl = 'https://example.test/school.png';
+  const rows = [
+    { rank: 1, universityId: 200, name, logoUrl, totalScore: 12345, rankChange: null },
+    { rank: 2, universityId: 201, name: '가람대학교', logoUrl: null, totalScore: 0, rankChange: null },
+  ];
+  mount({ entry: true, restore: false, overrides: { [PUBLIC_TOP]: () => publicPage(rows) } });
+  const table = await screen.findByRole('table', { name: '전국 대학 TOP 10' });
+  const logoRow = within(table).getByRole('rowheader', { name });
+  const missing = within(table).getByRole('rowheader', { name: '가람대학교' });
+  assertAbsent(missing.querySelector('img'));
+  assert.equal(missing.querySelector('[aria-hidden="true"]')?.textContent, '가');
+  const image = logoRow.querySelector('img');
+  assert.ok(image !== null, '서버 로고를 그린다');
+  assert.deepEqual(['src', 'alt', 'width', 'height'].map((attr) => image.getAttribute(attr)), [logoUrl, '', '24', '24']);
+  assertAbsent(within(table).queryByRole('img'));
+  fireEvent.error(image);
+  assertAbsent(logoRow.querySelector('img'));
+  assert.equal(logoRow.querySelector('[aria-hidden="true"]')?.textContent, '아');
+  assertSameNode(within(table).getByRole('rowheader', { name }), logoRow);
 });
 
 test('SCRUM-211: 순위 조회 중과 실패에도 가입할 수 있고, 명시적 재시도 후 빈 상태를 표시한다', async () => {
@@ -282,14 +398,13 @@ test('SCRUM-211: 순위 조회 중과 실패에도 가입할 수 있고, 명시�
   const { routes } = mount({ entry: true, restore: false, overrides: { [PUBLIC_TOP]: () => ++attempts === 1 ? pending : publicPage([]) } });
   await screen.findByText('대학 순위를 불러오는 중이에요.');
   assertAbsent(screen.queryByRole('table'));
-  fireEvent.click(screen.getByRole('button', { name: '회원가입' }));
-  assert.ok(screen.getByRole('region', { name: '회원가입' }) !== null);
-  fireEvent.click(screen.getByRole('button', { name: '첫 화면으로' }));
+  fireEvent.click(screen.getByRole('tab', { name: '회원가입' }));
+  assert.ok(within(screen.getByRole('tabpanel', { name: '회원가입' })).getByRole('button', { name: '인증 코드 받기' }) !== null);
   await act(async () => { answer(fail(503, 'COMMON_SERVICE_UNAVAILABLE', '일시적으로 순위를 조회할 수 없습니다.')); });
   await screen.findByText('대학 순위를 불러오지 못했어요.');
   assertAbsent(screen.queryByRole('table'));
-  assert.ok(screen.getByRole('button', { name: '로그인' }) !== null);
-  assert.ok(screen.getByRole('button', { name: '회원가입' }) !== null);
+  assert.equal(screen.getByRole('tab', { name: '로그인' }).getAttribute('aria-selected'), 'false');
+  assert.equal(screen.getByRole('tab', { name: '회원가입' }).getAttribute('aria-selected'), 'true');
   assert.equal(attempts, 1);
   fireEvent.click(screen.getByRole('button', { name: '순위 다시 불러오기' }));
   await screen.findByText('아직 공개된 대학 순위가 없어요.');

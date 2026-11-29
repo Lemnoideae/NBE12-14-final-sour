@@ -63,7 +63,7 @@ function mount(options: { signedIn?: boolean; strict?: boolean; profileScreen?: 
   }) as typeof fetch });
   const queryClient = createQueryClient(); clients.push(queryClient);
   if (options.signedIn !== false) { client.session.signIn('member-a'); queryClient.setQueryData(userKeys.me, profile); }
-  const ui = options.profileScreen ? React.createElement(MyInfoScreenPhone, { onBack: () => navigation.push('back'), onGoToLogin: () => navigation.push('login'), onOpenSupports: () => navigation.push('support') })
+  const ui = options.profileScreen ? React.createElement(MyInfoScreenPhone, { onBack: () => navigation.push('back'), onGoToLogin: () => navigation.push('login') })
     : React.createElement(SupportMemberScreenPhone, { onBack: () => navigation.push('back'), onGoToLogin: () => navigation.push('login') });
   render(React.createElement(options.strict ? React.StrictMode : React.Fragment, null,
     React.createElement(ApiProvider, { client, queryClient, children: React.createElement(React.Fragment, null,
@@ -85,7 +85,9 @@ test('회원 등록·목록·상세 DTO와 인증 헤더·페이지·signal, 익
   const calls: Call[] = [];
   const client = createApiClient({ fetch: (async (input, init) => {
     const path = String(input); calls.push({ path, method: init?.method, auth: new Headers(init?.headers).get('Authorization'), signal: init?.signal, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-    return ok(path.endsWith('/supports') ? { supportId: 101, status: 'RECEIVED' } : path.includes('/me?') ? pageOf([DETAIL], 2) : DETAIL, path.endsWith('/supports') ? 201 : 200);
+    if (path.endsWith('/supports')) return ok({ supportId: 101, status: 'RECEIVED' }, 201);
+    if (path.includes('/me?')) return ok(pageOf([DETAIL], 2));
+    return ok(DETAIL);
   }) as typeof fetch });
   await assert.rejects(createMemberSupport(client, { recipientEmail: ME.email, title: '제목', content: '본문' }), /로그인/); assert.equal(calls.length, 0);
   client.session.signIn('member'); const abort = new AbortController();
@@ -102,7 +104,7 @@ test('StrictMode 빈 목록·비회원 안내·내 정보 진입은 실제 내 �
   assert.ok(document.querySelector('[data-phone-home-bar]'));
   assert.equal(screen.getByRole('button', { name: '이전 페이지' }).hasAttribute('disabled'), true);
   assert.equal(screen.getByRole('button', { name: '다음 페이지' }).hasAttribute('disabled'), true);
-  fireEvent.click(screen.getByRole('button', { name: '내 정보로' })); assert.deepEqual(f.navigation, ['back']);
+  fireEvent.click(screen.getByRole('button', { name: '캠퍼스로 돌아가기' })); assert.deepEqual(f.navigation, ['back']);
 });
 
 test('로그아웃 상태에서는 POST/목록/상세 없이 로그인 안내를 제공한다', async () => {
@@ -111,12 +113,13 @@ test('로그아웃 상태에서는 POST/목록/상세 없이 로그인 안내를
   assert.deepEqual(f.navigation, ['login']); assert.equal(f.calls.filter((call) => call.path.includes('/supports')).length, 0);
 });
 
-test('내 정보에 회원 문의 진입 버튼이 있고 진입 전에 목록을 미리 가져오지 않는다', async () => {
+test('내 정보에 문의 진입 버튼이 없고 목록을 미리 가져오지 않는다', async () => {
   const f = mount({ profileScreen: true });
   assertAbsent(document.querySelector('[data-phone-status-bar]'));
   assert.ok(document.querySelector('[data-phone-home-bar]'));
-  fireEvent.click(await screen.findByRole('button', { name: '회원 문의 · 내 문의' }));
-  assert.deepEqual(f.navigation, ['support']); assert.equal(f.lists().length, 0);
+  await screen.findByRole('region', { name: '내 프로필' });
+  assertAbsent(screen.queryByRole('button', { name: '회원 문의 · 내 문의' }));
+  assert.deepEqual(f.navigation, []); assert.equal(f.lists().length, 0);
 });
 
 test('폼은 미리 오류를 띄우지 않고 필수·길이 검증 실패 시 입력 보존·오류 요약 포커스·POST 없음', async () => {
@@ -270,7 +273,10 @@ test('HTTP 전 지연 중 로그아웃은 회원 POST를 새 토큰이나 익명
 
 test('201 뒤 목록 GET 실패는 접수 성공을 유지하고 재조회가 POST를 다시 보내지 않는다', async () => {
   let reads = 0, healthy = false;
-  const f = mount({ list: async () => ++reads === 1 ? ok(pageOf([])) : healthy ? ok(pageOf([DETAIL])) : fail(400, 'COMMON_INVALID_INPUT') });
+  const f = mount({ list: async () => {
+    if (++reads === 1) return ok(pageOf([]));
+    return healthy ? ok(pageOf([DETAIL])) : fail(400, 'COMMON_INVALID_INPUT');
+  } });
   await screen.findByText('아직 등록한 문의가 없습니다.'); await write(); fill(); submit();
   await screen.findByText('문의 #101가 접수되었습니다. 목록에서 내용을 확인해 주세요.'); await screen.findByRole('alert');
   healthy = true; fireEvent.click(screen.getByRole('button', { name: '문의 목록 다시 조회' })); await screen.findByRole('button', { name: DETAIL.title }); assert.equal(f.posts().length, 1);
@@ -310,5 +316,5 @@ test('계약 센서: 서버 상태·최신순·페이지·소유자 거절과 �
   for (const name of ['RECEIVED', 'ANSWERED']) assert.match(status, new RegExp(`\\b${name}\\b`));
   const repo = readFileSync(new URL('repository/CustomerSupportRepository.java', root), 'utf8'); assert.match(repo, /createdAt desc, s.id desc/);
   const service = readFileSync(new URL('service/SupportService.java', root), 'utf8'); assert.match(service, /SUPPORT_NOT_OWNER/); assert.match(service, /rateLimiter.checkMember\(userId\)/);
-  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8'); assert.match(app, /onOpenSupports=\{\(\) => setViewMode\('member_support'\)\}/);
+  const menu = readFileSync(new URL('../src/components/GameProfileBar.tsx', import.meta.url), 'utf8'); assert.match(menu, /navigate\('member_support'\)/);
 });

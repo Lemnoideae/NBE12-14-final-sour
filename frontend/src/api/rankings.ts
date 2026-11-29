@@ -111,7 +111,7 @@ export function usePublicUniversityTop() {
     queryKey: rankingKeys.publicTop,
     queryFn: async () => {
       const { items } = await getRankingPage(client, 'school', { page: 0, size: PUBLIC_TOP_LIMIT, anonymous: true });
-      return items.slice(0, PUBLIC_TOP_LIMIT).map(({ universityId, rank, name, totalScore }) => ({ universityId, rank, name, totalScore }));
+      return items.slice(0, PUBLIC_TOP_LIMIT).map(({ universityId, rank, name, logoUrl, totalScore }) => ({ universityId, rank, name, logoUrl, totalScore }));
     },
     staleTime: PUBLIC_TOP_STALE_MS,
     retry: false,

@@ -5,6 +5,8 @@ import { after, afterEach, test } from 'node:test';
 import { registerHooks } from 'node:module';
 import React from 'react';
 import { JSDOM } from 'jsdom';
+import { installDialogStub } from './helpers/dialogStub';
+import type { ItemShopView } from '../src/hooks/useItemShop';
 
 // DOM 통합 테스트용 자산 로더. 이미지 렌더링/레이아웃은 실제 브라우저 검증을 대체하지 않는다.
 const assetHooks = registerHooks({
@@ -27,6 +29,7 @@ for (const [key, value] of Object.entries({
   IS_REACT_ACT_ENVIRONMENT: true,
 })) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 dom.window.HTMLElement.prototype.scrollIntoView = function () {};
+installDialogStub(dom.window);
 
 const { render, screen, fireEvent, act, cleanup, within } = await import('@testing-library/react');
 const { clickTestView, openTestTools, withToolSetting } = await import('./helpers/mockTools');
@@ -35,6 +38,7 @@ const { default: App } = await import('../src/App');
 const { SharedImageProvider, MOCK_IMAGE_DIRECTORY, useImageStore } = await import('../src/hooks/useSharedImages');
 const { ImageChangeShop } = await import('../src/components/ImageChangeShop');
 const { ShopScreenPhone } = await import('../src/components/ShopScreenPhone');
+const { ItemShopProvider } = await import('../src/hooks/useItemShop');
 const { MOCK_SHOP_CONFIG } = await import('../src/data/mockShopConfig');
 const { INITIAL_GAME_STATE } = await import('../src/utils/gameModel');
 const { CAMPUS_TALL_ASPECT } = await import('../src/data/campusGeometry');
@@ -162,6 +166,36 @@ test('학과 및 프로필은 ID로 공유되고 이름 변경과 타 대상 변
   rendered.rerender(views('이름 변경 학과'));
   assert.equal(screen.getAllByRole('img', { name: '이름 변경 학과 이미지' }).length, 2);
   assert.equal(store.get(profile)?.url, 'https://example.org/person.png');
+});
+
+function checkShopAccessibility(container: HTMLElement) {
+  const svgs = Array.from(container.querySelectorAll('svg'));
+  const buttons = Array.from(container.querySelectorAll('button'));
+  assert.ok(svgs.length > 0);
+  assert.ok(buttons.length > 0);
+  for (const svg of svgs) assert.ok(svg.getAttribute('aria-hidden') === 'true' || svg.getAttribute('aria-label')?.trim() || svg.querySelector('title')?.textContent?.trim(), svg.outerHTML);
+  for (const button of buttons) assert.ok(button.hasAttribute('type'), button.outerHTML);
+}
+
+test('목업 상점과 구매 확인의 SVG와 버튼은 명시적 접근성 속성을 가진다', () => {
+  const { container } = render(React.createElement(MockGameProvider, { children: React.createElement(ShopScreenPhone, { embedded: true, onNavigateTab: () => {} }) }));
+  checkShopAccessibility(container);
+  clickButton('커피 한 잔 구매 선택');
+  checkShopAccessibility(container);
+});
+
+test('API 상점과 구매 확인의 SVG와 버튼은 명시적 접근성 속성을 가진다', () => {
+  const shop: ItemShopView = {
+    items: [{ id: 1, name: '검증 상품', content: '효과', type: 'MULTIPLIER', payType: 'CONTRIBUTION', price: 10, durationSeconds: 60 }],
+    catalogNotice: null, reloadCatalog: () => {}, effect: undefined, effectNotice: null, effectChecking: false,
+    reloadEffect: () => {}, registerEffectPanel: () => () => {}, pauseEffectRefresh: () => () => {}, effectRefreshPaused: false, effectFetching: false, effectNextRefreshAt: null,
+    balance: 100, pending: false, error: null, status: null, receipt: null, disabledReason: () => null,
+    purchase: () => {}, reconcile: null,
+  };
+  const { container } = render(React.createElement(ItemShopProvider, { value: shop, children: React.createElement(ShopScreenPhone, { embedded: true, onNavigateTab: () => {}, onOpenPurchaseHistory: () => {} }) }));
+  checkShopAccessibility(container);
+  clickButton('검증 상품 구매 선택');
+  checkShopAccessibility(container);
 });
 
 test('대체 설정이 가격 표시, 구매 차감, 커피 세기·만료에 모두 반영된다', (t) => {

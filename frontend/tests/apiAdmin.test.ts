@@ -82,7 +82,7 @@ function mount({ screen: which, me, pending = () => pendingPage(0), signedIn = t
   const queryClient = createQueryClient();
   queryClients.push(queryClient);
   const ui = which === 'my-info'
-    ? React.createElement(MyInfoScreenPhone, { key: 'screen', onBack: () => navigation.push('back'), onGoToLogin: () => navigation.push('login'), onOpenAdmin: () => navigation.push('admin') })
+    ? React.createElement(MyInfoScreenPhone, { key: 'screen', onBack: () => navigation.push('back'), onGoToLogin: () => navigation.push('login') })
     : React.createElement(AdminScreenPhone, { key: 'screen', onBack: () => navigation.push('back'), onGoToLogin: () => navigation.push('login'), schoolName: { value: 'default', onChange: () => undefined } });
   render(React.createElement(ApiProvider, { client, queryClient, children: [
     React.createElement(ApiSessionWatcher, { key: 'watcher', onEnded: () => navigation.push('ended') }), ui,
@@ -99,10 +99,16 @@ test('일반 회원의 내 정보에는 관리자 메뉴 버튼이 없다', asyn
   assert.equal(adminCalls(f.calls).length, 0);
 });
 
-test('관리자의 내 정보에는 관리자 메뉴 버튼이 있고 누르면 관리자 화면으로 간다', async () => {
+test('관리자의 내 정보는 역할 표시가 있는 프로필 카드만 보인다', async () => {
   const f = mount({ screen: 'my-info', me: () => ADMIN });
-  fireEvent.click(await screen.findByRole('button', { name: '관리자 메뉴' }));
-  assert.deepEqual(f.navigation, ['admin']);
+  await screen.findByTestId('my-info-nickname');
+  assert.ok(screen.getByRole('region', { name: '내 프로필' }));
+  assert.ok(screen.getByText('관리자'));
+  assertAbsent(screen.queryByRole('button', { name: '관리자 메뉴' }));
+  assertAbsent(screen.queryByRole('form'));
+  assertAbsent(screen.queryByRole('button', { name: '아이템 구매 내역' }));
+  assertAbsent(screen.queryByRole('button', { name: '회원 문의 · 내 문의' }));
+  assert.deepEqual(f.navigation, []);
   assert.equal(adminCalls(f.calls).length, 0, '내 정보 화면은 관리자 API를 부르지 않는다');
 });
 
@@ -186,6 +192,6 @@ test('계약 센서: 관리자 경로 권한, 거절 코드, 문의 목록 응�
   assert.match(controller, /SupportStatus status/);
   const list = readJava(new URL('domain/support/dto/AdminSupportListResponse.java', main));
   assert.match(list, /List<AdminSupportListItem> items,\s*int page,\s*int size,\s*long totalCount,\s*boolean hasNext/);
-  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /onOpenAdmin=\{\(\) => setViewMode\('admin'\)\}/);
+  const menu = readFileSync(new URL('../src/components/GameProfileBar.tsx', import.meta.url), 'utf8');
+  assert.match(menu, /navigate\('admin'\)/);
 });

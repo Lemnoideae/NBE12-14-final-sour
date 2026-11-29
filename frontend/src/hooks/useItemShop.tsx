@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApiClient, useAuthSession } from '../api/ApiProvider';
 import { getActiveItemEffect, itemKeys, purchaseItem, useItemCatalog, type EffectSnapshot, type ItemPurchaseResponse, type ShopItem } from '../api/items';
@@ -16,7 +16,13 @@ export interface ItemShopView {
   reloadCatalog: () => void;
   effect: EffectSnapshot | undefined;
   effectNotice: string | null;
+  effectChecking: boolean;
   reloadEffect: () => void;
+  registerEffectPanel: () => () => void;
+  pauseEffectRefresh: () => () => void;
+  effectRefreshPaused: boolean;
+  effectFetching: boolean;
+  effectNextRefreshAt: number | null;
   balance: number | null;
   pending: boolean;
   error: string | null;
@@ -37,6 +43,23 @@ export function useApiItemShopController(gate: ClickUpgradeGate): ItemShopView {
   const catalog = useItemCatalog();
   const queryClient = useQueryClient();
   const [generation, setGeneration] = useState(0);
+  const [panelCount, setPanelCount] = useState(0);
+  const [pauseCount, setPauseCount] = useState(0);
+  const [manualCheck, setManualCheck] = useState<{ userId: number; generation: number; token: object } | null>(null);
+  const [visible, setVisible] = useState(() => document.visibilityState === 'visible');
+  const registerEffectPanel = useCallback(() => {
+    setPanelCount((count) => count + 1);
+    return () => setPanelCount((count) => count - 1);
+  }, []);
+  const pauseEffectRefresh = useCallback(() => {
+    setPauseCount((count) => count + 1);
+    return () => setPauseCount((count) => count - 1);
+  }, []);
+  useEffect(() => {
+    const update = () => setVisible(document.visibilityState === 'visible');
+    document.addEventListener('visibilitychange', update);
+    return () => document.removeEventListener('visibilitychange', update);
+  }, []);
   const activeKey = itemKeys.active(userId, generation);
   const effects = useQuery({
     queryKey: activeKey,
@@ -44,9 +67,17 @@ export function useApiItemShopController(gate: ClickUpgradeGate): ItemShopView {
     queryFn: async ({ signal }): Promise<EffectSnapshot> => ({ effect: await getActiveItemEffect(client, signal), receivedAt: performance.now() }),
     staleTime: 0,
     // Stop polling at null. Focus refetch and elapsed-time rendering cover background-tab throttling.
-    refetchInterval: (query) => query.state.data?.effect
+    refetchInterval: (query) => !pauseCount && !panelCount && query.state.data?.effect
       ? Math.min(30_000, Math.max(1000, query.state.data.effect.remainingSeconds * 1000 + 100)) : false,
   });
+  const base = Math.max(effects.dataUpdatedAt, effects.errorUpdatedAt);
+  const nextRefreshAt = pauseCount === 0 && panelCount > 0 && userId !== undefined && visible && base > 0 ? base + 3000 : null;
+  const refetchEffect = effects.refetch;
+  useEffect(() => {
+    if (nextRefreshAt === null || effects.isFetching) return;
+    const timer = window.setTimeout(() => { void refetchEffect({ cancelRefetch: false }); }, Math.max(0, nextRefreshAt - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [nextRefreshAt, effects.isFetching, refetchEffect]);
   const [phase, setPhase] = useState<Phase>('idle');
   const phaseRef = useRef<Phase>('idle');
   const attempt = useRef<Attempt | null>(null);
@@ -79,8 +110,9 @@ export function useApiItemShopController(gate: ClickUpgradeGate): ItemShopView {
   const catalogNotice = catalog.isError ? `아이템 목록을 불러오지 못했습니다. ${errorMessage(catalog.error)}`
     : catalog.isPending ? '아이템 목록을 불러오는 중…' : !catalog.data?.length ? '판매 중인 아이템이 없습니다.' : null;
   const effectNotice = !signedIn ? '적용 효과를 보려면 로그인해 주세요.'
-    : effects.isError ? `적용 효과를 확인하지 못했습니다. ${errorMessage(effects.error)}`
-    : userId === undefined || effects.isPending || effects.isFetching ? '적용 효과를 확인하는 중…' : null;
+    : effects.isError ? `적용 효과를 확인하지 못했습니다. ${errorMessage(effects.error)}` : null;
+  const effectChecking = signedIn && (userId === undefined || (effects.isPending && !effects.isError)
+    || (manualCheck?.userId === userId && manualCheck.generation === generation));
   const disabledReason = (item: ShopItem): string | null => item.payType === 'CREDIT' ? '결제 준비 중 · 크레딧 상품은 아직 구매할 수 없습니다.'
     : item.type !== 'MULTIPLIER' || item.payType !== 'CONTRIBUTION' ? '아직 지원하지 않는 상품입니다.'
     : !signedIn ? '아이템을 구매하려면 로그인해 주세요.'
@@ -152,7 +184,17 @@ export function useApiItemShopController(gate: ClickUpgradeGate): ItemShopView {
   };
   return {
     items: catalog.data ?? [], catalogNotice, reloadCatalog: () => { void catalog.refetch(); },
-    effect: signedIn ? effects.data : undefined, effectNotice, reloadEffect: () => { if (userId !== undefined) void effects.refetch(); },
+    effect: signedIn ? effects.data : undefined, effectNotice, effectChecking,
+    registerEffectPanel, pauseEffectRefresh, effectRefreshPaused: pauseCount > 0,
+    effectFetching: effects.isFetching, effectNextRefreshAt: nextRefreshAt,
+    reloadEffect: () => {
+      if (userId === undefined) return;
+      const token = {};
+      setManualCheck({ userId, generation, token });
+      void effects.refetch({ cancelRefetch: false }).finally(() => {
+        setManualCheck((current) => current?.token === token ? null : current);
+      });
+    },
     balance: signedIn ? me.data?.totalContribScore ?? null : null,
     pending: phase === 'buying' || phase === 'checking', error, status, receipt, disabledReason,
     purchase: (id) => { void buy(id); }, reconcile: phase === 'uncertain' ? () => { void reconcile(); } : null,

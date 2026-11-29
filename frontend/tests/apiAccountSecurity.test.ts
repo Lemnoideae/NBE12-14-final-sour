@@ -25,7 +25,7 @@ const { createApiClient } = await import('../src/api/client');
 const { createQueryClient } = await import('../src/api/queryClient');
 const { createAuthSession, ACCOUNT_CLOSE_MESSAGES } = await import('../src/api/session');
 const { userKeys } = await import('../src/api/users');
-const { MyInfoScreenPhone } = await import('../src/components/MyInfoScreenPhone');
+const { PasswordScreenPhone, WithdrawalScreenPhone } = await import('../src/components/AccountScreens');
 const { ApiLoginPhone, ApiSessionWatcher } = await import('../src/components/onboarding/ApiLoginPhone');
 const { SCHOOL_ID } = await import('../src/data/schoolIds');
 type MyInfo = import('../src/api/users').MyInfo;
@@ -74,7 +74,7 @@ function mount(answers: Record<string, Array<() => Response>>) {
     return React.createElement(React.Fragment, null,
       React.createElement(ApiSessionWatcher, { onEnded: () => setView('login') }),
       view === 'my_info'
-        ? React.createElement(MyInfoScreenPhone, { onBack: () => undefined, onGoToLogin: () => setView('login') })
+        ? React.createElement(answers['POST /api/v1/users/me/withdrawal'] ? WithdrawalScreenPhone : PasswordScreenPhone, { onBack: () => undefined, onGoToLogin: () => setView('login') })
         : React.createElement(ApiLoginPhone, { onGoToSignup: () => undefined, onGoToCampus: () => undefined }));
   }
   render(React.createElement(ApiProvider, { client, queryClient, children: React.createElement(Router) }));
@@ -83,7 +83,7 @@ function mount(answers: Record<string, Array<() => Response>>) {
 const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const text = (id: string) => screen.queryByTestId(id)?.textContent ?? '';
-const ready = () => screen.findByTestId('my-info-nickname');
+const ready = () => screen.findByLabelText(/^(현재 비밀번호|탈퇴 확인용 비밀번호)$/);
 
 test('세션 close: 로그인 상태에서만 이유와 안내 문구를 남기고 끝낸다', () => {
   const session = createAuthSession();
