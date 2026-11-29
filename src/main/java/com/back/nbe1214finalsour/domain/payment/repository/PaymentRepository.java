@@ -81,4 +81,19 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             """, nativeQuery = true)
     int abortIfInProgress(@Param("orderId") String orderId, @Param("failCode") String failCode,
                           @Param("failMessage") String failMessage);
+
+    /**
+     * 기준 시각보다 먼저 만들어졌는데 아직 READY인 주문을 EXPIRED로 바꾼다.
+     * 승인 시작(READY → IN_PROGRESS)과 겹쳐도 행 잠금 때문에 한쪽만 바뀐다.
+     *
+     * @return 만료시킨 주문 수
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE payment
+               SET status = 'EXPIRED'
+             WHERE status = 'READY'
+               AND created_at < :before
+            """, nativeQuery = true)
+    int expireReadyBefore(@Param("before") OffsetDateTime before);
 }
