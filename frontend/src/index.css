@@ -478,8 +478,33 @@
   padding: clamp(1rem, 5%, 2rem);
 }
 .guest-title-art { inline-size: 100%; max-inline-size: 28rem; min-inline-size: 0; align-self: center; }
-.guest-actions { display: flex; flex-wrap: wrap; gap: .75rem; inline-size: 100%; }
-.guest-actions button, .guest-support {
+.guest-auth-card { inline-size: 100%; min-inline-size: 0; }
+.guest-auth-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem; }
+.guest-auth-tabs > button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .375rem;
+  min-block-size: 44px;
+  padding: .5rem .25rem;
+  border: 2px solid #49331d;
+  background: #fffbeb;
+  color: #49331d;
+  font-weight: 900;
+  cursor: pointer;
+}
+.guest-auth-tabs > [aria-selected="true"] { background: #f7e9be; color: #261608; }
+.guest-auth-tabs > [aria-selected="true"]::before {
+  content: '';
+  position: absolute;
+  inset: auto .25rem 0;
+  border-block-end: 3px solid currentColor;
+  pointer-events: none;
+}
+.guest-auth-card > [role="tabpanel"] { margin-block-start: .5rem; }
+.guest-auth-card > [role="tabpanel"] > form { margin-block-start: 0; }
+.guest-support {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -488,12 +513,9 @@
   font-weight: 900;
   cursor: pointer;
 }
-.guest-actions button { flex: 1 1 8rem; min-block-size: 3rem; }
-.guest-actions .plaque-green { background-color: #166534; }
 .guest-support { min-inline-size: 44px; min-block-size: 44px; }
 .guest-entry :focus-visible { outline: 2px solid #49331d; outline-offset: 3px; }
 .guest-step { display: grid; gap: .5rem; max-inline-size: 28rem; margin-inline: auto; --shell-offset: 5rem; }
-.guest-step > button { justify-self: start; }
 .guest-step > .phone-shell-full { border: 2px solid #49331d; }
 .guest-restore { display: grid; place-items: center; }
 .guest-rankings { min-inline-size: 0; padding: clamp(.75rem, 3%, 1.25rem); background: #fffbeb; }
