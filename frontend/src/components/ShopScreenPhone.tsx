@@ -70,6 +70,14 @@ const MockShopScreenPhone: React.FC<ShopScreenPhoneProps> = ({
 
   const storeItems = game.storeItems;
   const selectedItem = storeItems.find((item) => item.id === selectedItemId) || storeItems[0];
+  let purchaseMessage = selectedItem && `구매 후 기여도 ${(contribution - selectedItem.cost).toLocaleString('ko-KR')}점. 기존 버프가 교체되며 클리커 레벨은 유지됩니다.`;
+  let purchaseLabel = '구매 및 사용';
+  if (buying) purchaseLabel = '요청 중…';
+  if (selectedItem && contribution < selectedItem.cost) purchaseMessage = '기여도가 부족합니다.';
+  if (selectedItem?.previewOnly) {
+    purchaseMessage = '사용 정책이 정해지지 않아 구매할 수 없는 기존 시안입니다.';
+    purchaseLabel = '정책 검토 중';
+  }
   const confirmedItemId = showConfirmDialog ? selectedItem?.id : undefined;
   const confirmRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -147,7 +155,7 @@ const MockShopScreenPhone: React.FC<ShopScreenPhoneProps> = ({
         return (
           <div className="w-10 h-10 bg-[#fef08a] border-2 border-[#261608] shadow-[2px_2px_0px_#261608] flex items-center justify-center relative shrink-0">
             {/* 16-bit Pixel Coffee Mug with Steam */}
-            <svg
+            <svg aria-hidden="true" focusable="false"
               viewBox="0 0 16 16"
               className="w-7 h-7"
               style={{ shapeRendering: 'crispEdges' }}
@@ -175,7 +183,7 @@ const MockShopScreenPhone: React.FC<ShopScreenPhoneProps> = ({
         return (
           <div className="w-10 h-10 bg-[#ffe4e6] border-2 border-[#261608] shadow-[2px_2px_0px_#261608] flex items-center justify-center relative shrink-0">
             {/* 16-bit School Cheer Pennant */}
-            <svg
+            <svg aria-hidden="true" focusable="false"
               viewBox="0 0 16 16"
               className="w-7 h-7"
               style={{ shapeRendering: 'crispEdges' }}
@@ -200,7 +208,7 @@ const MockShopScreenPhone: React.FC<ShopScreenPhoneProps> = ({
         return (
           <div className="w-10 h-10 bg-[#fef9c3] border-2 border-[#261608] shadow-[2px_2px_0px_#261608] flex items-center justify-center relative shrink-0">
             {/* 16-bit Golden Clicker Shard */}
-            <svg
+            <svg aria-hidden="true" focusable="false"
               viewBox="0 0 16 16"
               className="w-7 h-7"
               style={{ shapeRendering: 'crispEdges' }}
@@ -224,7 +232,7 @@ const MockShopScreenPhone: React.FC<ShopScreenPhoneProps> = ({
         return (
           <div className="w-10 h-10 bg-[#e0f2fe] border-2 border-[#261608] shadow-[2px_2px_0px_#261608] flex items-center justify-center relative shrink-0">
             {/* 16-bit Library Book Pass */}
-            <svg
+            <svg aria-hidden="true" focusable="false"
               viewBox="0 0 16 16"
               className="w-7 h-7"
               style={{ shapeRendering: 'crispEdges' }}
@@ -333,7 +341,7 @@ const MockShopScreenPhone: React.FC<ShopScreenPhoneProps> = ({
                 </div>
 
                 <div className="relative z-10 flex flex-col items-center">
-                  <svg
+                  <svg aria-hidden="true" focusable="false"
                     viewBox="0 0 24 24"
                     className="w-13 h-13 drop-shadow-[2px_2px_0px_#261608]"
                     style={{ shapeRendering: 'crispEdges' }}
@@ -526,6 +534,7 @@ const MockShopScreenPhone: React.FC<ShopScreenPhoneProps> = ({
                   </span>
                 </div>
                 <button
+                  type="button"
                   onClick={handleCancelPurchase}
                   className="text-[#8b5327] hover:text-[#261608] cursor-pointer"
                 >
@@ -537,7 +546,7 @@ const MockShopScreenPhone: React.FC<ShopScreenPhoneProps> = ({
               <div className="p-1.5 bg-[#faecc7] border-2 border-[#261608] shadow-[1px_1px_0px_#261608] flex items-center gap-2">
                 <span className="text-base shrink-0">⚠️</span>
                 <p className="font-pixel text-xs font-bold text-[#b45309] leading-tight">
-                  {selectedItem.previewOnly ? '사용 정책이 정해지지 않아 구매할 수 없는 기존 시안입니다.' : contribution < selectedItem.cost ? '기여도가 부족합니다.' : `구매 후 기여도 ${(contribution - selectedItem.cost).toLocaleString('ko-KR')}점. 기존 버프가 교체되며 클리커 레벨은 유지됩니다.`}
+                  {purchaseMessage}
                 </p>
               </div>
 
@@ -549,15 +558,17 @@ const MockShopScreenPhone: React.FC<ShopScreenPhoneProps> = ({
               {/* Two Pixel Buttons: "예 / 아니오" */}
               <div className="grid grid-cols-2 gap-2 pt-0.5">
                 <button
+                  type="button"
                   onClick={handleConfirmPurchase}
                   disabled={selectedItem.previewOnly || contribution < selectedItem.cost || buying}
                   className="disabled:opacity-50 disabled:cursor-not-allowed pixel-plaque plaque-green py-1.5 px-2 text-center font-pixel text-xs font-black flex items-center justify-center gap-1 cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5 text-white" />
-                  <span>{selectedItem.previewOnly ? '정책 검토 중' : buying ? '요청 중…' : '구매 및 사용'}</span>
+                  <span>{purchaseLabel}</span>
                 </button>
 
                 <button
+                  type="button"
                   onClick={handleCancelPurchase}
                   className="pixel-plaque plaque-parchment py-1.5 px-2 text-center font-pixel text-xs font-bold text-[#261608] flex items-center justify-center gap-1 cursor-pointer"
                 >

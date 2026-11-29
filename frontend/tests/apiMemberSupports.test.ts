@@ -85,7 +85,9 @@ test('회원 등록·목록·상세 DTO와 인증 헤더·페이지·signal, 익
   const calls: Call[] = [];
   const client = createApiClient({ fetch: (async (input, init) => {
     const path = String(input); calls.push({ path, method: init?.method, auth: new Headers(init?.headers).get('Authorization'), signal: init?.signal, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-    return ok(path.endsWith('/supports') ? { supportId: 101, status: 'RECEIVED' } : path.includes('/me?') ? pageOf([DETAIL], 2) : DETAIL, path.endsWith('/supports') ? 201 : 200);
+    if (path.endsWith('/supports')) return ok({ supportId: 101, status: 'RECEIVED' }, 201);
+    if (path.includes('/me?')) return ok(pageOf([DETAIL], 2));
+    return ok(DETAIL);
   }) as typeof fetch });
   await assert.rejects(createMemberSupport(client, { recipientEmail: ME.email, title: '제목', content: '본문' }), /로그인/); assert.equal(calls.length, 0);
   client.session.signIn('member'); const abort = new AbortController();
@@ -271,7 +273,10 @@ test('HTTP 전 지연 중 로그아웃은 회원 POST를 새 토큰이나 익명
 
 test('201 뒤 목록 GET 실패는 접수 성공을 유지하고 재조회가 POST를 다시 보내지 않는다', async () => {
   let reads = 0, healthy = false;
-  const f = mount({ list: async () => ++reads === 1 ? ok(pageOf([])) : healthy ? ok(pageOf([DETAIL])) : fail(400, 'COMMON_INVALID_INPUT') });
+  const f = mount({ list: async () => {
+    if (++reads === 1) return ok(pageOf([]));
+    return healthy ? ok(pageOf([DETAIL])) : fail(400, 'COMMON_INVALID_INPUT');
+  } });
   await screen.findByText('아직 등록한 문의가 없습니다.'); await write(); fill(); submit();
   await screen.findByText('문의 #101가 접수되었습니다. 목록에서 내용을 확인해 주세요.'); await screen.findByRole('alert');
   healthy = true; fireEvent.click(screen.getByRole('button', { name: '문의 목록 다시 조회' })); await screen.findByRole('button', { name: DETAIL.title }); assert.equal(f.posts().length, 1);
