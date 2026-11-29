@@ -1,6 +1,7 @@
 // Web Audio API Retro 8-bit Sound Synthesizer, plus recorded clips for the campus tap
 import { ATTACK_CRIT_PUNCH_CLIPS, ATTACK_PUNCH_CLIPS, BUBBLE_POP_CLIPS } from '../data/sfxClips';
 import { SAMPLE_GAIN, SampleBank } from './sfxSamples';
+import { AudioEngine, audioEngine } from './audioEngine';
 
 /**
  * The punch clips are level-matched to the bubble pops by scripts/sfx/normalize-sfx.sh. The normal punch plays at the
@@ -19,13 +20,13 @@ export class RetroSoundManager {
     private readonly popClips: SampleBank = new SampleBank(BUBBLE_POP_CLIPS),
     private readonly punchClips: SampleBank = new SampleBank(ATTACK_PUNCH_CLIPS, { gain: ATTACK_PUNCH_GAIN }),
     private readonly critPunchClips: SampleBank = new SampleBank(ATTACK_CRIT_PUNCH_CLIPS, { gain: ATTACK_CRIT_PUNCH_GAIN }),
+    private readonly engine: AudioEngine = new AudioEngine(),
   ) {}
 
   private initContext() {
-    if (!this.ctx && typeof window !== 'undefined') {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
-        this.ctx = new AudioCtx();
+    if (!this.ctx) {
+      this.ctx = this.engine.context();
+      if (this.ctx) {
         // Decode the clips on the first sound, which always follows a user gesture. Failures fall back to synthesis.
         void this.popClips.load(this.ctx);
         void this.punchClips.load(this.ctx);
@@ -41,9 +42,10 @@ export class RetroSoundManager {
     if (!this.enabled) return;
     try {
       this.initContext();
-      if (!this.ctx) return;
-      if (isCrit) this.playCritChime(this.ctx);
-      else this.playTapBlip(this.ctx);
+      const out = this.engine.bus('sfx');
+      if (!this.ctx || !out) return;
+      if (isCrit) this.playCritChime(this.ctx, out);
+      else this.playTapBlip(this.ctx, out);
     } catch {
       // Audio playback might be prevented by browser policy
     }
@@ -57,9 +59,10 @@ export class RetroSoundManager {
     if (!this.enabled) return;
     try {
       this.initContext();
-      if (!this.ctx) return;
-      if (!this.popClips.play(this.ctx)) this.playTapBlip(this.ctx);
-      if (isCrit) this.playCritChime(this.ctx);
+      const out = this.engine.bus('sfx');
+      if (!this.ctx || !out) return;
+      if (!this.popClips.play(this.ctx, out)) this.playTapBlip(this.ctx, out);
+      if (isCrit) this.playCritChime(this.ctx, out);
     } catch {
       // Audio playback might be prevented by browser policy
     }
@@ -73,8 +76,9 @@ export class RetroSoundManager {
     if (!this.enabled) return;
     try {
       this.initContext();
-      if (!this.ctx) return;
-      if (!(isCrit ? this.critPunchClips : this.punchClips).play(this.ctx)) this.playBlast(this.ctx, isCrit ? 1.3 : 1);
+      const out = this.engine.bus('sfx');
+      if (!this.ctx || !out) return;
+      if (!(isCrit ? this.critPunchClips : this.punchClips).play(this.ctx, out)) this.playBlast(this.ctx, out, isCrit ? 1.3 : 1);
     } catch {
       // Audio playback might be prevented by browser policy
     }
@@ -85,9 +89,10 @@ export class RetroSoundManager {
     if (!this.enabled) return;
     try {
       this.initContext();
-      if (!this.ctx) return;
-      this.playHeal(this.ctx);
-      if (isCrit) this.playCritChime(this.ctx);
+      const out = this.engine.bus('sfx');
+      if (!this.ctx || !out) return;
+      this.playHeal(this.ctx, out);
+      if (isCrit) this.playCritChime(this.ctx, out);
     } catch {
       // Audio playback might be prevented by browser policy
     }
@@ -110,7 +115,7 @@ export class RetroSoundManager {
    * 160Hz to 45Hz that dies fast, and a brief low tail. Loud only for the first instant, so rapid attacks stay bearable.
    * `size` lengthens the thump and tail.
    */
-  private playBlast(ctx: AudioContext, size: number) {
+  private playBlast(ctx: AudioContext, out: AudioNode, size: number) {
     const now = ctx.currentTime;
     const noise = this.noiseBuffer(ctx);
     const noiseLayer = (from: number, to: number, volume: number, length: number) => {
@@ -125,7 +130,7 @@ export class RetroSoundManager {
       gain.gain.exponentialRampToValueAtTime(0.001, now + length);
       source.connect(filter);
       filter.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(out);
       source.start(now);
       source.stop(now + length);
     };
@@ -141,7 +146,7 @@ export class RetroSoundManager {
     thumpGain.gain.setValueAtTime(0.2, now);
     thumpGain.gain.exponentialRampToValueAtTime(0.001, now + thumpLength);
     thump.connect(thumpGain);
-    thumpGain.connect(ctx.destination);
+    thumpGain.connect(out);
     thump.start(now);
     thump.stop(now + thumpLength);
 
@@ -149,7 +154,7 @@ export class RetroSoundManager {
   }
 
   /** C5-E5-G5-C6 arpeggio, each note a soft triangle that overlaps the next. */
-  private playHeal(ctx: AudioContext) {
+  private playHeal(ctx: AudioContext, out: AudioNode) {
     const now = ctx.currentTime;
     [523.25, 659.25, 783.99, 1046.5].forEach((frequency, index) => {
       const start = now + index * 0.045;
@@ -161,14 +166,14 @@ export class RetroSoundManager {
       gain.gain.setValueAtTime(0.1, start);
       gain.gain.exponentialRampToValueAtTime(0.001, start + 0.16);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(out);
       osc.start(start);
       osc.stop(start + 0.16);
     });
   }
 
   /** Satisfying short 8-bit blip. */
-  private playTapBlip(ctx: AudioContext) {
+  private playTapBlip(ctx: AudioContext, out: AudioNode) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'square';
@@ -178,13 +183,13 @@ export class RetroSoundManager {
     gain.gain.setValueAtTime(0.12, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(out);
     osc.start(now);
     osc.stop(now + 0.07);
   }
 
   /** High sparkling chime, D5 to D6. */
-  private playCritChime(ctx: AudioContext) {
+  private playCritChime(ctx: AudioContext, out: AudioNode) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';
@@ -194,7 +199,7 @@ export class RetroSoundManager {
     gain.gain.setValueAtTime(0.18, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(out);
     osc.start(now);
     osc.stop(now + 0.14);
   }
@@ -203,7 +208,8 @@ export class RetroSoundManager {
     if (!this.enabled) return;
     try {
       this.initContext();
-      if (!this.ctx) return;
+      const out = this.engine.bus('sfx');
+      if (!this.ctx || !out) return;
 
       const now = this.ctx.currentTime;
       // Arpeggio notes: C5, E5, G5, C6
@@ -217,18 +223,19 @@ export class RetroSoundManager {
         gain.gain.setValueAtTime(0.15, start);
         gain.gain.exponentialRampToValueAtTime(0.001, start + 0.16);
         osc.connect(gain);
-        gain.connect(this.ctx!.destination);
+        gain.connect(out);
         osc.start(start);
         osc.stop(start + 0.16);
       });
-    } catch {}
+    } catch { /* Audio playback may be blocked by browser policy. */ }
   }
 
   public playBuySound() {
     if (!this.enabled) return;
     try {
       this.initContext();
-      if (!this.ctx) return;
+      const out = this.engine.bus('sfx');
+      if (!this.ctx || !out) return;
 
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
@@ -239,17 +246,18 @@ export class RetroSoundManager {
       gain.gain.setValueAtTime(0.15, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(out);
       osc.start(now);
       osc.stop(now + 0.22);
-    } catch {}
+    } catch { /* Audio playback may be blocked by browser policy. */ }
   }
 
   public playFeverSound() {
     if (!this.enabled) return;
     try {
       this.initContext();
-      if (!this.ctx) return;
+      const out = this.engine.bus('sfx');
+      if (!this.ctx || !out) return;
 
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
@@ -260,17 +268,18 @@ export class RetroSoundManager {
       gain.gain.setValueAtTime(0.16, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(out);
       osc.start(now);
       osc.stop(now + 0.28);
-    } catch {}
+    } catch { /* Audio playback may be blocked by browser policy. */ }
   }
 
   public playCheerSound() {
     if (!this.enabled) return;
     try {
       this.initContext();
-      if (!this.ctx) return;
+      const out = this.engine.bus('sfx');
+      if (!this.ctx || !out) return;
 
       const now = this.ctx.currentTime;
       // Multi-tone whistle / fanfare
@@ -283,18 +292,19 @@ export class RetroSoundManager {
         gain.gain.setValueAtTime(0.14, start);
         gain.gain.exponentialRampToValueAtTime(0.001, start + 0.15);
         osc.connect(gain);
-        gain.connect(this.ctx!.destination);
+        gain.connect(out);
         osc.start(start);
         osc.stop(start + 0.15);
       });
-    } catch {}
+    } catch { /* Audio playback may be blocked by browser policy. */ }
   }
 
   public playTabSound() {
     if (!this.enabled) return;
     try {
       this.initContext();
-      if (!this.ctx) return;
+      const out = this.engine.bus('sfx');
+      if (!this.ctx || !out) return;
 
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
@@ -304,11 +314,11 @@ export class RetroSoundManager {
       gain.gain.setValueAtTime(0.08, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(out);
       osc.start(now);
       osc.stop(now + 0.05);
-    } catch {}
+    } catch { /* Audio playback may be blocked by browser policy. */ }
   }
 }
 
-export const soundManager = new RetroSoundManager();
+export const soundManager = new RetroSoundManager(undefined, undefined, undefined, audioEngine);
