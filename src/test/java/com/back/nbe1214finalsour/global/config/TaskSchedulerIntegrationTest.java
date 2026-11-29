@@ -1,13 +1,13 @@
 package com.back.nbe1214finalsour.global.config;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import com.back.nbe1214finalsour.IntegrationTest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * {@code @Scheduled} 작업(점수 배치, 연합 만료 등)이 Boot 기본 스케줄러({@code taskScheduler}, 스레드 이름 {@code scheduling-})에서 도는지 확인한다.
@@ -29,5 +29,19 @@ class TaskSchedulerIntegrationTest {
         ThreadPoolTaskScheduler scheduler = this.context.getBean("taskScheduler", ThreadPoolTaskScheduler.class);
 
         assertThat(scheduler.getThreadNamePrefix()).isEqualTo("scheduling-");
+    }
+
+    @Test
+    @DisplayName("spring.task.scheduling.pool.size를 2로 설정하면 예약 작업용 스케줄러의 스레드 수가 2다")
+    void scheduledTaskPoolSizeFollowsConfiguration() {
+        // given
+        ThreadPoolTaskScheduler scheduler = this.context.getBean("taskScheduler", ThreadPoolTaskScheduler.class);
+
+        // when
+        // 설정된 스레드 수. 지금 살아 있는 스레드 수(getPoolSize)는 작업이 돌기 전이면 2보다 작을 수 있어 쓰지 않는다
+        int corePoolSize = scheduler.getScheduledThreadPoolExecutor().getCorePoolSize();
+
+        // then
+        assertThat(corePoolSize).isEqualTo(2);
     }
 }
