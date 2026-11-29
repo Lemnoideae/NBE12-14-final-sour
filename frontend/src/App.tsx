@@ -69,6 +69,7 @@ import { MockLoadGate } from './components/MockLoadGate';
 import { AllianceProvider, useAlliance } from './hooks/useMockAlliance';
 import { BattleProvider, useBattle } from './hooks/useMockBattle';
 import { CampusAmbienceProvider, useAmbienceControl } from './hooks/useCampusTimePhase';
+import { SoundSettingsProvider, useSoundSettings } from './hooks/useSoundSettings';
 import type { AmbienceOverride } from './data/campusAmbience';
 import { soundManager } from './utils/sound';
 import { MOCK_TOOLS } from './utils/mockTools';
@@ -235,7 +236,7 @@ function AppContent() {
     if (tab === 'campus') closeShop();
     else if (tab !== 'shop') navigateTab(tab);
   };
-  const [soundEnabled, setSoundEnabled] = useState(() => soundManager.enabled);
+  const { soundOn, toggleSound } = useSoundSettings()!;
   // [시연] header school name length check. In API mode the admin test tool sets it (SCRUM-175).
   const [demoSchoolNameId, setDemoSchoolNameId] = useState<DemoSchoolNameId>('default');
   const schoolNameTest = { value: demoSchoolNameId, onChange: setDemoSchoolNameId };
@@ -247,12 +248,6 @@ function AppContent() {
   const shopItems = game.storeItems;
   const basePower = clicker.normalPower;
   const clickPower = clicker.criticalPower;
-
-  const handleToggleSound = () => {
-    const next = !soundEnabled;
-    setSoundEnabled(next);
-    soundManager.enabled = next;
-  };
 
   // Fluctuating active student ticker count (no idle/auto income added to score)
   useEffect(() => {
@@ -739,8 +734,8 @@ function AppContent() {
                 onNavigateTab={navigateTab}
                 onOpenDetails={wideCampus ? () => setSchoolPanelTab('detail') : undefined}
                 onOpenGuestbook={() => wideCampus ? setSchoolPanelTab('guestbook') : setIsVisitGuestbookOpen(true)}
-                soundEnabled={soundEnabled}
-                onToggleSound={handleToggleSound}
+                soundEnabled={soundOn}
+                onToggleSound={toggleSound}
               />
             </MockLoadGate>
           </div>
@@ -878,8 +873,8 @@ function AppContent() {
                   rank={rank}
                   rankDelta={rankDelta}
                   campusLevel={campusLevel}
-                  soundEnabled={soundEnabled}
-                  onToggleSound={handleToggleSound}
+                  soundEnabled={soundOn}
+                  onToggleSound={toggleSound}
                   onOpenRankings={() => openGameTab('rankings')}
                   onOpenMap={() => openGameTab('map')}
                 />
@@ -1037,11 +1032,13 @@ function AppContent() {
 function CampusGame() {
   return (
     <CampusAmbienceProvider>
-      <AllianceProvider>
-        <BattleProvider>
-          <AppContent />
-        </BattleProvider>
-      </AllianceProvider>
+      <SoundSettingsProvider>
+        <AllianceProvider>
+          <BattleProvider>
+            <AppContent />
+          </BattleProvider>
+        </AllianceProvider>
+      </SoundSettingsProvider>
     </CampusAmbienceProvider>
   );
 }
