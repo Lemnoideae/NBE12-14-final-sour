@@ -50,6 +50,9 @@ export function ApiItemShop({ shop, onConfirmationChange }: { shop: ItemShopView
   const selected = shop.items.find((item) => item.id === selectedId) ?? null;
   const confirming = selected !== null;
   useLayoutEffect(() => {
+    if (confirming) return shop.pauseEffectRefresh();
+  }, [confirming, shop.pauseEffectRefresh]);
+  useLayoutEffect(() => {
     if (!confirming) return;
     onConfirmationChange?.(true);
     return () => onConfirmationChange?.(false);

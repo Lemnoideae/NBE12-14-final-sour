@@ -110,6 +110,55 @@ const ready = async () => waitFor(() => { assert.equal(latest.catalogNotice, nul
 const buy = () => { void act(() => latest.purchase(COFFEE.id)); };
 const confirm = () => { fireEvent.click(screen.getByRole('button', { name: '서버 커피 구매 선택' })); return screen.getByRole('dialog', { name: '구매 확인 · 서버 커피' }); };
 
+test('구매 확인 중 자동 갱신을 멈추고 닫으면 다시 3초마다 조회한다', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 1_000_000 });
+  const f = mount({ strict: false });
+  const reads = () => f.calls.filter((call) => call.path.endsWith('/items/me/active')).length;
+  const advance = async (ms: number) => { await act(async () => {
+    t.mock.timers.tick(ms);
+    for (let i = 0; i < 8; i++) { await new Promise<void>((resolve) => setImmediate(resolve)); t.mock.timers.tick(1); }
+  }); };
+  try {
+    await advance(1);
+    assert.equal(reads(), 1);
+    const dialog = confirm();
+    const button = within(dialog).getByRole('button', { name: '70점 구매 및 사용' }) as HTMLButtonElement;
+    const before = reads();
+    for (let i = 0; i < 10; i++) {
+      await advance(1000);
+      assert.equal(reads(), before);
+      assert.equal(button.disabled, false);
+      assert.ok(screen.getByText('구매 확인 중 갱신 멈춤'));
+    }
+    fireEvent(dialog, new dom.window.Event('close'));
+    await advance(1);
+    assert.equal(reads(), before + 1);
+    await advance(2900); assert.equal(reads(), before + 1);
+    await advance(100); assert.equal(reads(), before + 2);
+    await advance(3000); assert.equal(reads(), before + 3);
+  } finally { cleanup(); f.queryClient.clear(); t.mock.timers.reset(); }
+});
+
+test('구매 확인 중 수동 새로 고침은 계속 조회한다', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 1_000_000 });
+  const f = mount({ strict: false });
+  const reads = () => f.calls.filter((call) => call.path.endsWith('/items/me/active')).length;
+  const advance = async (ms: number) => { await act(async () => {
+    t.mock.timers.tick(ms);
+    for (let i = 0; i < 8; i++) { await new Promise<void>((resolve) => setImmediate(resolve)); t.mock.timers.tick(1); }
+  }); };
+  try {
+    await advance(1); confirm();
+    assert.ok(screen.getByText('구매 확인 중 갱신 멈춤'));
+    const before = reads();
+    fireEvent.click(screen.getByRole('button', { name: '새로 고침', hidden: true }));
+    await advance(1);
+    assert.equal(reads(), before + 1);
+    await advance(5000);
+    assert.equal(reads(), before + 1);
+  } finally { cleanup(); f.queryClient.clear(); t.mock.timers.reset(); }
+});
+
 test('자동 갱신은 효과 줄을 유지하고 확인 문구를 표시하지 않는다', async (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 1_000_000 });
   let release!: (response: Response) => void;

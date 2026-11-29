@@ -18,13 +18,16 @@ export function ActiveItemEffect({ shop }: { shop: ItemShopView }) {
   const effect = shop.effect?.effect;
   const item = effect && shop.items.find((candidate) => candidate.id === effect.itemId);
   const art = item ? drinkArt(item) : undefined;
+  let refreshText = `3초마다 갱신 (${countdown}s)`;
+  if (shop.effectFetching) refreshText = '갱신 중…';
+  if (shop.effectRefreshPaused) refreshText = '구매 확인 중 갱신 멈춤';
   return (
     <section aria-labelledby={id} className="rpg-box p-2 font-pixel text-xs text-[#8b5327] flex flex-col gap-1">
       <div className="flex justify-between items-start gap-2">
         <h2 id={id} className="font-black text-[#261608] flex items-center gap-1"><Sparkles aria-hidden="true" size={16} />활성 효과 상세</h2>
         <div className="flex flex-col items-end">
           <button type="button" onClick={shop.reloadEffect} aria-disabled={shop.effectFetching} className="pixel-plaque plaque-parchment min-h-11 px-2 font-bold cursor-pointer flex items-center gap-1"><RefreshCw aria-hidden="true" size={16} />새로 고침</button>
-          <span aria-live="off" className="text-[10px]">{shop.effectFetching ? '갱신 중…' : `3초마다 갱신 (${countdown}s)`}</span>
+          <span aria-live="off" className="text-[10px]">{refreshText}</span>
         </div>
       </div>
       {shop.effectChecking && <p role="status">적용 효과를 확인하는 중…</p>}

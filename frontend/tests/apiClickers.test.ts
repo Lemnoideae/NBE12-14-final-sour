@@ -62,7 +62,7 @@ function Probe({ stats = false, desktop = false }: { stats?: boolean; desktop?: 
     React.createElement('output', { 'data-testid': 'game' }, JSON.stringify(mock.state)),
     stats && React.createElement(ClickerProvider, { value: view, children: React.createElement(ItemShopProvider, {
       value: { items: [], catalogNotice: null, reloadCatalog: () => {}, effect: undefined, effectNotice: null, effectChecking: false, reloadEffect: () => {},
-        registerEffectPanel: () => () => {}, effectFetching: false, effectNextRefreshAt: null,
+        registerEffectPanel: () => () => {}, pauseEffectRefresh: () => () => {}, effectRefreshPaused: false, effectFetching: false, effectNextRefreshAt: null,
         balance: 80, pending: false, error: null, status: null, receipt: null, disabledReason: () => null, purchase: () => {}, reconcile: null },
       children: React.createElement(CampusStatsSheet, { onGoToShop: () => {}, desktop }),
     }) }),

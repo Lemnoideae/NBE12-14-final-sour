@@ -188,7 +188,7 @@ test('API 상점과 구매 확인의 SVG와 버튼은 명시적 접근성 속성
   const shop: ItemShopView = {
     items: [{ id: 1, name: '검증 상품', content: '효과', type: 'MULTIPLIER', payType: 'CONTRIBUTION', price: 10, durationSeconds: 60 }],
     catalogNotice: null, reloadCatalog: () => {}, effect: undefined, effectNotice: null, effectChecking: false,
-    reloadEffect: () => {}, registerEffectPanel: () => () => {}, effectFetching: false, effectNextRefreshAt: null,
+    reloadEffect: () => {}, registerEffectPanel: () => () => {}, pauseEffectRefresh: () => () => {}, effectRefreshPaused: false, effectFetching: false, effectNextRefreshAt: null,
     balance: 100, pending: false, error: null, status: null, receipt: null, disabledReason: () => null,
     purchase: () => {}, reconcile: null,
   };
