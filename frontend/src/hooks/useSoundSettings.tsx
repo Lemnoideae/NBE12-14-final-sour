@@ -6,7 +6,7 @@ import { audioEngine, type AudioEngine } from '../utils/audioEngine';
 import { BgmPlayer } from '../utils/bgmPlayer';
 import { soundManager } from '../utils/sound';
 import {
-  channelGain, createAudioSettingsStore, DEFAULT_AUDIO_SETTINGS, isAudible, withAllMuteToggled, withMuteToggled, withVolume,
+  channelGain, createAudioSettingsStore, DEFAULT_AUDIO_SETTINGS, isAudible, withMuteToggled, withVolume,
   type AudioSettings, type BgmSelection,
 } from '../utils/audioSettings';
 
@@ -20,8 +20,6 @@ type SoundSettingsValue = {
   toggleMute: (channel: Channel) => void;
   setBgmSelection: (selection: BgmSelection) => void;
   bgmPhase: CampusPhase;
-  soundOn: boolean;
-  toggleSound: () => void;
 };
 const SoundSettingsContext = createContext<SoundSettingsValue | null>(null);
 let defaultPlayer: BgmPlayer | undefined;
@@ -41,7 +39,6 @@ export function SoundSettingsProvider({ children, engine = audioEngine, player, 
   const ambience = useCampusTimePhase();
   const bgmPhase = resolveBgmPhase(settings.bgmSelection, ambience);
   const audible = isAudible(settings.bgm);
-  const soundOn = audible || isAudible(settings.sfx);
 
   const setVolume = useCallback((channel: Channel, value: number) => {
     setSettings((previous) => ({ ...previous, [channel]: withVolume(previous[channel], value) }));
@@ -52,7 +49,6 @@ export function SoundSettingsProvider({ children, engine = audioEngine, player, 
   const setBgmSelection = useCallback((selection: BgmSelection) => {
     setSettings((previous) => ({ ...previous, bgmSelection: selection }));
   }, []);
-  const toggleSound = useCallback(() => setSettings(withAllMuteToggled), []);
 
   useEffect(() => {
     store.save(settings);
@@ -118,7 +114,7 @@ export function SoundSettingsProvider({ children, engine = audioEngine, player, 
 
   useEffect(() => () => { void activePlayer.setTarget(null); }, [activePlayer]);
 
-  return <SoundSettingsContext.Provider value={{ settings, setVolume, toggleMute, setBgmSelection, bgmPhase, soundOn, toggleSound }}>
+  return <SoundSettingsContext.Provider value={{ settings, setVolume, toggleMute, setBgmSelection, bgmPhase }}>
     {children}
   </SoundSettingsContext.Provider>;
 }

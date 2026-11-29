@@ -69,7 +69,7 @@ import { MockLoadGate } from './components/MockLoadGate';
 import { AllianceProvider, useAlliance } from './hooks/useMockAlliance';
 import { BattleProvider, useBattle } from './hooks/useMockBattle';
 import { CampusAmbienceProvider, useAmbienceControl } from './hooks/useCampusTimePhase';
-import { SoundSettingsProvider, useSoundSettings } from './hooks/useSoundSettings';
+import { SoundSettingsProvider } from './hooks/useSoundSettings';
 import type { AmbienceOverride } from './data/campusAmbience';
 import { soundManager } from './utils/sound';
 import { MOCK_TOOLS } from './utils/mockTools';
@@ -236,7 +236,6 @@ function AppContent() {
     if (tab === 'campus') closeShop();
     else if (tab !== 'shop') navigateTab(tab);
   };
-  const { soundOn, toggleSound } = useSoundSettings()!;
   // [시연] header school name length check. In API mode the admin test tool sets it (SCRUM-175).
   const [demoSchoolNameId, setDemoSchoolNameId] = useState<DemoSchoolNameId>('default');
   const schoolNameTest = { value: demoSchoolNameId, onChange: setDemoSchoolNameId };
@@ -734,8 +733,6 @@ function AppContent() {
                 onNavigateTab={navigateTab}
                 onOpenDetails={wideCampus ? () => setSchoolPanelTab('detail') : undefined}
                 onOpenGuestbook={() => wideCampus ? setSchoolPanelTab('guestbook') : setIsVisitGuestbookOpen(true)}
-                soundEnabled={soundOn}
-                onToggleSound={toggleSound}
               />
             </MockLoadGate>
           </div>
@@ -873,8 +870,6 @@ function AppContent() {
                   rank={rank}
                   rankDelta={rankDelta}
                   campusLevel={campusLevel}
-                  soundEnabled={soundOn}
-                  onToggleSound={toggleSound}
                   onOpenRankings={() => openGameTab('rankings')}
                   onOpenMap={() => openGameTab('map')}
                 />

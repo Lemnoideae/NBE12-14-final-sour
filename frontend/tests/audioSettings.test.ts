@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AudioEngine } from '../src/utils/audioEngine';
-import { AUDIO_SETTINGS_KEY, DEFAULT_AUDIO_SETTINGS, channelGain, createAudioSettingsStore, isAudible, parseAudioSettings, withAllMuteToggled, withMuteToggled, withVolume } from '../src/utils/audioSettings';
+import { AUDIO_SETTINGS_KEY, DEFAULT_AUDIO_SETTINGS, channelGain, createAudioSettingsStore, isAudible, parseAudioSettings, withMuteToggled, withVolume } from '../src/utils/audioSettings';
 
 test('parse validates individual fields, clamps and rounds volumes', () => {
   assert.deepEqual(parseAudioSettings(null), DEFAULT_AUDIO_SETTINGS);
@@ -49,14 +49,6 @@ test('volume and mute operations preserve input and follow audibility rules', ()
   assert.deepEqual(withMuteToggled({ volume: 0.5, muted: false }, 0.8), { volume: 0.5, muted: true });
   assert.equal(channelGain({ volume: 0.5, muted: false }), 0.25);
   assert.equal(channelGain(muted), 0);
-});
-
-test('all-channel toggle mutes both or restores their nonzero and default volumes', () => {
-  const initial = { bgm: { volume: 0, muted: false }, sfx: { volume: 0.3, muted: false }, bgmSelection: 'auto' as const };
-  const muted = withAllMuteToggled(initial);
-  assert.deepEqual(muted, { bgm: { volume: 0, muted: true }, sfx: { volume: 0.3, muted: true }, bgmSelection: 'auto' });
-  assert.deepEqual(withAllMuteToggled(muted), { bgm: { volume: 0.4, muted: false }, sfx: { volume: 0.3, muted: false }, bgmSelection: 'auto' });
-  assert.equal(initial.sfx.muted, false);
 });
 
 class FakeGain {

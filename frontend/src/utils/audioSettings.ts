@@ -86,15 +86,3 @@ export function withMuteToggled(ch: ChannelSetting, defaultVolume: number): Chan
   if (isAudible(ch)) return { ...ch, muted: true };
   return { volume: ch.volume === 0 ? volume(defaultVolume, 0) : ch.volume, muted: false };
 }
-
-/** Toggle both channels together, retaining nonzero volumes and restoring defaults when needed. */
-export function withAllMuteToggled(settings: AudioSettings): AudioSettings {
-  if (isAudible(settings.bgm) || isAudible(settings.sfx)) {
-    return { ...settings, bgm: { ...settings.bgm, muted: true }, sfx: { ...settings.sfx, muted: true } };
-  }
-  return {
-    ...settings,
-    bgm: withMuteToggled(settings.bgm, DEFAULT_AUDIO_SETTINGS.bgm.volume),
-    sfx: withMuteToggled(settings.sfx, DEFAULT_AUDIO_SETTINGS.sfx.volume),
-  };
-}

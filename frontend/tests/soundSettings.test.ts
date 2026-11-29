@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import React, { StrictMode } from 'react';
 import { JSDOM } from 'jsdom';
 import type { AudioSettings } from '../src/utils/audioSettings';
-import { DEFAULT_AUDIO_SETTINGS, withAllMuteToggled } from '../src/utils/audioSettings';
+import { DEFAULT_AUDIO_SETTINGS } from '../src/utils/audioSettings';
 import { CampusAmbienceProvider, useAmbienceControl } from '../src/hooks/useCampusTimePhase';
 import { SoundSettingsProvider, useSoundSettings } from '../src/hooks/useSoundSettings';
 
@@ -119,26 +119,6 @@ test('mute, zero volume and settings updates change playback, persistence and sf
   assert.equal(f.sfx.enabled, false);
   assert.equal(f.saved.at(-1)?.sfx.volume, 0);
   assert.ok(f.gains.some(([name, gain]) => name === 'sfx' && gain === 0));
-});
-
-test('all-channel toggle preserves volumes, restores defaults and updates soundOn', async () => {
-  const initial = { bgm: { volume: 0, muted: false }, sfx: { volume: 0.3, muted: false }, bgmSelection: 'auto' as const };
-  const muted = withAllMuteToggled(initial);
-  assert.deepEqual(muted.bgm, { volume: 0, muted: true });
-  assert.deepEqual(muted.sfx, { volume: 0.3, muted: true });
-  const restored = withAllMuteToggled(muted);
-  assert.deepEqual(restored.bgm, { volume: 0.4, muted: false });
-  assert.deepEqual(restored.sfx, { volume: 0.3, muted: false });
-  assert.equal(initial.sfx.muted, false);
-  const f = fixture(initial); render(f.tree);
-  assert.equal(settingsView?.soundOn, true);
-  await act(async () => { settingsView!.toggleSound(); });
-  assert.equal(settingsView?.soundOn, false);
-  assert.equal(f.sfx.enabled, false);
-  await act(async () => { settingsView!.toggleSound(); });
-  assert.equal(settingsView?.soundOn, true);
-  assert.equal(settingsView?.settings.bgm.volume, 0.4);
-  assert.equal(f.sfx.enabled, true);
 });
 
 test('visibility ignores pre-gesture, cancels short hide and suspends long hide without overwriting gain', async () => {
