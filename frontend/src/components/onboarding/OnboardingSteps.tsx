@@ -649,10 +649,11 @@ interface LoginStepProps {
   error?: string | null;
   pending?: boolean;
   showBrand?: boolean;
+  showHeading?: boolean;
 }
 
 export const LoginStep: React.FC<LoginStepProps> = ({
-  email, password, onEmailChange, onPasswordChange, onLogin, onGoToSignup, notice, error, pending = false, showBrand = true,
+  email, password, onEmailChange, onPasswordChange, onLogin, onGoToSignup, notice, error, pending = false, showBrand = true, showHeading = true,
 }) => {
   const inputClass = 'w-full bg-[#ffffff] border-2 border-[#261608] px-2.5 py-1.5 text-xs font-mono text-[#261608] placeholder:text-stone-400 focus:outline-none focus:bg-[#fef9c3] shadow-[inset_1px_1px_0px_#261608]';
   return (
@@ -671,10 +672,10 @@ export const LoginStep: React.FC<LoginStepProps> = ({
           onLogin();
         }}
       >
-        <div className="flex items-center gap-1.5 border-b-2 border-[#261608]/20 pb-1.5">
+        {showHeading && <div className="flex items-center gap-1.5 border-b-2 border-[#261608]/20 pb-1.5">
           <LogIn className="w-4 h-4 text-[#8b5327]" />
           <h2 className="font-pixel text-xs sm:text-sm font-bold text-[#261608]">로그인</h2>
-        </div>
+        </div>}
         {notice && (
           <p role="status" className="font-pixel text-[10px] font-bold text-[#9a3412] bg-[#ffedd5] border border-[#9a3412] px-1.5 py-1 leading-tight">{notice}</p>
         )}

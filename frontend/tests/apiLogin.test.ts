@@ -115,7 +115,7 @@ function mount({ restore = true, overrides = {}, entry = false }: { restore?: bo
 const navLabel = () => screen.getByRole('navigation').textContent;
 
 async function logIn(password = PASSWORD) {
-  await screen.findByRole('heading', { name: '로그인' });
+  await screen.findByRole('button', { name: '로그인하기' });
   const panel = screen.queryByRole('tabpanel', { name: '로그인' });
   const form = panel ? within(panel) : screen;
   fireEvent.change(form.getByLabelText('학교 이메일 주소'), { target: { value: ` ${EMAIL} ` } });
@@ -306,6 +306,10 @@ test('SCRUM-342: 인증 탭은 roving tabindex와 방향키를 사용하고, 폼
   const signup = within(list).getByRole('tab', { name: '회원가입' });
   assert.equal(within(list).getAllByRole('tab').length, 2);
   const loginPanel = screen.getByRole('tabpanel', { name: '로그인' });
+  assertAbsent(within(loginPanel).queryByRole('heading', { name: '로그인' }), '탭 제목을 폼 안에서 중복하지 않는다');
+  assert.ok(within(loginPanel).getByLabelText('학교 이메일 주소') !== null);
+  assert.ok(within(loginPanel).getByLabelText('비밀번호') !== null);
+  assert.ok(within(loginPanel).getByRole('button', { name: '로그인하기' }) !== null);
   const signupPanel = document.getElementById(signup.getAttribute('aria-controls') ?? '');
   assert.ok(signupPanel !== null);
   assert.equal(loginPanel.id, login.getAttribute('aria-controls'));

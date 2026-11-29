@@ -75,6 +75,7 @@ export const ApiLoginPhone: React.FC<ApiLoginPhoneProps> = (props) => {
         onPasswordChange={(value) => { setPassword(value); setError(null); }}
         notice={notice}
         showBrand={!inline}
+        showHeading={!inline}
         error={error}
         pending={signIn.isPending}
         onGoToSignup={props.onGoToSignup}
