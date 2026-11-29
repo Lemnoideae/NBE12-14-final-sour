@@ -1,0 +1,50 @@
+{
+  "dawn": {
+    "file": "dawn.mp3",
+    "loopStartS": 0.1,
+    "loopEndS": 119.006583,
+    "bars": 52,
+    "bpm": 104.7,
+    "sunoClipId": "6d61afd3-7e51-4312-b4f4-070103f7cd8d",
+    "sourceLoopS": [
+      16.71625,
+      135.62283
+    ]
+  },
+  "day": {
+    "file": "day.mp3",
+    "loopStartS": 0.1,
+    "loopEndS": 128.110583,
+    "bars": 56,
+    "bpm": 105.0,
+    "sunoClipId": "1f8b2892-6749-4a1e-84f5-e762536c433d",
+    "sourceLoopS": [
+      14.41892,
+      142.4295
+    ]
+  },
+  "dusk": {
+    "file": "dusk.mp3",
+    "loopStartS": 0.1,
+    "loopEndS": 155.700958,
+    "bars": 68,
+    "bpm": 104.8,
+    "sunoClipId": "0c16ea4e-a5ab-43ed-a4b5-773d97e6f678",
+    "sourceLoopS": [
+      12.11906,
+      167.72002
+    ]
+  },
+  "night": {
+    "file": "night.mp3",
+    "loopStartS": 0.1,
+    "loopEndS": 129.014167,
+    "bars": 56,
+    "bpm": 103.5,
+    "sunoClipId": "4467197b-bcde-4c96-bcab-5315254a8bd9",
+    "sourceLoopS": [
+      14.7011,
+      143.61527
+    ]
+  }
+}
