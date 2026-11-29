@@ -45,10 +45,21 @@ test('opens settings and dismisses with escape and outside pointer', () => {
   open(); fireEvent.pointerDown(document.body); assert.equal(screen.queryAllByRole('dialog').length, 0);
 });
 
-test('opening focuses the background music mute button', () => {
+test('dialog does not use a press effect class', () => {
+  fixture(); open();
+  assert.equal(screen.getByRole('dialog', { name: '소리 설정' }).classList.contains('pixel-plaque'), false,
+    '누를 수 없는 상자에는 :active 눌림 클래스를 쓰지 않는다');
+});
+
+test('sliders appear in sound effects then background music order', () => {
+  fixture(); open();
+  assert.deepEqual(screen.getAllByRole('slider').map((slider) => slider.getAttribute('aria-label')), ['효과음 음량', '배경음 음량']);
+});
+
+test('opening focuses the sound effects mute button', () => {
   fixture();
   open();
-  assert.equal(document.activeElement?.getAttribute('aria-label'), '배경음 음소거');
+  assert.equal(document.activeElement?.getAttribute('aria-label'), '효과음 음소거');
 });
 
 test('volume, mute and gain update without losing the displayed volume', () => {

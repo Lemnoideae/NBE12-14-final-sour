@@ -27,7 +27,7 @@ function Channel({ name, channel, sound }: { name: string; channel: 'bgm' | 'sfx
     <span className="shrink-0 font-bold">{name}</span>
     <button
       type="button"
-      autoFocus={channel === 'bgm'}
+      autoFocus={channel === 'sfx'}
       aria-label={`${name} 음소거`}
       aria-pressed={muted}
       onClick={() => sound.toggleMute(channel)}
@@ -58,7 +58,7 @@ export function SoundSettingsPopover({ id, sound, onEscape }: { id: string; soun
   const selected = BGM_OPTIONS.find((option) => option.value === sound.settings.bgmSelection)!;
   const phase = BGM_OPTIONS.find((option) => option.value === sound.bgmPhase)!;
   const Icon = icons[selected.value];
-  return <div id={id} role="dialog" aria-label="소리 설정" className="pixel-plaque plaque-parchment text-[#261608] p-3 text-xs font-pixel flex flex-col gap-3" style={{ width: 'min(280px, calc(100vw - 16px))', overscrollBehavior: 'contain' }}
+  return <div id={id} role="dialog" aria-label="소리 설정" className="plaque-parchment border-[3px] border-[#261608] select-none text-[#261608] p-3 text-xs font-pixel flex flex-col gap-3" style={{ width: 'min(280px, calc(100vw - 16px))', overscrollBehavior: 'contain' }}
     onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}
     onKeyDown={(event) => {
       event.stopPropagation();
@@ -71,6 +71,7 @@ export function SoundSettingsPopover({ id, sound, onEscape }: { id: string; soun
         }
       }
     }}>
+    <Channel name="효과음" channel="sfx" sound={sound} />
     <Channel name="배경음" channel="bgm" sound={sound} />
     <div>
       <div className="font-bold mb-1">배경음 선택</div>
@@ -123,6 +124,5 @@ export function SoundSettingsPopover({ id, sound, onEscape }: { id: string; soun
         })}
       </fieldset>}
     </div>
-    <Channel name="효과음" channel="sfx" sound={sound} />
   </div>;
 }
