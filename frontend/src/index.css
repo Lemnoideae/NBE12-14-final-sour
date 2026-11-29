@@ -461,7 +461,8 @@
 /* The service header can wrap. Size the main view from the space it actually leaves instead of the fixed offset. */
 .device-full-with-profile--service { block-size: 100dvh; }
 .device-full-with-profile--service > .game-top-bar { flex: none; }
-.device-full-with-profile--service .game-compact-view { flex: 1 0 480px; }
+/* Override the flex item's automatic content minimum; retain the 480px landscape page-scroll floor. */
+.device-full-with-profile--service .game-compact-view { flex: 1 0 480px; min-block-size: 480px; }
 .device-full-with-profile--service .game-compact-view > .phone-shell-full { flex: 1; block-size: auto; }
 
 /* SCRUM-206: shared service chrome and the campus workspace. Panels scroll independently. */
