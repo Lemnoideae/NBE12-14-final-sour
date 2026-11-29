@@ -14,6 +14,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.Optional;
 
 @Service
@@ -24,6 +27,10 @@ public class PaymentService {
     private final PaymentRepository paymentRepository;
     private final PaymentConfirmTxService paymentConfirmTxService;
     private final TossPaymentsClient tossPaymentsClient;
+    private final Clock clock;
+
+    private static final Duration READY_EXPIRE_AFTER = Duration.ofMinutes(30);
+
 
     // 충전 주문을 READY로 저장한다. 토스 호출은 없다 (프론트가 응답 값으로 결제창을 연다)
     @Transactional
@@ -108,4 +115,10 @@ public class PaymentService {
         throw new IllegalStateException("처리하지 않은 토스 결과: " + result.type());
     }
 
+    // 승인 API를 부르기 전 상태라 돈이 걸리지 않으므로 토스에 묻지 않고 바로 만료시킨다
+    @Transactional
+    public int expireStaleReadyOrders(){
+        OffsetDateTime before = OffsetDateTime.now(clock).minus(READY_EXPIRE_AFTER);
+        return this.paymentRepository.expireReadyBefore(before);
+    }
 }
