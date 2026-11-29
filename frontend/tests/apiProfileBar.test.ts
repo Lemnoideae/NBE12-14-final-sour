@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
+import { readFileSync } from 'node:fs';
 import { after, test } from 'node:test';
 import React from 'react';
 import { JSDOM } from 'jsdom';
@@ -31,6 +32,15 @@ const { soundManager } = await import('../src/utils/sound');
 soundManager.enabled = false;
 after(() => { assets.deregister(); dom.window.close(); });
 
+test('프로필 메뉴의 모든 화면은 서비스 허용 목록에 있다', () => {
+  const menu = readFileSync(new URL('../src/components/GameProfileBar.tsx', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+  const list = app.match(/const SERVICE_VIEW_MODES = new Set<string>\(\[([^\]]+)\]\)/)?.[1] ?? '';
+  const actions = [...menu.matchAll(/navigate\('([^']+)'\)/g)].map((match) => match[1]);
+  assert.deepEqual(actions, ['my_info', 'member_support', 'nickname', 'password', 'withdrawal']);
+  for (const action of actions) assert.ok(list.includes(`'${action}'`), action);
+});
+
 const ME: MyInfo = {
   id: 30, nickname: '캠퍼스 학생', email: 'test@example.test', role: 'USER', status: 'ACTIVE', profileImageUrl: null,
   university: { id: 8, name: '한양대학교', logoUrl: null }, department: { id: 1, name: '공학과' },
@@ -50,6 +60,8 @@ test('서비스 상단 바의 브랜드·장식 심볼과 내 정보의 캠퍼�
       : Response.json({ code: 'NOT_FOUND', message: 'No test fixture' }, { status: 404 });
   }) as typeof fetch });
   const queryClient = createQueryClient();
+  const defaults = queryClient.getDefaultOptions();
+  queryClient.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, gcTime: Infinity } });
   client.session.signIn('test');
   queryClient.setQueryData(userKeys.me, ME);
   try {
@@ -68,21 +80,31 @@ test('서비스 상단 바의 브랜드·장식 심볼과 내 정보의 캠퍼�
     profile.click();
     const menu = document.querySelector('.game-profile-actions')!;
     assert.equal(menu.firstElementChild?.textContent, ME.nickname);
+    assert.deepEqual([...menu.querySelectorAll('button')].map((button) => button.textContent?.replace(/^[👤💬✏️🔑⚠️🚪\s]+/u, '').trim()),
+      ['내 정보', '문의', '닉네임 변경', '비밀번호 변경', '회원 탈퇴', '로그아웃']);
+    assert.ok(menu.querySelector('hr'));
+    assert.match(screen.getByRole('button', { name: '회원 탈퇴' }).className, /game-profile-withdrawal/);
     fireEvent.keyDown(profile, { key: 'Escape' });
     assert.equal(profile.parentElement?.hasAttribute('open'), false);
     assertSameNode(document.activeElement, profile);
-    profile.click();
-    fireEvent.click(screen.getByRole('button', { name: '내 정보' }));
-    await screen.findByRole('heading', { name: '내 정보' });
-    fireEvent.click(screen.getByRole('button', { name: '아이템 구매 내역' }));
-    await screen.findByRole('heading', { name: '아이템 구매 내역' });
-    fireEvent.click(screen.getByRole('button', { name: '내 정보로 돌아가기' }));
-    await screen.findByRole('heading', { name: '내 정보' });
-    fireEvent.click(screen.getByRole('button', { name: '뒤로가기' }));
-    const campus = document.querySelector<HTMLElement>('[data-game-layout="my-campus"]')!;
-    assert.ok(campus);
-    assertSameNode(document.activeElement, within(campus).getByRole('main'));
-    assertAbsent(screen.queryByText('로그인 · 서버 연동'));
+    for (const [item, title] of [['내 정보', '내 정보'], ['문의', '내 문의'], ['닉네임 변경', '닉네임 변경'], ['비밀번호 변경', '비밀번호 변경'], ['회원 탈퇴', '회원 탈퇴']]) {
+      profile.click();
+      fireEvent.click(screen.getByRole('button', { name: item }));
+      const heading = await screen.findByRole('heading', { name: title, level: 1 });
+      assertSameNode(document.activeElement, heading);
+      assertAbsent(screen.queryByRole('navigation', { name: '주요 메뉴' }));
+      if (item === '내 정보') {
+        assert.ok(screen.getByRole('region', { name: '내 프로필' }));
+        assertAbsent(screen.queryByRole('form'));
+        assertAbsent(screen.queryByRole('button', { name: '아이템 구매 내역' }));
+        assertAbsent(screen.queryByRole('button', { name: '회원 문의 · 내 문의' }));
+      }
+      fireEvent.click(screen.getByRole('button', { name: '캠퍼스로 돌아가기' }));
+      const campus = document.querySelector<HTMLElement>('[data-game-layout="my-campus"]')!;
+      assert.ok(campus);
+      assertSameNode(document.activeElement, within(campus).getByRole('main'));
+      assertAbsent(screen.queryByText('로그인 · 서버 연동'));
+    }
   } finally {
     cleanup();
     queryClient.clear();

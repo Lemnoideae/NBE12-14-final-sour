@@ -5,7 +5,7 @@ import { useApiClient } from '../api/ApiProvider';
 import { logout } from '../api/auth';
 import { errorMessage } from '../api/errors';
 
-type ProfileAction = 'my_info' | 'member_support';
+type ProfileAction = 'my_info' | 'member_support' | 'nickname' | 'password' | 'withdrawal';
 
 interface GameProfileBarProps {
   mode: 'api' | 'mock';
@@ -52,6 +52,16 @@ function MemberProfile({ nickname, onNavigate, serviceChrome }: Pick<GameProfile
         </button>
         <button type="button" onClick={() => navigate('member_support')}>
           <span className="game-profile-icon" aria-hidden="true">💬</span>문의
+        </button>
+        <button type="button" onClick={() => navigate('nickname')}>
+          <span className="game-profile-icon" aria-hidden="true">✏️</span>닉네임 변경
+        </button>
+        <button type="button" onClick={() => navigate('password')}>
+          <span className="game-profile-icon" aria-hidden="true">🔑</span>비밀번호 변경
+        </button>
+        <hr className="game-profile-separator" />
+        <button type="button" className="game-profile-withdrawal" onClick={() => navigate('withdrawal')}>
+          <span className="game-profile-icon" aria-hidden="true">⚠️</span>회원 탈퇴
         </button>
         <button type="button" aria-disabled={signOut.isPending || undefined} onClick={(event) => {
           event.currentTarget.focus();

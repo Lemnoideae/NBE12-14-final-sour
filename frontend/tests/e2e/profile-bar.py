@@ -1,13 +1,18 @@
 """Chromium regression for the shared profile bar (Vite API mode, stubbed HTTP)."""
 
+import os
 import sys
+import tempfile
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
 NICKNAME = '아주긴닉네임' * 7
 BRAND = '대대대 / 대학교 대 대학교 - 캠퍼스 대항전'
-ITEMS = [('👤', '내 정보'), ('💬', '문의'), ('🚪', '로그아웃')]
+ITEMS = [('👤', '내 정보'), ('💬', '문의'), ('✏️', '닉네임 변경'), ('🔑', '비밀번호 변경'), ('⚠️', '회원 탈퇴'), ('🚪', '로그아웃')]
+SHOTS = Path(os.environ['PROFILE_BAR_SHOTS']) if 'PROFILE_BAR_SHOTS' in os.environ else Path(tempfile.mkdtemp(prefix='profile-bar-'))
+SHOTS.mkdir(parents=True, exist_ok=True)
 
 
 def verify_service_brand(page, header, trigger, activate, tools):
@@ -40,7 +45,7 @@ def verify_service_brand(page, header, trigger, activate, tools):
 
 
 def verify_back_and_guestbook(page, activate, guestbook_reads, touch, height):
-    activate(page.get_by_role('button', name='뒤로가기'))
+    activate(page.get_by_role('button', name='캠퍼스로 돌아가기'))
     campus = page.locator('[data-game-layout="my-campus"]')
     expect(campus).to_be_visible()
     expect(campus.get_by_role('main')).to_be_focused()
@@ -193,7 +198,16 @@ def verify(browser, url, width, height, touch=False, tools=False):
         else:
             expect(menu_name).to_be_hidden()
         buttons = menu.get_by_role('button')
-        expect(buttons).to_have_count(3)
+        expect(buttons).to_have_count(6)
+        expect(menu.locator('hr')).to_have_count(1)
+        assert menu.get_by_role('button', name='회원 탈퇴').evaluate("el => getComputedStyle(el).color") == 'rgb(185, 28, 28)'
+        measurement = menu.evaluate('el => ({height: el.clientHeight, scrollHeight: el.scrollHeight, bottom: el.getBoundingClientRect().bottom, overflow: getComputedStyle(el).overflowY})')
+        print(f'MENU {width}x{height}: {measurement}')
+        if width == 320:
+            assert measurement['bottom'] <= height, measurement
+            assert measurement['scrollHeight'] <= measurement['height'], measurement
+        if width in (390, 1280):
+            page.screenshot(path=str(SHOTS / f'pi-{width}-menu.png'))
         icon_lefts = []
         for index, (emoji, accessible_name) in enumerate(ITEMS):
             button = buttons.nth(index)
@@ -216,7 +230,12 @@ def verify(browser, url, width, height, touch=False, tools=False):
             expect(trigger).to_be_focused()
             activate(trigger)
         activate(menu.get_by_role('button', name='내 정보', exact=True))
-        expect(page.get_by_role('heading', name='내 정보', exact=True)).to_be_visible()
+        expect(page.get_by_role('heading', name='내 정보', exact=True)).to_be_focused()
+        expect(page.get_by_role('region', name='내 프로필')).to_be_visible()
+        expect(page.get_by_role('form')).to_have_count(0)
+        expect(page.get_by_role('navigation', name='주요 메뉴')).to_have_count(0)
+        if width in (390, 1280):
+            page.screenshot(path=str(SHOTS / f'pi-{width}-my_info.png'))
         assert_shell()
         assert header_styles() == styles
         expect(menu).to_be_hidden()
@@ -229,12 +248,21 @@ def verify(browser, url, width, height, touch=False, tools=False):
 
         verify_back_and_guestbook(page, activate, guestbook_reads, touch, height)
 
-        activate(trigger)
-        activate(menu.get_by_role('button', name='문의', exact=True))
-        expect(page.get_by_role('heading', name='내 문의', exact=True)).to_be_visible()
-        assert_shell()
-        assert header_styles() == styles
-        expect(menu).to_be_hidden()
+        for item, title, slug in [('문의', '내 문의', 'support'), ('닉네임 변경', '닉네임 변경', 'nickname'),
+                                  ('비밀번호 변경', '비밀번호 변경', 'password'), ('회원 탈퇴', '회원 탈퇴', 'withdrawal')]:
+            activate(trigger)
+            activate(menu.get_by_role('button', name=item, exact=True))
+            expect(page.get_by_role('heading', name=title, level=1, exact=True)).to_be_focused()
+            expect(page.get_by_role('navigation', name='주요 메뉴')).to_have_count(0)
+            assert_shell()
+            assert header_styles() == styles
+            expect(menu).to_be_hidden()
+            if width in (390, 1280) and slug != 'support':
+                page.screenshot(path=str(SHOTS / f'pi-{width}-{slug}.png'))
+            activate(page.get_by_role('button', name='캠퍼스로 돌아가기'))
+            campus = page.locator('[data-game-layout="my-campus"]')
+            expect(campus).to_be_visible()
+            expect(campus.get_by_role('main')).to_be_focused()
         activate(trigger)
         activate(menu.get_by_role('button', name='로그아웃', exact=True))
         expect(menu.get_by_role('alert')).to_contain_text('로그아웃하지 못했어요.')

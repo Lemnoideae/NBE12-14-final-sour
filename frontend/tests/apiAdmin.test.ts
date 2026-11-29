@@ -101,7 +101,12 @@ test('일반 회원의 내 정보에는 관리자 메뉴 버튼이 없다', asyn
 
 test('관리자의 내 정보에는 관리자 메뉴 버튼이 있고 누르면 관리자 화면으로 간다', async () => {
   const f = mount({ screen: 'my-info', me: () => ADMIN });
-  fireEvent.click(await screen.findByRole('button', { name: '관리자 메뉴' }));
+  const admin = await screen.findByRole('button', { name: '관리자 메뉴' });
+  assert.ok(screen.getByRole('region', { name: '내 프로필' }));
+  assertAbsent(screen.queryByRole('form'));
+  assertAbsent(screen.queryByRole('button', { name: '아이템 구매 내역' }));
+  assertAbsent(screen.queryByRole('button', { name: '회원 문의 · 내 문의' }));
+  fireEvent.click(admin);
   assert.deepEqual(f.navigation, ['admin']);
   assert.equal(adminCalls(f.calls).length, 0, '내 정보 화면은 관리자 API를 부르지 않는다');
 });

@@ -11,10 +11,10 @@ import { PhoneShell } from './PhoneShell';
 const BUTTON = 'pixel-plaque plaque-wood min-h-11 min-w-11 px-3 py-2 text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default';
 const dateFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' });
 
-export function PurchaseHistoryScreenPhone({ onBack, onGoToLogin, backTo = 'my-info' }: {
-  onBack: () => void; onGoToLogin: () => void; backTo?: 'shop' | 'my-info';
+export function PurchaseHistoryScreenPhone({ onBack, onGoToLogin }: {
+  onBack: () => void; onGoToLogin: () => void;
 }) {
-  const backLabel = backTo === 'shop' ? '상점으로' : '내 정보로';
+  const backLabel = '상점으로';
   const signedIn = useAuthSession().status === 'signed-in';
   const me = useMyInfo();
   if (signedIn && !me.data) return <LoadNotice status={me.isError ? 'failed' : 'loading'} name="내 정보"
