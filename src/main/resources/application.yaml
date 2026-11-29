@@ -126,6 +126,7 @@ scheduling:
   enabled: true
   score-flush-delay: 60s
   chat-retention-delay: 10m
+  payment-cleanup-delay: 5m
 
 # 라이벌
 rivals:
