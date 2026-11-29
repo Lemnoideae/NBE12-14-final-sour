@@ -7,8 +7,10 @@ import { JSDOM } from 'jsdom';
 import type { MyInfo } from '../src/api/users';
 import type { ClickRequest } from '../src/api/clicks';
 import type { ClickerLevel } from '../src/api/clickers';
+import { assertAbsent } from './helpers/domAssert';
 
 const assets = registerHooks({ load(url, context, nextLoad) {
+  if (/\/api\/mode\.ts$/.test(url)) return { format: 'module', source: 'export const API_MODE = "api"; export function selectByMode(impl) { return impl.api; }', shortCircuit: true };
   if (/\.(jpg|png|webp|svg)(\?.*)?$/.test(url)) return { format: 'module', source: 'export default "/asset";', shortCircuit: true };
   return nextLoad(url, context);
 } });
@@ -25,7 +27,9 @@ const { userKeys } = await import('../src/api/users');
 const { MockGameProvider, useMockGame } = await import('../src/hooks/useMockGame');
 const { INITIAL_GAME_STATE } = await import('../src/utils/gameModel');
 const { useApiCampusClicks } = await import('../src/hooks/useCampusClicks');
-const { useApiClickerController } = await import('../src/hooks/useClicker');
+const { useApiClickerController, ClickerProvider } = await import('../src/hooks/useClicker');
+const { ItemShopProvider } = await import('../src/hooks/useItemShop');
+const { CampusStatsSheet } = await import('../src/components/CampusStatsSheet');
 const { ApiPlayerSync } = await import('../src/components/ApiPlayerSync');
 const { ApiSessionWatcher } = await import('../src/components/onboarding/ApiLoginPhone');
 const clients: Array<ReturnType<typeof createQueryClient>> = [];
@@ -46,7 +50,7 @@ const fail = (status: number, code: string) => new Response(JSON.stringify({ cod
 let latest: ReturnType<typeof useApiClickerController>;
 let clickController: ReturnType<typeof useApiCampusClicks>;
 const game = () => JSON.parse(screen.getByTestId('game').textContent ?? '{}') as { contribution: number; clickerId: number; schoolScore: number; departmentScore: number };
-function Probe() {
+function Probe({ stats = false, desktop = false }: { stats?: boolean; desktop?: boolean }) {
   const clicks = useApiCampusClicks();
   clickController = clicks;
   const view = useApiClickerController(clicks);
@@ -56,6 +60,11 @@ function Probe() {
   return React.createElement(React.Fragment, null,
     React.createElement(ApiPlayerSync, { getPendingScore: clicks.getPendingScore }),
     React.createElement('output', { 'data-testid': 'game' }, JSON.stringify(mock.state)),
+    stats && React.createElement(ClickerProvider, { value: view, children: React.createElement(ItemShopProvider, {
+      value: { items: [], catalogNotice: null, reloadCatalog: () => {}, effect: undefined, effectNotice: null, reloadEffect: () => {},
+        balance: 80, pending: false, error: null, status: null, receipt: null, disabledReason: () => null, purchase: () => {}, reconcile: null },
+      children: React.createElement(CampusStatsSheet, { onGoToShop: () => {}, desktop }),
+    }) }),
     React.createElement('button', { onClick: () => clicks.tap(false) }, '클릭'),
     React.createElement('button', { onClick: () => setVisible((value) => !value) }, '화면 전환'),
     visible && React.createElement('button', { onClick: view.api!.upgrade, disabled: !view.api!.canUpgrade }, '강화'),
@@ -64,7 +73,7 @@ function Probe() {
   );
 }
 interface Call { path: string; body?: unknown; auth: string | null; signal?: AbortSignal | null }
-function mount(options: { profile?: MyInfo; levels?: () => Promise<Response>; upgrade?: () => Promise<Response>; readMe?: () => Promise<Response>; click?: () => Promise<Response>; signedIn?: boolean } = {}) {
+function mount(options: { profile?: MyInfo; levels?: () => Promise<Response>; upgrade?: () => Promise<Response>; readMe?: () => Promise<Response>; click?: () => Promise<Response>; signedIn?: boolean; stats?: boolean; desktop?: boolean } = {}) {
   let profile = options.profile ?? ME;
   let schoolScore = 100;
   let departmentScore = 20;
@@ -98,7 +107,7 @@ function mount(options: { profile?: MyInfo; levels?: () => Promise<Response>; up
   clients.push(queryClient);
   render(React.createElement(React.StrictMode, null, React.createElement(ApiProvider, { client, queryClient,
     children: React.createElement(MockGameProvider, { initialState: { ...INITIAL_GAME_STATE, schoolScore, departmentScore },
-      children: [React.createElement(ApiSessionWatcher, { key: 'session', onEnded: () => undefined }), React.createElement(Probe, { key: 'probe' })],
+      children: [React.createElement(ApiSessionWatcher, { key: 'session', onEnded: () => undefined }), React.createElement(Probe, { key: 'probe', stats: options.stats, desktop: options.desktop })],
     }),
   })));
   return { client, queryClient, calls, upgrades: () => calls.filter((call) => call.path.endsWith('/upgrade')),
@@ -112,6 +121,55 @@ const waitForUpgradeSync = (level: number, contribution: number) => waitFor(() =
 });
 const click = () => fireEvent.click(screen.getByRole('button', { name: '클릭' }));
 const upgrade = () => fireEvent.click(screen.getByRole('button', { name: '강화' }));
+
+test('상세 스탯 API 순서, 접힘 기여도, 레벨표 토글과 강화 후 잔액을 유지한다', async () => {
+  const f = mount({ stats: true }); await ready();
+  await waitFor(() => assert.equal(game().contribution, 80));
+  const campus = screen.getByRole('region', { name: '캠퍼스' });
+  const altar = screen.getByRole('region', { name: '내 클리커 & 기여도' });
+  const effect = screen.getByRole('region', { name: '서버 적용 효과' });
+  assert.ok(campus.compareDocumentPosition(altar) & Node.DOCUMENT_POSITION_FOLLOWING);
+  assert.ok(altar.compareDocumentPosition(effect) & Node.DOCUMENT_POSITION_FOLLOWING);
+  assert.ok(screen.getByRole('heading', { name: '상세 스탯' }).querySelector('svg[aria-hidden="true"]'));
+  assert.equal(document.querySelectorAll('.game-clicker-details').length, 0);
+  const line = altar.querySelector('p')!;
+  assert.equal(line.textContent, '보유 기여도 80점');
+  assert.ok(line.querySelector('svg[aria-hidden="true"]'));
+  assert.ok(line.querySelector('strong')?.classList.contains('font-bold'));
+  assert.ok(line.querySelector('strong')?.classList.contains('text-[#a16207]'));
+  const toggle = screen.getByRole('button', { name: '내 클리커 & 기여도' });
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(screen.getByText('현재 효과').closest('[hidden]') !== null, true);
+  assertAbsent(screen.queryByRole('button', { name: '클리커 강화하기' }));
+  fireEvent.click(toggle);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.ok(screen.getByText('현재 효과'));
+  assert.equal(altar.textContent?.match(/보유 기여도 80점/g)?.length, 1);
+  assert.ok(screen.getByText('필요 50점'));
+  const button = screen.getByRole('button', { name: '클리커 강화하기' });
+  const tableToggle = screen.getByRole('button', { name: '클리커 레벨표 보기' });
+  assert.equal(button.nextElementSibling === tableToggle, true);
+  assert.equal(tableToggle.getAttribute('aria-expanded'), 'false');
+  const tableId = tableToggle.getAttribute('aria-controls')!;
+  assert.equal(document.getElementById(tableId)?.hasAttribute('hidden'), true);
+  fireEvent.click(tableToggle);
+  assert.equal(tableToggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(tableToggle.textContent, '클리커 레벨표 접기');
+  assert.equal(document.getElementById(tableId)?.hasAttribute('hidden'), false);
+  fireEvent.click(button); await waitForUpgradeSync(12, 30);
+  assert.equal(f.upgrades().length, 1);
+  assert.equal(line.textContent, '보유 기여도 30점');
+});
+
+test('최고 레벨도 접힌 카드에 기여도를 항상 표시한다', async () => {
+  mount({ stats: true, profile: { ...ME, clicker: { level: 13, clickPower: 31, nextLevelRequiredScore: null } } });
+  await ready(); await waitFor(() => assert.equal(game().contribution, 80));
+  const altar = screen.getByRole('region', { name: '내 클리커 & 기여도' });
+  assert.equal(altar.querySelector('p')?.textContent, '보유 기여도 80점');
+  fireEvent.click(screen.getByRole('button', { name: '내 클리커 & 기여도' }));
+  assert.ok(screen.getByText('최고 단계'));
+  assertAbsent(screen.queryByText(/^필요 /u));
+});
 
 test('공개 레벨표는 익명 GET, 업그레이드는 본문 없는 인증 POST이며 DTO를 그대로 해제한다', async () => {
   const calls: Array<{ path: string; method?: string; body?: BodyInit | null; auth: string | null }> = [];

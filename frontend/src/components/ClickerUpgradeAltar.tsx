@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { ArrowUp, ChevronDown, ChevronUp, List, RefreshCw } from 'lucide-react';
+import { ArrowUp, Award, ChevronDown, ChevronUp, List, RefreshCw } from 'lucide-react';
 import type { useClicker } from '../hooks/useClicker';
 import { ClickerArt } from './CampusItemArt';
 
@@ -13,15 +13,22 @@ export function ClickerUpgradeAltar({ clicker, contribution, desktop }: {
   clicker: Clicker; contribution: number; desktop: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [levelsExpanded, setLevelsExpanded] = useState(false);
+  const levelsId = useId();
   const titleId = useId();
   const contentId = useId();
   const helpId = useId();
   const { api, level, nextClicker, power, upgradeCost } = clicker;
   if (!api) return null;
-  const title = '내 클리커 강화 제단';
+  const title = '내 클리커 & 기여도';
   const Chevron = expanded ? ChevronUp : ChevronDown;
   const cost = api.loadNotice ? null : upgradeCost;
   const progress = cost ? Math.min(100, Math.floor(contribution / cost * 100)) : 100;
+  let nextEffect = '최고 단계';
+  if (api.loadNotice) nextEffect = '정보 확인 중';
+  else if (nextClicker) nextEffect = `Lv.${nextClicker.level} · 기본 클릭당 ${points(nextClicker.power)}`;
+  let costText = cost === null ? '추가 강화 없음' : points(cost);
+  if (api.loadNotice) costText = '—';
 
   return (
     <section aria-labelledby={titleId} className="rpg-box min-w-0 p-2 font-pixel text-xs text-[#261608]">
@@ -33,6 +40,7 @@ export function ClickerUpgradeAltar({ clicker, contribution, desktop }: {
           </button>
         )}
       </h3>
+      <p className="mt-2 flex items-center gap-1"><Award aria-hidden="true" className={icon} /><span>보유 기여도 <strong className="font-bold text-[#a16207]">{contribution.toLocaleString('ko-KR')}</strong>점</span></p>
       <div id={contentId} hidden={!desktop && !expanded}>
         <div className="mt-2 flex flex-col gap-2 border-t-2 border-[#eeddb6] pt-2">
           <div className="flex flex-wrap items-center gap-3">
@@ -43,13 +51,13 @@ export function ClickerUpgradeAltar({ clicker, contribution, desktop }: {
             </div>
             <dl className="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
               <div><dt className="text-[#8b5327]">현재 효과</dt><dd className="font-bold">{level === null ? '—' : `Lv.${level} · 기본 클릭당 ${points(power)}`}</dd></div>
-              <div><dt className="text-[#8b5327]">다음 효과</dt><dd className="font-bold">{api.loadNotice ? '정보 확인 중' : nextClicker ? `Lv.${nextClicker.level} · 기본 클릭당 ${points(nextClicker.power)}` : '최고 단계'}</dd></div>
-              <div><dt className="text-[#8b5327]">강화 비용</dt><dd className="font-bold">{api.loadNotice ? '—' : cost === null ? '추가 강화 없음' : points(cost)}</dd></div>
+              <div><dt className="text-[#8b5327]">다음 효과</dt><dd className="font-bold">{nextEffect}</dd></div>
+              <div><dt className="text-[#8b5327]">강화 비용</dt><dd className="font-bold">{costText}</dd></div>
             </dl>
           </div>
           {cost !== null && (
             <div className="flex flex-col gap-1">
-              <p className="text-[#8b5327]">보유 기여도 {points(contribution)} / 필요 {points(cost)}</p>
+              <p className="text-[#8b5327]">필요 {points(cost)}</p>
               <progress className="block h-2.5 w-full accent-[#ca8a04]" max={100} value={progress} aria-label="다음 강화 비용 대비 보유 기여도" />
             </div>
           )}
@@ -60,6 +68,10 @@ export function ClickerUpgradeAltar({ clicker, contribution, desktop }: {
               className={`${action} plaque-green aria-disabled:opacity-60 aria-disabled:cursor-not-allowed`}>
               <ArrowUp aria-hidden="true" className={icon} />{api.pending ? '요청 중…' : '클리커 강화하기'}
             </button>
+            {api.levels.length > 0 && <button type="button" aria-expanded={levelsExpanded} aria-controls={levelsId}
+              onClick={() => setLevelsExpanded((value) => !value)} className={`${action} plaque-parchment`}>
+              <List aria-hidden="true" className={icon} />클리커 레벨표 {levelsExpanded ? '접기' : '보기'}
+            </button>}
             {api.loadNotice && <button type="button" onClick={api.reload} className={`${action} plaque-parchment`}>
               <RefreshCw aria-hidden="true" className={icon} />클리커 정보 다시 조회
             </button>}
@@ -70,11 +82,8 @@ export function ClickerUpgradeAltar({ clicker, contribution, desktop }: {
           {api.error && <p role="alert" className="font-bold text-[#b91c1c]">{api.error}</p>}
           {api.status && <p role="status">{api.status}</p>}
           {api.levels.length > 0 && (
-            <details>
-              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 font-bold [&::-webkit-details-marker]:hidden">
-                <List aria-hidden="true" className={icon} />클리커 레벨표 보기
-              </summary>
-              <div tabIndex={0} role="region" aria-label="클리커 레벨표 스크롤" className="max-h-52 max-w-full overflow-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px]">
+            <div id={levelsId} hidden={!levelsExpanded}>
+              <section tabIndex={0} aria-label="클리커 레벨표 스크롤" className="max-h-52 max-w-full overflow-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px]">
                 <table className="w-full border-separate border-spacing-0 text-center whitespace-nowrap">
                   <caption className="py-2">서버 클리커 레벨표 · 해당 레벨 도달 비용</caption>
                   <thead className="sticky top-0 z-10 bg-[#fdf5df]"><tr><th scope="col" className="p-2">레벨</th><th scope="col" className="p-2">클릭 세기</th><th scope="col" className="p-2">도달 비용</th></tr></thead>
@@ -84,8 +93,8 @@ export function ClickerUpgradeAltar({ clicker, contribution, desktop }: {
                     <td className="p-2">{points(row.requiredScore)}</td>
                   </tr>)}</tbody>
                 </table>
-              </div>
-            </details>
+              </section>
+            </div>
           )}
         </div>
       </div>

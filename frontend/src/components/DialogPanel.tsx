@@ -4,7 +4,6 @@ import { useMockGame } from '../hooks/useMockGame';
 import { useClicker } from '../hooks/useClicker';
 import { useItemShop } from '../hooks/useItemShop';
 import { ActiveItemEffect } from './ActiveItemEffect';
-import { ClickerArt } from './CampusItemArt.tsx';
 
 interface DialogPanelProps {
   myContribution: number;
@@ -34,10 +33,8 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({ myContribution, clicke
         </div>
       </div>
       <div className="rpg-box p-2 flex flex-col gap-1.5 shadow-[2px_2px_0px_#261608]">
-        <div className={`flex items-center justify-between font-pixel text-xs font-bold${clicker.api ? ' flex-wrap gap-1' : ''}`}>
-          <span className={clicker.api ? 'flex items-center gap-1' : undefined}>
-            {clicker.api ? <ClickerArt level={clickerLevel} /> : '🖋️ '}클리커 Lv.{clickerLevel ?? '—'}
-          </span>
+        <div className="flex items-center justify-between font-pixel text-xs font-bold">
+          <span>🖋️ 클리커 Lv.{clickerLevel ?? '—'}</span>
           <span className="bg-[#fef08a] px-1 border border-[#261608]">클릭당 {normalPower}점</span>
         </div>
         <div className="game-clicker-details font-pixel text-[10px] text-[#8b5327]">
@@ -46,24 +43,20 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({ myContribution, clicke
           </p>
           <span className="game-clicker-sep" aria-hidden="true"> · </span>
           <p className="game-clicker-stat">
-            {clicker.api ? '서버 기준' : <>치명타 <strong className="game-clicker-stat-num">2</strong>배</>}
+            치명타 <strong className="game-clicker-stat-num">2</strong>배
           </p>
-          {!clicker.api && <>
-            <span className="game-clicker-sep" aria-hidden="true"> · </span>
-            <p className="game-clicker-note">강화는 상점에서</p>
-          </>}
+          <span className="game-clicker-sep" aria-hidden="true"> · </span>
+          <p className="game-clicker-note">강화는 상점에서</p>
         </div>
-        {!clicker.api && <>
-          <div className="font-pixel text-[10px] text-[#8b5327] flex justify-between gap-1">
-            <span>{nextClicker ? `다음 Lv.${nextClicker.level} · 클릭당 ${nextClicker.power}점` : '최고 단계 달성'}</span>
-            <span>{costLabel}</span>
-          </div>
-          <div className="h-2.5 bg-[#faecc7] border-2 border-[#261608]" role="progressbar" aria-label="다음 강화 비용 대비 보유 기여도" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
-            <div className="h-full bg-[#facc15]" style={{ width: `${progress}%` }} />
-          </div>
-        </>}
+        <div className="font-pixel text-[10px] text-[#8b5327] flex justify-between gap-1">
+          <span>{nextClicker ? `다음 Lv.${nextClicker.level} · 클릭당 ${nextClicker.power}점` : '최고 단계 달성'}</span>
+          <span>{costLabel}</span>
+        </div>
+        <div className="h-2.5 bg-[#faecc7] border-2 border-[#261608]" role="progressbar" aria-label="다음 강화 비용 대비 보유 기여도" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+          <div className="h-full bg-[#facc15]" style={{ width: `${progress}%` }} />
+        </div>
         <p className="font-pixel text-[10px] text-[#8b5327]" role="status">
-          {clicker.api ? '클릭 세기는 서버 응답 기준입니다.' : buffStatus}
+          {buffStatus}
         </p>
       </div>
       {itemShop && <ActiveItemEffect shop={itemShop} />}

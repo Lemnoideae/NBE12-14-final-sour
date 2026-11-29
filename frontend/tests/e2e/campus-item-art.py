@@ -80,11 +80,11 @@ def open_stats(page, desktop):
 
 def open_altar(stats, desktop):
     expect(stats.get_by_role('button', name='상점에서 강화하기')).to_have_count(0)
-    altar = stats.get_by_role('region', name='내 클리커 강화 제단')
+    altar = stats.get_by_role('region', name='내 클리커 & 기여도')
     if desktop:
-        expect(altar.get_by_role('button', name='내 클리커 강화 제단')).to_have_count(0)
+        expect(altar.get_by_role('button', name='내 클리커 & 기여도')).to_have_count(0)
     else:
-        toggle = altar.get_by_role('button', name='내 클리커 강화 제단')
+        toggle = altar.get_by_role('button', name='내 클리커 & 기여도')
         expect(toggle).to_have_attribute('aria-expanded', 'false')
         expect(altar.get_by_role('button', name='클리커 강화하기')).to_have_count(0)
         toggle.press('Space')
@@ -102,13 +102,17 @@ def verify(page, url, level, desktop, out):
     _, calls, _, _ = serve(page, level, balance)
     page.goto(url, wait_until='networkidle')
     stats = open_stats(page, desktop)
-    label = stats.get_by_text(f'클리커 Lv.{level}', exact=True)
-    expect(label).to_be_visible()
-    stats_art = check_image(label, 24) if level <= 10 else None
-    if stats_art is None:
-        expect(label.locator('img')).to_have_count(0)
-        expect(label.locator('svg[aria-hidden="true"]')).to_have_count(1)
     clicker = open_altar(stats, desktop)
+    contribution = clicker.locator('p').first
+    assert contribution.inner_text() == f'보유 기여도 {balance:,}점', repr(contribution.inner_text())
+    assert contribution.evaluate('''line => {
+        const number = line.querySelector('strong');
+        const unit = number.nextSibling;
+        const range = document.createRange();
+        range.selectNodeContents(unit);
+        return Math.abs(range.getBoundingClientRect().left - number.getBoundingClientRect().right) < 1;
+    }'''), '숫자와 점 단위가 시각적으로 붙어 있어야 합니다'
+    expect(clicker.get_by_text(f'Lv.{level} · 기본 클릭당', exact=False)).to_be_visible()
     upgrade = clicker.get_by_role('button', name='클리커 강화하기')
     expect(upgrade).to_be_visible()
     if level >= 10 or balance < 200:
@@ -119,8 +123,8 @@ def verify(page, url, level, desktop, out):
     else:
         expect(upgrade).to_be_enabled()
     pedestal = clicker.get_by_test_id('clicker-altar-art')
-    if stats_art is not None:
-        assert check_image(pedestal, 48) == stats_art, 'The summary and altar must use the art for the same level'
+    if level <= 10:
+        check_image(pedestal, 48)
     else:
         expect(pedestal.locator('img')).to_have_count(0)
         expect(pedestal.locator('svg[aria-hidden="true"]')).to_have_count(1)
@@ -196,7 +200,7 @@ def verify_purchase_after_upgrade(page, url, desktop):
     stats = open_stats(page, desktop)
     altar = open_altar(stats, desktop)
     expect(altar.get_by_text('클리커 Lv.2 강화 완료! 클릭당 2점입니다.')).to_be_visible()
-    expect(stats.get_by_text('클리커 Lv.2', exact=True)).to_be_visible()
+    expect(altar.get_by_text('Lv.2 · 기본 클릭당 2점', exact=True)).to_be_visible()
     assert [path for method, path in calls if method == 'POST' and path != '/auth/reissue'] == ['/clickers/upgrade', purchase_path]
     print(f'PASS {page.viewport_size}: one upgrade, lock, route change, purchase and active effect')
 
@@ -216,7 +220,7 @@ def verify_upgrade_conflict(page, url):
     expect(altar.get_by_text('서버 상태를 다시 불러왔습니다.', exact=False)).to_be_visible()
     expect(upgrade).to_be_enabled()
     expect(stats.get_by_text('보유 기여도 1,000점', exact=True)).to_be_visible()
-    expect(stats.get_by_text('클리커 Lv.1', exact=True)).to_be_visible()
+    expect(altar.get_by_text('Lv.1 · 기본 클릭당 1점', exact=True)).to_be_visible()
     assert calls.count(('POST', '/clickers/upgrade')) == 1 and calls.count(('GET', '/users/me')) > reads
     print(f'PASS {page.viewport_size}: conflict, GET-only reconciliation, unchanged level and balance')
 

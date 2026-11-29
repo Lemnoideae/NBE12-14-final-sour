@@ -75,6 +75,9 @@ test('T5: 스탯 버튼은 캠퍼스 점수를 올리지 않고 시트를 열며
   assert.deepEqual(game.state, before, '스탯 버튼 클릭은 캠퍼스 클릭으로 전파되지 않는다');
   const dialog = screen.getByRole('dialog', { name: '상세 스탯' });
   assert.ok(dialog.hasAttribute('open'));
+  const heading = within(dialog).getByRole('heading', { name: '상세 스탯' });
+  assert.equal(heading.querySelector('svg') === null, true, '목업 제목 외형은 유지');
+  assert.ok(dialog.querySelector('.game-clicker-details'), '목업 클리커 박스는 유지');
   const text = dialog.textContent ?? '';
   for (const part of [`클리커 Lv.${game.clicker.level}`, `클릭당 ${game.normalPower}점`, '보유 기여도', game.state.contribution.toLocaleString('ko-KR'), '강화 비용', '활성 버프 없음', `캠퍼스 Lv.${game.campus.level}`, ...game.campus.features]) {
     assert.ok(text.includes(part), part);
