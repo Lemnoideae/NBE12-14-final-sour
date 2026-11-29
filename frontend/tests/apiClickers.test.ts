@@ -105,6 +105,11 @@ function mount(options: { profile?: MyInfo; levels?: () => Promise<Response>; up
     setServerProfile: (value: MyInfo) => { profile = value; } };
 }
 const ready = async () => waitFor(() => assert.equal(latest.api?.loadNotice, null));
+// ApiPlayerSync applies the cached profile's contribution in an effect, after the level can render.
+const waitForUpgradeSync = (level: number, contribution: number) => waitFor(() => {
+  assert.equal(latest.level, level);
+  assert.equal(game().contribution, contribution);
+});
 const click = () => fireEvent.click(screen.getByRole('button', { name: '클릭' }));
 const upgrade = () => fireEvent.click(screen.getByRole('button', { name: '강화' }));
 
@@ -221,8 +226,8 @@ test('응답 유실은 자동·수동 POST 재전송을 막고 서버 재조회�
   await screen.findByRole('button', { name: '서버 상태 확인' });
   assert.equal(latest.api?.canUpgrade, false); assert.equal(reads, 1);
   fireEvent.click(screen.getByRole('button', { name: '서버 상태 확인' }));
-  await waitFor(() => assert.equal(latest.level, 12));
-  assert.equal(game().contribution, 30); assert.equal(f.upgrades().length, 1);
+  await waitForUpgradeSync(12, 30);
+  assert.equal(f.upgrades().length, 1);
   click(); assert.equal(game().contribution, 49);
 });
 
@@ -267,7 +272,7 @@ test('응답 유실 뒤 GET이 이전 레벨이어도 미처리로 단정하지 
   assert.equal(f.upgrades().length, 1); assert.equal(game().contribution, 80);
   f.setServerProfile({ ...ME, totalContribScore: 30, clicker: { level: 12, clickPower: 19, nextLevelRequiredScore: 150 } });
   fireEvent.click(screen.getByRole('button', { name: '서버 상태 확인' }));
-  await waitFor(() => assert.equal(latest.level, 12));
+  await waitForUpgradeSync(12, 30);
   click(); assert.equal(game().contribution, 49); assert.equal(f.upgrades().length, 1);
 });
 
@@ -275,7 +280,7 @@ test('다음 레벨 비용 0도 최고 단계와 구분하고 잔액 0에서 강
   mount({ profile: { ...ME, totalContribScore: 0, clicker: { ...ME.clicker, nextLevelRequiredScore: 0 } },
     levels: async () => ok(LEVELS.map((row) => row.level === 12 ? { ...row, requiredScore: 0 } : row)) });
   await ready(); assert.equal(latest.upgradeCost, 0); assert.equal(latest.api?.canUpgrade, true);
-  upgrade(); await waitFor(() => assert.equal(latest.level, 12)); assert.equal(game().contribution, 0);
+  upgrade(); await waitForUpgradeSync(12, 0);
 });
 
 test('Java 계약 센서: DTO 필드·레벨 도달 비용·최대 레벨·인증 POST 변경 시 API 어댑터를 재검토한다', () => {
