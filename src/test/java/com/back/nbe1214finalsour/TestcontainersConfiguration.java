@@ -37,11 +37,15 @@ class TestcontainersConfiguration {
     // Floci: 묶음 태그(2, 2.5)가 없어 정확한 버전으로 고정한다
     static final String FLOCI_IMAGE = "floci/floci:2.5.0";
 
-    // 컨텍스트들이 DB 하나를 같이 쓴다. 컨텍스트마다 HikariCP 풀(최대 10개, 처음부터 채워 둠)이 있어서 기본 한도 100으로는 부족하다.
-    // 스프링 테스트 컨텍스트 캐시 최대 32개 × 풀 10개 = 320을 넘게 잡는다. fsync=off는 Testcontainers 기본 명령을 유지한 것
+    // 컨텍스트들이 DB 하나를 같이 쓰고, 컨텍스트마다 HikariCP 풀(최대 10개, 처음부터 채워 둠)이 따로 있다. 필요한 연결 = 컨텍스트 수 × 10
+    // 측정: 2026-11-29 통합 테스트 전체에서 컨텍스트 8개 → 80개. 한도 150은 컨텍스트 15개까지 들어가는 값이다 (여유 7개)
+    // 컨텍스트가 16개를 넘으면 일부러 실패하게 둔 값이다. "sorry, too many clients already"나 연결 획득 실패로 통합 테스트가 깨지면,
+    // 한도를 올리지 말고 컨텍스트가 늘어난 원인을 찾는다: 테스트 클래스에 따로 붙인 @MockitoBean·@MockitoSpyBean·@TestPropertySource 조합은
+    // 컨텍스트를 새로 띄우므로 @IntegrationTest에 모은다. 컨텍스트 수는 테스트 로그의 캐시 통계(size)로 확인한다
+    // fsync=off는 Testcontainers 기본 명령을 유지한 것
     @ServiceConnection
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse(POSTGRES_IMAGE))
-            .withCommand("postgres", "-c", "fsync=off", "-c", "max_connections=400");
+            .withCommand("postgres", "-c", "fsync=off", "-c", "max_connections=150");
 
     @ServiceConnection(name = "redis")
     static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse(REDIS_IMAGE)).withExposedPorts(6379);
