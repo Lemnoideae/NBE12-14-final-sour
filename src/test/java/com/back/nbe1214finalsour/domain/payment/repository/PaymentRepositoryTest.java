@@ -339,6 +339,23 @@ class PaymentRepositoryTest {
         assertThat(paymentRepository.findById(recent.getId()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.READY);
     }
 
+    @Test
+    @DisplayName("생성 시각이 기준 시각과 같은 READY 주문은 만료하지 않는다")
+    void expireReadyBeforeKeepsOrderCreatedExactlyAtBoundary() {
+        // given
+        Payment payment = paymentRepository.saveAndFlush(Payment.ready(userId, ChargeAmount.KRW_5000));
+        setCreatedAt(payment.getId(), EXPIRE_BEFORE);
+        entityManager.clear(); // JDBC로 바꾼 값을 모르는 엔티티를 컨텍스트에 남기지 않음
+
+        // when
+        int updated = paymentRepository.expireReadyBefore(EXPIRE_BEFORE);
+        entityManager.clear(); // 영속성 컨텍스트를 비워 DB에서 다시 읽음
+
+        // then
+        assertThat(updated).isZero();
+        assertThat(paymentRepository.findById(payment.getId()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.READY);
+    }
+
     // 다른 회원: 첫 회원과 같은 대학·학과로 만든다. 닉네임·이메일 해시는 유니크라 다른 테스트가 쓰지 않는 값을 쓴다
     private Long insertOtherUser() {
         return jdbcTemplate.queryForObject("""
