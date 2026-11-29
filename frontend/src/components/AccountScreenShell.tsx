@@ -23,7 +23,7 @@ export function AccountScreenShell({ title, signedOutText, onBack, onGoToLogin, 
     <div className="w-full bg-[#faecc7] border-b-2 border-[#261608] px-3 py-2 flex items-center gap-2 shrink-0 z-30">
       <button type="button" onClick={() => { soundManager.playTabSound(); onBack(); }} aria-label="캠퍼스로 돌아가기"
         className="pixel-plaque plaque-wood px-1.5 py-1 text-xs font-pixel font-bold flex items-center gap-0.5 cursor-pointer">
-        <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" /><span>뒤로</span>
+        <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" /><span>캠퍼스로</span>
       </button>
       <h1 ref={heading} tabIndex={-1} className="font-pixel text-sm font-black text-[#261608]">{title}</h1>
     </div>

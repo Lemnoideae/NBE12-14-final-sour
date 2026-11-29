@@ -92,7 +92,7 @@ export function ApiAllianceScreenPhone({
   return (
     <PhoneShell embedded={embedded}>
       <header className="bg-[#faecc7] border-b-2 border-[#261608] p-2 flex items-center gap-3 shrink-0 font-pixel text-[#261608]">
-        <button type="button" onClick={() => { soundManager.playTabSound(); onBack(); }} className={BUTTON} aria-label="이전 화면으로 돌아가기">
+        <button type="button" onClick={() => { soundManager.playTabSound(); onBack(); }} className={BUTTON} aria-label="뒤로가기">
           <ChevronLeft className="w-4 h-4 inline" aria-hidden="true" /> 뒤로
         </button>
         <h1 className="text-sm font-black">연합</h1>

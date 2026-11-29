@@ -57,15 +57,21 @@ export function AdminScreenPhone({ onBack, onGoToLogin, schoolName }: AdminScree
   }
 
   // A status change opened from the abuse ranking goes back to the ranking.
-  const [back, backLabel] = view.kind === 'support' ? [() => setView({ kind: 'supports' }), '문의 목록으로 돌아가기']
-    : view.kind === 'users' && view.target ? [() => setView({ kind: 'abuse' }), '어뷰징 순위로 돌아가기']
-    : view.kind === 'home' ? [onBack, '캠퍼스로 돌아가기'] : [() => setView({ kind: 'home' }), '관리자 홈으로 돌아가기'];
+  let back = () => setView({ kind: 'home' });
+  let destination = '관리자 홈으로';
+  if (view.kind === 'support') {
+    back = () => setView({ kind: 'supports' }); destination = '문의 목록으로';
+  } else if (view.kind === 'users' && view.target) {
+    back = () => setView({ kind: 'abuse' }); destination = '어뷰징 순위로';
+  } else if (view.kind === 'home') {
+    back = onBack; destination = '캠퍼스로';
+  }
 
   return (
     <PhoneShell>
       <header className="bg-[#faecc7] border-b-2 border-[#261608] p-2 flex items-center gap-3 shrink-0 font-pixel text-[#261608]">
-        <button type="button" onClick={() => { soundManager.playTabSound(); back(); }} className={BUTTON} aria-label={backLabel}>
-          <ChevronLeft className="w-4 h-4 inline" aria-hidden="true" /> 뒤로
+        <button type="button" onClick={() => { soundManager.playTabSound(); back(); }} className={BUTTON} aria-label={`${destination} 돌아가기`}>
+          <ChevronLeft className="w-4 h-4 inline" aria-hidden="true" /> {destination}
         </button>
         <h1 ref={heading} tabIndex={-1} className="text-sm font-black">{TITLE[view.kind]}</h1>
       </header>

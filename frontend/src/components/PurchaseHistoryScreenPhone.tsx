@@ -23,7 +23,7 @@ export function PurchaseHistoryScreenPhone({ onBack, onGoToLogin }: {
     <PhoneShell>
       <header className="bg-[#faecc7] border-b-2 border-[#261608] p-2 flex items-center gap-3 shrink-0 font-pixel text-[#261608]">
         <button type="button" onClick={onBack} className={BUTTON} aria-label={`${backLabel} 돌아가기`}>
-          <ChevronLeft className="w-4 h-4 inline" aria-hidden="true" /> 뒤로
+          <ChevronLeft className="w-4 h-4 inline" aria-hidden="true" /> {backLabel}
         </button>
         <h1 className="text-sm font-black">아이템 구매 내역</h1>
       </header>
