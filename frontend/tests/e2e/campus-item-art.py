@@ -74,7 +74,7 @@ def check_image(container, size):
 def open_stats(page, desktop):
     if desktop:
         return page.get_by_role('complementary', name='학교 패널').get_by_role('tabpanel', name='상세')
-    page.get_by_test_id('campus-stats-button').tap()
+    page.get_by_test_id('clicker-summary-bar').tap()
     return page.get_by_role('dialog', name='상세 스탯')
 
 

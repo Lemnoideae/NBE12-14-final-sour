@@ -19,6 +19,7 @@ import { RankingsView } from './components/RankingsView';
 import { ShopView } from './components/ShopView';
 import { ShopScreenPhone } from './components/ShopScreenPhone';
 import { CampusMapView } from './components/CampusMapView';
+import { ClickerSummaryBar } from './components/ClickerSummaryBar';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { SpriteSheetViewer } from './components/SpriteSheetViewer';
 import { RankingScreenPhone } from './components/RankingScreenPhone';
@@ -876,6 +877,11 @@ function AppContent() {
               }
               previewBar={<>
                 {centerTab === 'campus' && campusClicks.library && <LibraryBonusControl control={campusClicks.library} />}
+                {!wideCampus && centerTab === 'campus' && <ClickerSummaryBar
+                  level={clicker.level} power={clicker.power} contribution={myContribution}
+                  canUpgrade={clicker.api?.canUpgrade ?? false}
+                  onClick={() => { setIsStatsSheetOpen(true); soundManager.playTabSound(); }}
+                />}
                 {!wideCampus && <ChatPreviewBar
                   latestSender={API_MODE === 'api' ? '교내 채팅' : '새벽코딩러'}
                   latestMessage={API_MODE === 'api' ? '열어서 대화하기' : '도서관 앞 클릭 모임 ㄱㄱ'}
@@ -975,7 +981,7 @@ function AppContent() {
                       soundManager.playTabSound();
                     }}
                     showGuestbookBoard={true}
-                    onOpenStats={() => wideCampus ? setSchoolPanelTab('detail') : setIsStatsSheetOpen(true)}
+                    showStatsButton={false}
                     tapPrompt={wideCampus ? '클릭!' : '터치!'}
                     fill
                   />

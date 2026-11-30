@@ -197,10 +197,10 @@ try {
   await touch('[title="채팅창 열기"]');
   await waitFor(`!!document.querySelector('dialog[open]')`);
   await fill('[aria-label="채팅 메시지"]', '가로 회전 중 작성');
-  await evaluate(`window.__m6Dialog = document.querySelector('dialog[open]'); window.__m6Contribution = document.querySelector('[data-testid="campus-stats-button"]').getAttribute('aria-label')`);
+  await evaluate(`window.__m6Dialog = document.querySelector('dialog[open]'); window.__m6Contribution = document.querySelector('[data-testid="clicker-summary-bar"]').getAttribute('aria-label')`);
   for (const [width, height] of [[844, 390], [390, 844]]) {
     await viewport(width, height);
-    assert.equal(await evaluate(`document.querySelector('dialog[open]') === window.__m6Dialog && document.querySelector('[aria-label="채팅 메시지"]').value === '가로 회전 중 작성' && document.querySelector('[data-testid="campus-stats-button"]').getAttribute('aria-label') === window.__m6Contribution`), true);
+    assert.equal(await evaluate(`document.querySelector('dialog[open]') === window.__m6Dialog && document.querySelector('[aria-label="채팅 메시지"]').value === '가로 회전 중 작성' && document.querySelector('[data-testid="clicker-summary-bar"]').getAttribute('aria-label') === window.__m6Contribution`), true);
   }
   await key('Escape');
   results.push({ rotation: 'same modal node, draft and contribution preserved; touch opens chat' });
