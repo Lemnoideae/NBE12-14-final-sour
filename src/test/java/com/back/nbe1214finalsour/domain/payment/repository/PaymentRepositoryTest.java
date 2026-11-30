@@ -443,6 +443,22 @@ class PaymentRepositoryTest {
         assertThat(found).isEmpty();
     }
 
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = PaymentStatus.class, names = "IN_PROGRESS", mode = EnumSource.Mode.EXCLUDE)
+    @DisplayName("IN_PROGRESS가 아닌 주문은 시각이 기준보다 이전이어도 찾지 않는다")
+    void findInProgressUpdatedBeforeIgnoresOtherStatus(PaymentStatus status) {
+        // given
+        Payment payment = paymentRepository.saveAndFlush(Payment.ready(userId, ChargeAmount.KRW_5000));
+        forceStatus(payment.getId(), status);
+        OffsetDateTime updatedAt = updatedAtOf(payment.getId());
+
+        // when
+        List<Payment> found = paymentRepository.findInProgressUpdatedBefore(updatedAt.plusSeconds(1));
+
+        // then
+        assertThat(found).isEmpty();
+    }
+
 
     // 트리거가 채운 updated_at을 읽는다. UPDATE로 바꾸면 트리거가 now()로 덮어써서, 시각을 바꾸지 않고 읽은 값으로 기준을 정한다
     private OffsetDateTime updatedAtOf(Long paymentId) {
