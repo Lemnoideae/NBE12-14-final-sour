@@ -22,18 +22,18 @@ def measurements(stage):
             return [...range.getClientRects()].every(line => inside(line, box(el)));
         };
         const labels = all(['.game-campus-label-level', '.game-campus-label-feature']);
-        const buttons = all(['.game-campus-guestbook-btn', '.game-campus-sign-btn']);
+        const buttons = all(['.game-campus-guestbook-btn']);
         const texts = all(['.game-campus-label-level .game-campus-label-text', '.game-campus-label-feature .game-campus-label-text',
-            '.game-campus-guestbook-tag span', '.game-campus-guestbook-badge', '.game-campus-sign-value']);
+            '.game-campus-guestbook-tag span', '.game-campus-guestbook-badge']);
         const corners = [...labels, ...buttons].map(box);
         return {width: rect.width, height: rect.height, labelFont: font(labels[0]),
-                titleFont: font(pick('.game-campus-sign-title')), badgeFont: font(texts[3]), valueFont: font(texts[4]),
+                badgeFont: font(texts[3]),
                 boardWidth: box(pick('.game-campus-guestbook-board')).width,
                 boardHeight: box(pick('.game-campus-guestbook-board')).height,
                 touches: buttons.every(button => box(button).width >= 44 && box(button).height >= 44),
                 cornersFit: corners.every((corner, i) => inside(corner, rect) &&
                     corners.slice(i + 1).every(other => !overlaps(corner, other))),
-                textsFit: texts.every((text, i) => inside(box(text), box(i < 2 ? labels[i] : buttons[i === 4 ? 1 : 0])) && textFits(text))};
+                textsFit: texts.every((text, i) => inside(box(text), box(i < 2 ? labels[i] : buttons[0])) && textFits(text))};
     }''')
 
 
@@ -56,8 +56,8 @@ def verify(browser, url, width, height):
         page.add_style_tag(content='.game-campus-guestbook-tags { animation: none !important; }')
         m = measurements(stage)
         assert m['touches'] and m['cornersFit'] and m['textsFit'], m
-        assert 12 <= m['labelFont'] <= 14 and 14 <= m['titleFont'] <= 18, m
-        assert min(m['badgeFont'], m['valueFont']) >= 12 and m['titleFont'] > m['labelFont'], m
+        assert 12 <= m['labelFont'] <= 14 and m['badgeFont'] >= 12, m
+        expect(stage.get_by_test_id('campus-stats-button')).to_have_count(0)
         assert m['height'] <= (m['width'] - 8) * 392 / 358 + 9, m
         # Size containment must not alter the established flex height, width or frame aspect cap.
         previous_size = stage.evaluate('''stage => {
@@ -73,15 +73,12 @@ def verify(browser, url, width, height):
             stage.evaluate("stage => Object.assign(stage.style, {flex: 'none', height: '220px'})")
             short = measurements(stage)
             assert short['width'] == m['width'] and short['height'] == 220, short
-            assert short['boardHeight'] < m['boardHeight'] and short['titleFont'] < m['titleFont'], (short, m)
+            assert short['boardHeight'] < m['boardHeight'], (short, m)
             assert short['touches'] and short['cornersFit'] and short['textsFit'], short
             stage.evaluate("stage => stage.removeAttribute('style')")
 
-        score = stage.get_by_test_id('campus-stats-contribution')
-        before = score.inner_text()
         for control, tab, dialog in [
             (stage.get_by_role('button', name='우리 학교 방명록 보기'), '방명록', '우리 학교 방명록'),
-            (stage.get_by_test_id('campus-stats-button'), '상세', '상세 스탯'),
         ]:
             activate(control)
             if desktop:
@@ -92,13 +89,11 @@ def verify(browser, url, width, height):
                 expect(sheet).to_be_visible()
                 page.keyboard.press('Escape')
                 expect(sheet).to_be_hidden()
-            expect(score).to_have_text(before)
 
         # Stress real rendered controls with worst-case data; no game score changes are needed for geometry testing.
         stage.evaluate('''stage => {
             stage.querySelector('.game-campus-label-level .game-campus-label-text').textContent = 'Lv.10 · 확장된 벽돌 교사와 아주 긴 캠퍼스 숲길';
             stage.querySelector('.game-campus-guestbook-badge').textContent = 'N 999999';
-            stage.querySelector('.game-campus-sign-value').textContent = '9223372.9T';
         }''')
         long = measurements(stage)
         assert long['touches'] and long['cornersFit'] and long['textsFit'], long
@@ -130,6 +125,6 @@ if __name__ == '__main__':
         browser = playwright.chromium.launch(executable_path=sys.argv[2] if len(sys.argv) > 2 else None)
         try:
             wide, _, narrow, _ = [verify(browser, sys.argv[1], *size) for size in [(1440, 900), (1024, 481), (320, 740), (667, 375)]]
-            assert wide['boardWidth'] > narrow['boardWidth'] and wide['titleFont'] > narrow['titleFont'], (wide, narrow)
+            assert wide['boardWidth'] > narrow['boardWidth'], (wide, narrow)
         finally:
             browser.close()

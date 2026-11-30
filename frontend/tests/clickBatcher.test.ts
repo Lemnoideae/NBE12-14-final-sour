@@ -4,12 +4,14 @@ import { test } from 'node:test';
 import { CLICK_BATCH_WINDOW_MS, MAX_CLICK_BATCH_SIZE, submitClicks, type ClickCoordinates, type ClickRequest, type ClickResponse } from '../src/api/clicks';
 import { createApiClient } from '../src/api/client';
 import { ApiError } from '../src/api/errors';
-import { createClickBatcher, DAMAGE_SLOT_FRESH_MS, type ClickBatchSnapshot, type DamageSlots } from '../src/utils/clickBatcher';
+import { clickTapPoints, clickTapPointsWith, createClickBatcher, DAMAGE_SLOT_FRESH_MS, estimateTap, type ClickBatchSnapshot, type DamageSlots } from '../src/utils/clickBatcher';
 
 const response: ClickResponse = {
   acceptedClicks: 2, earnedScore: 4, multiplier: 1, myContribScore: 14,
   university: { id: 1, totalScore: 104, rank: 3, logoUrl: 'tempUrl' },
-  department: { id: 7, totalScore: 24 }, schoolClicksLastSecond: 5, libraryBonus: false, criticalIndex: [], damageRateIndex: [],
+  // Java ClickResponse 필드 순서 그대로 (아래 계약 센서가 순서까지 비교한다)
+  department: { id: 7, totalScore: 24 }, schoolClicksLastSecond: 5, schoolAttacksLastSecond: 1, schoolAssistsLastSecond: 2,
+  libraryBonus: false, criticalIndex: [], damageRateIndex: [], second: 1_795_852_440,
 };
 const network = () => new ApiError({ kind: 'network', code: 'CLIENT_NETWORK_ERROR', status: null });
 
@@ -574,4 +576,16 @@ test('크리티컬·배율: 공격처럼 비율을 넘긴 탭은 응답 뒤 다�
   release(withSlots([0]));
   await f.advance(0);
   assert.equal(f.controller.getSnapshot().pendingScore, 7, '0번 칸 130% × 2배 × 0.3 = 7.8');
+});
+
+test('아이템 배율이 있으면 탭 점수는 기본 점수 × 배율을 내림한다 (ClickService)', () => {
+  const slots: DamageSlots = { criticalIndex: [0], damageRateIndex: [110, 70] };
+  // 치명타: 3 × 110% × 2 = 6.6 → ×1.2 = 7.92 → 7
+  assert.equal(estimateTap(3, slots, 0, clickTapPointsWith(1.2)).points, 7);
+  // 일반: 3 × 70% = 2.1 → ×2 = 4.2 → 4 (배율 없이는 2)
+  assert.equal(estimateTap(3, slots, 1, clickTapPointsWith(2)).points, 4);
+  assert.equal(estimateTap(3, slots, 1).points, 2);
+  // 100 × 1.1처럼 부동소수 오차가 나는 값도 1점을 잃지 않는다
+  assert.equal(clickTapPointsWith(1.1)(10_000), 110);
+  assert.equal(clickTapPointsWith(1), clickTapPoints);
 });

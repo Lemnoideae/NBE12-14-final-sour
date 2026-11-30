@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { useSoundSettings } from '../hooks/useSoundSettings';
 import { isAudible } from '../utils/audioSettings';
 import { SoundSettingsPopover } from './SoundSettingsPopover';
-import { ArrowLeft, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, Info, Volume2, VolumeX } from 'lucide-react';
 import { RANK_TREND_TONE, rankTrend } from './RankingParts';
 import { soundManager } from '../utils/sound';
 import { SharedImage } from './SharedImage.tsx';
@@ -42,6 +42,8 @@ interface TopHUDProps {
   mode?: 'mine' | 'visit';
   /** Visit mode: back to the map, left of the badge. */
   onBack?: () => void;
+  /** Service visit HUD: open the visited school's information. */
+  onOpenSchoolInfo?: () => void;
 }
 
 /** Keeps a portalled panel aligned with its trigger and handles light dismissal. */
@@ -126,6 +128,7 @@ export const TopHUD: React.FC<TopHUDProps> = ({
   onOpenMap,
   mode = 'mine',
   onBack,
+  onOpenSchoolInfo,
 }) => {
   const sound = useSoundSettings();
   const [open, setOpen] = useState(false);
@@ -151,7 +154,7 @@ export const TopHUD: React.FC<TopHUDProps> = ({
       <div className="flex items-center justify-between gap-1.5 border-b-2 border-[#261608]/20 pb-1.5 mb-1.5">
         {/* Left: Square Pixel Badge & School Name */}
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          {visiting && (
+          {visiting && !onOpenSchoolInfo && (
             <button
               type="button"
               onClick={() => {
@@ -165,6 +168,19 @@ export const TopHUD: React.FC<TopHUDProps> = ({
               <ArrowLeft className="w-3.5 h-3.5" />
             </button>
           )}
+          {onOpenSchoolInfo ? (
+            <h1 aria-label={schoolName} className="min-w-0 flex-1 font-pixel text-sm font-bold text-[#261608] leading-none">
+              <button type="button" onClick={onOpenSchoolInfo} aria-label={`${schoolName} 학교 정보 보기`}
+                className="min-h-11 w-full min-w-0 flex items-center gap-1 text-left cursor-pointer">
+                <span style={{ backgroundColor: schoolBadgeColor }} className="w-7 h-7 shrink-0 border-2 border-[#261608] shadow-[1px_1px_0px_#261608] flex items-center justify-center">
+                  <SharedImage target={{ type: 'school', id: schoolId }} name={schoolName} fallback={schoolInitial ?? schoolName.charAt(0)} className="w-full h-full font-pixel font-black text-white text-sm" />
+                </span>
+                <span data-testid="visit-tag" aria-hidden="true" className="shrink-0 font-pixel text-xs font-bold text-[#fef08a] bg-[#0284c7] border border-[#261608] px-1 leading-tight">방문 중</span>
+                <span className="min-w-0 flex-1"><MarqueeText text={schoolName} /></span>
+                <Info className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </button>
+            </h1>
+          ) : <>
           {/* Simple square pixel badge showing "한" in white on solid blue (#0284c7) */}
           <div title={`${schoolName} · ${schoolRegion}`} style={{ backgroundColor: schoolBadgeColor }} className="w-7 h-7 shrink-0 border-2 border-[#261608] shadow-[1px_1px_0px_#261608] flex items-center justify-center">
             <SharedImage target={{ type: 'school', id: schoolId }} name={schoolName} fallback={schoolInitial ?? schoolName.charAt(0)} className="w-full h-full font-pixel font-black text-white text-sm" />
@@ -186,6 +202,7 @@ export const TopHUD: React.FC<TopHUDProps> = ({
               <MarqueeText text={schoolName} />
             </h1>
           </div>
+          </>}
         </div>
 
         {/* Right: Campus Level "Lv.4" & Sound Toggle */}

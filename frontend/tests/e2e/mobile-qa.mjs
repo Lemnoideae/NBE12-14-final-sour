@@ -182,13 +182,9 @@ try {
     await checkSheet('[title="채팅창 열기"]', '채팅', width, height);
     await checkSheet('[title="우리 학교 방명록 보기"]', '우리 학교 방명록', width, height);
     await button('지도');
-    const header = await evaluate(`[...document.querySelectorAll('[data-game-main] button')].map(b => {
-      const s = getComputedStyle(b), r = b.getBoundingClientRect();
-      return { text:b.textContent.trim(), height:r.height, singleLine:parseFloat(s.lineHeight)+parseFloat(s.paddingTop)+parseFloat(s.paddingBottom)+parseFloat(s.borderTopWidth)+parseFloat(s.borderBottomWidth) };
-    })`);
-    assert.deepEqual(header.map(b => b.text), ['전국 지도', '돌아가기']);
-    for (const b of header) assert.ok(b.height <= b.singleLine + 1, `Header wrapping: ${JSON.stringify(b)}`);
-    results.push({ width, height, screens: 9, sheets: 'native keyboard / focus / bounds passed', header });
+    const region = await evaluate(`document.querySelector('[data-testid="map-area"]').dataset.region`);
+    assert.equal(region, '전체');
+    results.push({ width, height, screens: 9, sheets: 'native keyboard / focus / bounds passed', region });
   }
 
   await viewport(390, 844);
@@ -197,10 +193,10 @@ try {
   await touch('[title="채팅창 열기"]');
   await waitFor(`!!document.querySelector('dialog[open]')`);
   await fill('[aria-label="채팅 메시지"]', '가로 회전 중 작성');
-  await evaluate(`window.__m6Dialog = document.querySelector('dialog[open]'); window.__m6Contribution = document.querySelector('[data-testid="campus-stats-button"]').getAttribute('aria-label')`);
+  await evaluate(`window.__m6Dialog = document.querySelector('dialog[open]'); window.__m6Contribution = document.querySelector('[data-testid="clicker-summary-bar"]').getAttribute('aria-label')`);
   for (const [width, height] of [[844, 390], [390, 844]]) {
     await viewport(width, height);
-    assert.equal(await evaluate(`document.querySelector('dialog[open]') === window.__m6Dialog && document.querySelector('[aria-label="채팅 메시지"]').value === '가로 회전 중 작성' && document.querySelector('[data-testid="campus-stats-button"]').getAttribute('aria-label') === window.__m6Contribution`), true);
+    assert.equal(await evaluate(`document.querySelector('dialog[open]') === window.__m6Dialog && document.querySelector('[aria-label="채팅 메시지"]').value === '가로 회전 중 작성' && document.querySelector('[data-testid="clicker-summary-bar"]').getAttribute('aria-label') === window.__m6Contribution`), true);
   }
   await key('Escape');
   results.push({ rotation: 'same modal node, draft and contribution preserved; touch opens chat' });

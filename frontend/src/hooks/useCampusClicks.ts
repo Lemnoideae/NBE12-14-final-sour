@@ -6,8 +6,11 @@ import { isClickLimitError, requiresClickVerification } from '../api/abuse';
 import { errorMessage } from '../api/errors';
 import { selectByMode } from '../api/mode';
 import { rankingKeys } from '../api/rankings';
+import { useMapUniversities } from '../api/map';
+import { libraryProximity, selectLibraryDisplay, type LibraryProximity, type LibraryDisplay } from '../utils/libraryDistance';
 import { userKeys, useMyInfo, type MyInfo } from '../api/users';
-import { createClickBatcher, type ClickBatchSnapshot } from '../utils/clickBatcher';
+import { clickTapPointsWith, createClickBatcher, type ClickBatchSnapshot } from '../utils/clickBatcher';
+import { cachedItemMultiplier } from '../api/items';
 import { createClickLocation, type ClickLocationSnapshot } from '../utils/clickLocation';
 import { activityHubFor } from '../utils/universityActivity';
 import { useMockGame } from './useMockGame';
@@ -20,9 +23,12 @@ export interface ClickUpgradeGate {
 
 export interface LibraryClickControl {
   location: ClickLocationSnapshot;
-  request: () => void;
-  clear: () => void;
+  enabled: boolean;
+  setEnabled: (enabled: boolean) => void;
+  setActive: (active: boolean) => void;
   lastResult: Pick<ClickResponse, 'libraryBonus' | 'multiplier'> | null;
+  proximity: LibraryProximity;
+  display: LibraryDisplay;
 }
 interface CampusClicks extends ClickUpgradeGate {
   library: LibraryClickControl | null;
@@ -36,6 +42,8 @@ interface CampusClicks extends ClickUpgradeGate {
   botCheck: { open: boolean; onOpen: () => void; onClose: () => void; onVerified: () => void } | null;
   /** API mode: other students' click estimates from click responses (SCRUM-159). Null keeps the mock polling. */
 }
+/** ClickService.LIBRARY_MULTIPLIER: a click from inside the school library. */
+export const LIBRARY_MULTIPLIER = 1.2;
 const noPendingScore = () => 0;
 const notSending = () => false;
 const EMPTY_BATCH: ClickBatchSnapshot = { pendingClicks: 0, pendingScore: 0, sending: false, error: null, recoverable: false, restoring: false, locked: false };
@@ -65,17 +73,27 @@ export function useApiCampusClicks(): CampusClicks {
   const userId = signedIn ? me?.id : undefined;
   const location = useMemo(() => createClickLocation(), [client, userId]);
   const locationSnapshot = useSyncExternalStore(location.subscribe, location.getSnapshot, location.getSnapshot);
-  const [libraryResult, setLibraryResult] = useState<LibraryClickControl['lastResult']>(null);
+  const [libraryState, setLibraryState] = useState<{ value: NonNullable<LibraryClickControl['lastResult']>; epoch: number } | null>(null);
+  const map = useMapUniversities({ enabled: locationSnapshot.enabled && userId !== undefined, poll: false });
+  const school = map.data?.find((entry) => entry.universityId === me?.university.id);
+  const proximity = libraryProximity(locationSnapshot.coordinates, school);
+  // The server's library answer for the current location; null once the location stops or changes.
+  const libraryResult = locationSnapshot.status === 'ready' && libraryState?.epoch === locationSnapshot.epoch ? libraryState.value : null;
+  const display = selectLibraryDisplay(locationSnapshot.enabled, locationSnapshot.status === 'ready', proximity, libraryResult);
   useEffect(() => () => location.clear(), [location]);
 
   useEffect(() => {
-    setLibraryResult(null);
+    setLibraryState(null);
     if (userId === undefined) return;
     // Own batches of a previous member or session must not be subtracted from this one's counts.
     const activity = activityHubFor(client);
     activity.clearOwn();
+    const sentEpochs = new Map<string, number>();
     const controller = createClickBatcher({
-      send: (body) => submitClicks(client, body),
+      send: (body) => {
+        if (!sentEpochs.has(body.submissionId)) sentEpochs.set(body.submissionId, location.getSnapshot().epoch);
+        return submitClicks(client, body);
+      },
       // A server without the fields (older deploy) leaves every tap at base power instead of failing.
       getSlots: (response) => (Array.isArray(response.criticalIndex) && Array.isArray(response.damageRateIndex) ? response : null),
       getCoordinates: location.getCoordinates,
@@ -84,7 +102,11 @@ export function useApiCampusClicks(): CampusClicks {
         setRecoveryNotice(null);
         // A school ranking requested before this answer reads an older total; drop it so it cannot land after (SCRUM-188).
         void queryClient.cancelQueries({ queryKey: rankingKeys.mySchool(userId) });
-        setLibraryResult({ libraryBonus: response.libraryBonus, multiplier: response.multiplier });
+        const epoch = sentEpochs.get(request.submissionId);
+        sentEpochs.delete(request.submissionId);
+        if (request.latitude !== undefined && epoch !== undefined && epoch === location.getSnapshot().epoch && location.getCoordinates()) {
+          setLibraryState({ value: { libraryBonus: response.libraryBonus, multiplier: response.multiplier }, epoch });
+        }
         // My school's previous second comes with the answer, so the campus poll skips its own request for now.
         // This batch is in the current second on the server: record it only after reporting the previous one.
         activity.report(response.university.id, {
@@ -112,7 +134,7 @@ export function useApiCampusClicks(): CampusClicks {
       if (client.session.getState().status === 'signed-in') return;
       controller.dispose();
       location.clear();
-      setLibraryResult(null);
+      setLibraryState(null);
       if (batcher.current === controller) batcher.current = null;
       setCancelledClicks(controller.getSnapshot().pendingClicks);
       setBotCheckOpen(false);
@@ -150,12 +172,17 @@ export function useApiCampusClicks(): CampusClicks {
     // The server decided this batch's crits and damage rates in its last answer; the batcher maps the tap onto them.
     const current = queryClient.getQueryData<MyInfo>(userKeys.me);
     if (!current || current.id !== me.id) return null;
-    const estimate = batcher.current.enqueueTap(current.clicker.clickPower);
+    // The server multiplies the batch by my active item (potion) and, inside the library, by 1.2 (ClickService). Show it
+    // per tap so the score does not jump on the answer. Only the server knows the library: assume the last answer still
+    // holds while this batch will carry a fresh location. Leaving the library shows 1.2 too much until the next answer.
+    const inLibrary = libraryResult?.libraryBonus === true && location.getCoordinates() !== undefined;
+    const multiplier = cachedItemMultiplier(queryClient, me.id) * (inLibrary ? LIBRARY_MULTIPLIER : 1);
+    const estimate = batcher.current.enqueueTap(current.clicker.clickPower, clickTapPointsWith(multiplier));
     if (!estimate) return null;
     setCancelledClicks(0);
     applyApiTap(estimate.points);
     return { points: estimate.points, isCrit: estimate.isCrit };
-  }, [ready, me, applyApiTap, queryClient]);
+  }, [ready, me, applyApiTap, queryClient, libraryResult, location]);
 
   const beginUpgrade = useCallback(() => batcher.current?.acquireIdleLock() ?? null, []);
   const retryLimited = useCallback(() => {
@@ -191,7 +218,7 @@ export function useApiCampusClicks(): CampusClicks {
   };
   return {
     tap, notice: getNotice(), getPendingScore, isSending,
-    library: userId === undefined ? null : { location: locationSnapshot, request: location.request, clear: location.clear, lastResult: libraryResult },
+    library: userId === undefined ? null : { location: locationSnapshot, enabled: locationSnapshot.enabled, setEnabled: location.setEnabled, setActive: location.setActive, lastResult: libraryResult, proximity, display },
     upgradeBlocked: snapshot.pendingClicks > 0 || snapshot.locked,
     beginUpgrade,
     retryLimited: canRetryLimited ? retryLimited : null,

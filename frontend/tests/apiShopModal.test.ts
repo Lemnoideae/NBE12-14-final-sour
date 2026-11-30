@@ -150,7 +150,8 @@ test('구매 요청 중 상점을 닫아도 응답을 처리하고 다시 연 �
   } }, { status: 201 })); });
   fireEvent.click(opener);
   const reopened = await screen.findByRole('dialog', { name: '캠퍼스 잡화점' });
-  assert.ok(await within(reopened).findByText(/아메리카노 구매 완료/));
+  await within(reopened).findByText('보유 기여도 750점');
+  assertAbsent(within(reopened).queryByText(/아메리카노 구매 완료/));
 });
 
 test('상점 기여도 심볼과 구매 내역 왕복, 닫은 뒤 초점 복귀', async () => {

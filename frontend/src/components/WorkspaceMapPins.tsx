@@ -25,11 +25,13 @@ const pinCenter = (point: Point) => ({
 });
 
 /** Fit visible controls in CSS pixels without changing the image transform or the underlying school points. */
-export function WorkspaceMapPins({ pins, hint, selectedId, onSelect }: {
+export function WorkspaceMapPins({ pins, hint, selectedId, onSelect, onVisit }: {
   pins: readonly WorkspacePin[];
   hint: string;
   selectedId?: SchoolId;
   onSelect: (id: SchoolId) => void;
+  /** Region maps: a double click visits; the clicks before it have already selected the row (plan §5-3). */
+  onVisit?: (id: SchoolId) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [placed, setPlaced] = useState<ReturnType<typeof placeWorkspaceMapPins>>();
@@ -105,7 +107,8 @@ export function WorkspaceMapPins({ pins, hint, selectedId, onSelect }: {
           onBlur={() => setFocused(undefined)}
           onPointerEnter={(event) => { if (event.pointerType === 'mouse') { setHovered(school.id); setDismissed(false); } }}
           onPointerLeave={() => setHovered(undefined)}
-          onClick={() => { soundManager.playTabSound(); onSelect(school.id); }}>
+          onClick={() => { soundManager.playTabSound(); onSelect(school.id); }}
+          onDoubleClick={onVisit && (() => onVisit(school.id))}>
           <SchoolBadge school={school} className="game-map-pin-logo" />
           {highlighted && <span className="game-map-pin-medal" aria-hidden="true">{school.rank}</span>}
           {highlighted && <span className="game-map-pin-rank" data-pin-id={school.id} style={platePosition(layout?.rank, layout?.logo)}>

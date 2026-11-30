@@ -128,7 +128,7 @@ test('구매 확인 중 자동 갱신을 멈추고 닫으면 다시 3초마다 �
       await advance(1000);
       assert.equal(reads(), before);
       assert.equal(button.disabled, false);
-      assert.ok(screen.getByText('구매 확인 중 갱신 멈춤'));
+      assertAbsent(screen.queryByText('구매 확인 중 갱신 멈춤'));
     }
     fireEvent(dialog, new dom.window.Event('close'));
     await advance(1);
@@ -149,9 +149,9 @@ test('구매 확인 중 수동 새로 고침은 계속 조회한다', async (t) 
   }); };
   try {
     await advance(1); confirm();
-    assert.ok(screen.getByText('구매 확인 중 갱신 멈춤'));
+    assertAbsent(screen.queryByText('구매 확인 중 갱신 멈춤'));
     const before = reads();
-    fireEvent.click(screen.getByRole('button', { name: '새로 고침', hidden: true }));
+    act(() => latest.reloadEffect());
     await advance(1);
     assert.equal(reads(), before + 1);
     await advance(5000);
@@ -173,6 +173,8 @@ test('자동 갱신은 효과 줄을 유지하고 확인 문구를 표시하지 
   };
   await advance(1);
   const row = screen.getByText(/서버 커피 · 서버 배율/).closest('p');
+  assertAbsent(screen.queryByRole('button', { name: '새로 고침' }));
+  assertAbsent(screen.queryByText(/3초마다 갱신|갱신 중…|구매 확인 중 갱신 멈춤|최종 배율과 점수는 클릭 전송 시점/));
   for (let i = 0; i < 3; i++) {
     hold = true;
     await advance(3000);
@@ -219,7 +221,7 @@ test('첫 조회와 수동 조회는 확인 문구와 마지막 효과를 독립
   await waitFor(() => assert.ok(screen.getByText(/서버 커피 · 서버 배율/)));
   const row = screen.getByText(/서버 커피 · 서버 배율/).closest('p');
   delayed = true;
-  fireEvent.click(screen.getByRole('button', { name: '새로 고침' }));
+  act(() => latest.reloadEffect());
   await waitFor(() => assert.ok(screen.getByText('적용 효과를 확인하는 중…')));
   assert.equal(screen.getByText(/서버 커피 · 서버 배율/).closest('p') === row, true);
   await act(async () => release(ok(EFFECT)));
@@ -234,7 +236,7 @@ test('효과 교체와 없음은 줄을 바꾸고 일치하는 음료 그림만 
   await waitFor(() => assert.ok(screen.getByText('활성 효과 없음')));
   const empty = screen.getByText('활성 효과 없음');
   effect = { ...EFFECT, name: coffee.name };
-  fireEvent.click(screen.getByRole('button', { name: '새로 고침' }));
+  act(() => latest.reloadEffect());
   await waitFor(() => assert.ok(screen.getByText(/아메리카노 · 서버 배율/)));
   const row = screen.getByText(/아메리카노 · 서버 배율/).closest('p')!;
   assert.equal(row === empty, false);
@@ -242,12 +244,12 @@ test('효과 교체와 없음은 줄을 바꾸고 일치하는 음료 그림만 
   assert.ok(image); assert.match(image.getAttribute('src') ?? '', /asset/);
   assert.equal(image.getAttribute('width'), '24'); assert.equal(image.getAttribute('height'), '24');
   effect = { ...EFFECT, itemId: 999, name: '알 수 없는 물약' };
-  fireEvent.click(screen.getByRole('button', { name: '새로 고침' }));
+  act(() => latest.reloadEffect());
   await waitFor(() => assert.ok(screen.getByText(/알 수 없는 물약 · 서버 배율/)));
   const other = screen.getByText(/알 수 없는 물약 · 서버 배율/).closest('p')!;
   assert.equal(other === row, false); assertAbsent(other.querySelector('img'));
   effect = null;
-  fireEvent.click(screen.getByRole('button', { name: '새로 고침' }));
+  act(() => latest.reloadEffect());
   await waitFor(() => assert.ok(screen.getByText('활성 효과 없음')));
   assert.equal(screen.getByText('활성 효과 없음') === other, false);
 });
@@ -265,7 +267,7 @@ test('자동 조회 실패와 진행 중인 자동 조회에 합류한 수동 �
   const row = screen.getByText(/서버 커피 · 서버 배율/).closest('p');
   hold = true; await advance(3000);
   const reads = f.calls.filter((call) => call.path.endsWith('/items/me/active')).length;
-  fireEvent.click(screen.getByRole('button', { name: '새로 고침' }));
+  act(() => latest.reloadEffect());
   await advance(1);
   assert.equal(f.calls.filter((call) => call.path.endsWith('/items/me/active')).length, reads);
   assert.ok(screen.getByText('적용 효과를 확인하는 중…'));
@@ -295,9 +297,9 @@ test('공유 스케줄러는 보이는 패널 수와 무관하게 갱신하고 �
     assert.equal(reads(), 1);
     assert.equal(screen.getAllByRole('region', { name: '활성 효과 상세' }).length, 2);
     await advance(1000);
-    assert.equal(screen.getAllByText('3초마다 갱신 (2s)').length, 2);
+    assertAbsent(screen.queryByText(/3초마다 갱신/));
     await advance(1000);
-    assert.equal(screen.getAllByText('3초마다 갱신 (1s)').length, 2);
+    assertAbsent(screen.queryByText(/3초마다 갱신/));
     await advance(1000); assert.equal(reads(), 2);
     await advance(3000); assert.equal(reads(), 3);
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
@@ -308,15 +310,13 @@ test('공유 스케줄러는 보이는 패널 수와 무관하게 갱신하고 �
     await advance(1); assert.equal(reads(), 4);
     await advance(1000);
     hold = true;
-    const refresh = screen.getAllByRole('button', { name: '새로 고침' })[0];
-    fireEvent.click(refresh); fireEvent.click(refresh);
+    act(() => { latest.reloadEffect(); latest.reloadEffect(); });
     await advance(1); assert.equal(reads(), 5);
-    assert.equal(refresh.getAttribute('aria-disabled'), 'true');
-    assert.equal(screen.getAllByText('갱신 중…').length, 2);
+    assertAbsent(screen.queryByText('갱신 중…'));
     hold = false;
     await act(async () => { release(ok(null)); });
     await advance(1);
-    assert.equal(screen.getAllByText('3초마다 갱신 (3s)').length, 2);
+    assertAbsent(screen.queryByText(/3초마다 갱신/));
     await advance(2900); assert.equal(reads(), 5);
     await advance(100); assert.equal(reads(), 6);
     await act(async () => latest.purchase(COFFEE.id));
@@ -427,7 +427,10 @@ test('같은 프레임 중복 구매·클릭·강화를 막고 성공 전 차감
   await waitFor(() => assert.equal(game().contribution, 10));
   assert.equal(game().schoolScore, before.schoolScore); assert.equal(game().departmentScore, before.departmentScore); assert.equal(game().clickerId, 11);
   fireEvent.click(screen.getByRole('button', { name: '화면 전환' }));
-  await screen.findByText(/서버 커피 구매 완료/); await waitFor(() => assert.equal(latest.effect?.effect?.multiplier, 1.5));
+  await waitFor(() => assert.equal(latest.effect?.effect?.multiplier, 1.5));
+  assertAbsent(screen.queryByText(/구매 완료/));
+  assert.equal(latest.status, null);
+  assert.ok(f.calls.filter((call) => call.path.endsWith('/active')).length >= 2);
 });
 
 test('미확정 클릭은 버리지 않으며 전송 확정까지 구매를 막는다', async () => {
@@ -461,7 +464,7 @@ test('구매 201 뒤 효과 조회 실패는 성공을 유지하고 GET만 재�
   await waitFor(() => assert.match(latest.effectNotice ?? '', /확인하지 못/));
   assert.equal(game().contribution, 10); assert.equal(latest.receipt?.userItemId, 991); assert.equal(latest.reconcile, null);
   assertAbsent(screen.queryByRole('dialog')); assert.equal(latest.pending, false);
-  readFails = false; fireEvent.click(screen.getByRole('button', { name: '새로 고침' })); await ready();
+  readFails = false; act(() => latest.reloadEffect()); await ready();
   assert.equal(f.buys().length, 1); assert.ok(screen.getByText('활성 효과 없음'), '적용되지 않은 서버 효과를 구매 응답만으로 만들지 않는다');
 });
 
@@ -479,7 +482,8 @@ for (const failure of ['network', '500', 'invalid-response'] as const) {
     f.setProfile({ ...ME, totalContribScore: 10 }); f.setEffect({ ...EFFECT, expiredAt: '2030-01-01T12:01:00+09:00' });
     await act(async () => latest.reconcile!());
     await waitFor(() => assert.equal(latest.reconcile, null)); assert.equal(game().contribution, 10); assert.equal(f.buys().length, 1);
-    fireEvent.click(screen.getByRole('button', { name: '클릭' })); assert.equal(game().contribution, 17);
+    // 확인된 새 효과(×1.5)가 적용 중이라 탭 하나가 floor(7 × 1.5) = 10점
+    fireEvent.click(screen.getByRole('button', { name: '클릭' })); assert.equal(game().contribution, 20);
   });
 }
 
@@ -489,10 +493,11 @@ test('효과 조회 실패 중에는 교체 기준이 없으므로 새 구매를
   await act(async () => latest.purchase(COFFEE.id)); assert.equal(f.buys().length, 0);
 });
 
-test('구매 후 배율을 클라이언트에서 중복 곱하지 않고 배치 전체 floor 결과로 보정한다', async () => {
+test('구매 후 탭마다 서버 배율을 곱해 낙관 반영하고, 응답이 오면 배치 전체 floor 결과로 보정한다', async () => {
   const f = mount(); await ready(); buy(); await waitFor(() => assert.equal(latest.effect?.effect?.multiplier, 1.5));
   fireEvent.click(screen.getByRole('button', { name: '클릭' })); fireEvent.click(screen.getByRole('button', { name: '클릭' }));
-  assert.equal(game().contribution, 24, '낙관 값은 실제 기본 세기 7점만 2회 더한다');
+  // 탭마다 floor(7 × 1.5) = 10점. 서버는 배치 합계를 내림하므로 floor(14 × 1.5) = 21점으로 1점 더 많다
+  assert.equal(game().contribution, 30, '낙관 값은 기본 세기 7점에 배율 1.5를 곱해 탭마다 내림한다');
   await waitFor(() => assert.equal(game().contribution, 31), { timeout: 2500 });
   assert.equal(f.buys().length, 1); assert.equal(game().schoolScore, 121); assert.equal(game().departmentScore, 41);
 });

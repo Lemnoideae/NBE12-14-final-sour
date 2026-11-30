@@ -57,6 +57,8 @@ export interface MapSceneProps {
   regionSchools: readonly SchoolView[];
   selectedSchoolId?: SchoolId;
   onSelectSchool: (schoolId: SchoolId) => void;
+  /** Panel region maps: double-clicking a school marker visits it (plan §5-3). */
+  onVisitSchool?: (schoolId: SchoolId) => void;
   embedded: boolean;
 }
 

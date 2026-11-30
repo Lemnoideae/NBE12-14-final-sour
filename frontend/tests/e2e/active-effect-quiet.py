@@ -57,22 +57,11 @@ def run(browser, url, width, view, out):
       return samples;
     }''')
     assert len(samples) == 48 and all(s['row'] and not s['checking'] for s in samples), samples
-    # Observe manual checking via the browser even while the route handler sleeps.
-    page.evaluate('''panel => {
-      window.manualSeen = false;
-      const observer = new MutationObserver(() => {
-        if (panel.textContent.includes('적용 효과를 확인하는 중…')) window.manualSeen = true;
-      });
-      observer.observe(panel, {subtree: true, childList: true, characterData: true});
-      window.manualObserver = observer;
-    }''', panel.element_handle())
-    panel.get_by_role('button', name='새로 고침').click()
-    page.wait_for_timeout(700)
-    assert page.evaluate('window.manualSeen')
-    assert not panel.get_by_text('적용 효과를 확인하는 중…').count()
-    page.evaluate('window.manualObserver.disconnect()')
+    expect(panel.get_by_role('button', name='새로 고침')).to_have_count(0)
+    expect(panel.get_by_text('3초마다 갱신', exact=False)).to_have_count(0)
+    expect(panel.get_by_text('최종 배율과 점수는', exact=False)).to_have_count(0)
     result = {'width': width, 'view': view, 'samples': samples,
-              'request_gaps_seconds': [round(b-a, 3) for a, b in zip(hits, hits[1:], strict=False)], 'manual_seen': True}
+              'request_gaps_seconds': [round(b-a, 3) for a, b in zip(hits, hits[1:], strict=False)]}
     if view == 'shop':
         root.get_by_role('button', name='아메리카노 구매 선택').click()
         dialog = page.get_by_role('dialog', name='구매 확인 · 아메리카노')

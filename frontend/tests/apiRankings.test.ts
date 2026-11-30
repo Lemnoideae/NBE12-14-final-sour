@@ -305,6 +305,21 @@ test('명예의 전당은 실제 순위로 그룹화하고 현재 명패의 ID�
   });
   const view = render(hall(rows));
   assert.deepEqual(screen.getAllByRole('heading', { level: 3 }).map(node => node.textContent), ['공동 1위', '3위']);
+  const previous = screen.getByRole('button', { name: '1위 이전' });
+  const next = screen.getByRole('button', { name: '1위 다음' });
+  const toggle = screen.getByRole('button', { name: /^1위 (일시정지|재생)$/ });
+  for (const button of [previous, next, toggle]) {
+    assert.equal(button.textContent?.trim(), '');
+    assert.equal(button.querySelector('svg')?.getAttribute('aria-hidden'), 'true');
+    assert.equal(button.hasAttribute('title'), false);
+    assert.equal(button.hasAttribute('aria-pressed'), false);
+  }
+  const initialName = toggle.getAttribute('aria-label');
+  fireEvent.click(toggle);
+  assert.notEqual(toggle.getAttribute('aria-label'), initialName);
+  assert.equal(toggle.hasAttribute('title'), false);
+  assert.equal(toggle.textContent?.trim(), '');
+  assert.equal(toggle.querySelector('svg')?.getAttribute('aria-hidden'), 'true');
   assertAbsent(screen.queryByRole('button', { name: '3위 다음' }));
   fireEvent.click(screen.getByRole('button', { name: '1위 다음' }));
   assertAbsent(screen.queryByRole('button', { name: `${first.name} 학교 메뉴` }));

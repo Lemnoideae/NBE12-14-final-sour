@@ -54,14 +54,9 @@ def verify_back_and_guestbook(page, activate, guestbook_reads, touch, height):
         assert page.locator('[data-phone-shell="full"]').evaluate('shell => Math.abs(shell.getBoundingClientRect().bottom - innerHeight) <= 1')
 
     activate(page.get_by_role('button', name='우리 학교 방명록 보기'))
-    refresh = page.get_by_role('button', name='방명록 새로고침', exact=True)
-    expect(refresh).to_be_enabled()
-    expect(refresh.locator('svg[aria-hidden="true"]')).to_be_visible()
+    expect(page.get_by_role('button', name='방명록 새로고침', exact=True)).to_have_count(0)
+    expect(page.get_by_text('불러온 글 0개')).to_be_visible()
     assert guestbook_reads == ['GET']
-    with page.expect_response(lambda response: urlsplit(response.url).path.endswith('/universities/8/guestbooks')):
-        activate(refresh)
-    expect(refresh).to_be_enabled()
-    assert guestbook_reads == ['GET', 'GET']
     if touch:
         activate(page.get_by_role('button', name='방명록 닫기'))
 
@@ -270,7 +265,7 @@ def verify(browser, url, width, height, touch=False, tools=False):
         activate(menu.get_by_role('button', name='로그아웃', exact=True))
         expect(trigger).to_have_count(0)
         assert writes == ['POST', 'POST']
-        print(f'PASS {width}×{height}: brand, typography, menu, campus return, guestbook refresh and logout')
+        print(f'PASS {width}×{height}: brand, typography, menu, campus return, guestbook and logout')
         return before['fontFamily']
     finally:
         page.close()

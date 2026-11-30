@@ -23,13 +23,14 @@ for (const [key, value] of Object.entries({
 })) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 
 const { default: App } = await import('../src/App');
-const { render, cleanup, fireEvent, screen, within } = await import('@testing-library/react');
+const { render, cleanup, fireEvent, screen, within, waitFor, act } = await import('@testing-library/react');
 const { ApiProvider } = await import('../src/api/ApiProvider');
 const { createApiClient } = await import('../src/api/client');
 const { createQueryClient } = await import('../src/api/queryClient');
 const { userKeys } = await import('../src/api/users');
 const { soundManager } = await import('../src/utils/sound');
 const { GameProfileBar, adminMenuVisible } = await import('../src/components/GameProfileBar');
+const { MOBILE_DEVICE_QUERY } = await import('../src/utils/deviceMode');
 soundManager.enabled = false;
 after(() => { assets.deregister(); dom.window.close(); });
 
@@ -68,6 +69,62 @@ test('도구 빌드 ADMIN 프로필에서도 관리자 항목이 비밀번호와
       ['내 정보', '문의', '닉네임 변경', '비밀번호 변경', '관리자 메뉴', '회원 탈퇴', '로그아웃']);
     assert.equal(menu.querySelector('hr')?.previousElementSibling?.textContent?.includes('관리자 메뉴'), true);
   } finally { cleanup(); queryClient.clear(); client.session.signOut(); }
+});
+
+test('모바일 App에서 설정·화면 전환·가시성에 따라 위치 감시와 방문 칩을 제한한다', async () => {
+  stubMatchMedia(dom.window as unknown as Window, [MOBILE_DEVICE_QUERY]);
+  Object.defineProperty(globalThis, 'isSecureContext', { configurable: true, value: true });
+  let visibility: DocumentVisibilityState = 'visible';
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
+  const watches: PositionCallback[] = []; const cleared: number[] = [];
+  Object.defineProperty(navigator, 'geolocation', { configurable: true, value: {
+    watchPosition: (success: PositionCallback) => { watches.push(success); return watches.length; },
+    clearWatch: (id: number) => { cleared.push(id); },
+  } });
+  const client = createApiClient({ fetch: (async (input) => {
+    const path = new URL(String(input), 'http://localhost').pathname.replace(/^\/api\/v1/u, '');
+    const responses: Record<string, unknown> = {
+      '/users/me': ME, '/map/universities': [{ rank: 1, universityId: 8, name: '한양대학교', logoUrl: null, totalScore: 0, latitude: 37, longitude: 127 }],
+      '/clickers': [], '/items/me/active': null,
+      '/rankings/universities': { items: [], myUniversity: null, hasNext: false, page: 0, size: 20, totalCount: 0 },
+      '/items/me/history': { items: [], hasNext: false, page: 0, size: 20, totalCount: 0 },
+    };
+    if (/^\/universities\/\d+$/u.test(path)) responses[path] = { id: Number(path.split('/').pop()), name: '부산대학교', logoUrl: null,
+      totalScore: 0, rank: 2, rankChange: null, isMyUniversity: false, isMyAlly: false, memberCount: 0, topDepartments: [], topContributors: [] };
+    return path in responses ? Response.json({ code: 'SUCCESS', message: '', data: responses[path] })
+      : Response.json({ code: 'NOT_FOUND', message: 'No test fixture' }, { status: 404 });
+  }) as typeof fetch });
+  const queryClient = createQueryClient(); client.session.signIn('test'); queryClient.setQueryData(userKeys.me, ME);
+  try {
+    render(React.createElement(ApiProvider, { client, queryClient, children: React.createElement(App) }));
+    const campus = document.querySelector<HTMLElement>('[data-game-layout="my-campus"]')!;
+    assertAbsent(within(campus).queryByRole('switch', { name: /도서관/ }));
+    document.querySelector('summary')!.click(); fireEvent.click(screen.getByRole('button', { name: '내 정보' }));
+    fireEvent.click(await screen.findByRole('switch', { name: /도서관/ }));
+    assert.equal(watches.length, 0, '설정 화면에서는 감시하지 않는다');
+    fireEvent.click(screen.getByRole('button', { name: '캠퍼스로 돌아가기' }));
+    await waitFor(() => assert.equal(watches.length, 1));
+    await act(async () => watches[0]({ coords: { latitude: 37, longitude: 127, accuracy: 10 }, timestamp: Date.now() } as GeolocationPosition));
+    await screen.findByTestId('campus-library-bonus');
+    fireEvent.click(screen.getByRole('button', { name: '순위' }));
+    await waitFor(() => assert.ok(cleared.includes(1)));
+    fireEvent.click(screen.getByRole('button', { name: '캠퍼스' }));
+    await waitFor(() => assert.equal(watches.length, 2));
+    visibility = 'hidden'; fireEvent(document, new dom.window.Event('visibilitychange'));
+    await waitFor(() => assert.ok(cleared.includes(2)));
+    visibility = 'visible'; fireEvent(document, new dom.window.Event('visibilitychange'));
+    await waitFor(() => assert.equal(watches.length, 3));
+    fireEvent.click(screen.getByRole('button', { name: '지도' }));
+    await screen.findByTestId('map-area');
+    fireEvent.click(await screen.findByRole('button', { name: '부산대학교 방문' }));
+    await screen.findByRole('heading', { name: '부산대학교', level: 1 });
+    assertAbsent(screen.queryByTestId('campus-library-bonus'));
+  } finally {
+    cleanup(); queryClient.clear(); client.session.signOut();
+    Reflect.deleteProperty(navigator, 'geolocation');
+    Reflect.deleteProperty(document, 'visibilityState');
+    Reflect.deleteProperty(globalThis, 'isSecureContext');
+  }
 });
 
 test('서비스 상단 바의 브랜드·장식 심볼과 내 정보의 캠퍼스 직행을 유지한다', async () => {

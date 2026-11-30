@@ -26,6 +26,11 @@ export interface TapEstimate {
  */
 export type TapPoints = (scaled: number) => number;
 export const clickTapPoints: TapPoints = (scaled) => Math.floor(scaled / 100);
+/** A campus click under an item multiplier: the server floors `base × multiplier` (ClickService). */
+export function clickTapPointsWith(multiplier: number): TapPoints {
+  // The epsilon keeps e.g. 100 × 1.1 = 110.00000000000001 or 109.99999999999999 from losing a point to float error.
+  return multiplier === 1 ? clickTapPoints : (scaled) => Math.floor((scaled * multiplier) / 100 + 1e-9);
+}
 
 /** Per-click display value; the server sums the batch before flooring, so the confirmed total can differ slightly. */
 export function estimateTap(power: number, slots: DamageSlots | null, index: number, toPoints: TapPoints = clickTapPoints): TapEstimate {

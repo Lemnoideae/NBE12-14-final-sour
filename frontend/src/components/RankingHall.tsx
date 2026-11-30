@@ -10,6 +10,7 @@ const RANKS = [1, 2, 3] as const;
 const ROTATE_MS = 3_000;
 const SYMBOL = { school: Building2, dept: GraduationCap, personal: UserRound };
 const CONTROL = 'game-hall-control pixel-plaque plaque-parchment';
+const ICON_CONTROL = `${CONTROL} game-hall-control-icon`;
 type OpenSchool = (school: RankingSchool) => void;
 
 function PlaqueContent({ row, tab }: { row: RankingBoardRow; tab: RankingTab }) {
@@ -77,11 +78,11 @@ function HallRank({ rank, tab, rows, reduced, menuOpen, openSchool }: {
       </span>}
     </div>
     {tied && <div className="game-hall-controls">
-      <button type="button" className={CONTROL} aria-label={`${rank}위 이전`} onClick={() => step(-1)}><ChevronLeft aria-hidden="true" />이전</button>
-      <button type="button" className={CONTROL} aria-label={`${rank}위 다음`} onClick={() => step(1)}><ChevronRight aria-hidden="true" />다음</button>
-      <button type="button" className={CONTROL} aria-label={`${rank}위 ${playing ? '일시정지' : '재생'}`}
+      <button type="button" className={ICON_CONTROL} aria-label={`${rank}위 이전`} onClick={() => step(-1)}><ChevronLeft aria-hidden="true" /></button>
+      <button type="button" className={ICON_CONTROL} aria-label={`${rank}위 다음`} onClick={() => step(1)}><ChevronRight aria-hidden="true" /></button>
+      <button type="button" className={ICON_CONTROL} aria-label={`${rank}위 ${playing ? '일시정지' : '재생'}`}
         onClick={() => setChoice({ reduced, play: !playing })}>
-        {playing ? <><Pause aria-hidden="true" />일시정지</> : <><Play aria-hidden="true" />재생</>}
+        {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
       </button>
     </div>}
   </li>;

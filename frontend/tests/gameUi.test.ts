@@ -254,7 +254,7 @@ test('메인 상점 → 독립 상점 → 교내 개인 순위 → 캠퍼스에�
   assert.equal(latest.state.schoolScore, initial.schoolScore);
   assert.equal(latest.state.departmentScore, initial.departmentScore);
   clickButton('캠퍼스');
-  assert.equal(screen.getByTestId('campus-stats-contribution').textContent, '17,060', '메인 스탯 버튼이 강화 뒤 보유 기여도를 보인다 (T5)');
+  assert.match(screen.getByTestId('clicker-summary-bar').textContent ?? '', /보유 기여도 17,060점/, '메인 요약 바가 강화 뒤 보유 기여도를 보인다');
   clickTestView('🏪 상점 & 강화 (Single Phone)');
   selectAndBuy('커피 한 잔');
   assert.equal(latest.state.contribution, 16940);
@@ -263,7 +263,7 @@ test('메인 상점 → 독립 상점 → 교내 개인 순위 → 캠퍼스에�
   clickButton('교내 개인');
   assert.ok(screen.getAllByText('16,940').length > 0);
   clickTestView('🎮 메인 게임 화면');
-  assert.equal(screen.getByTestId('campus-stats-contribution').textContent, '16,940');
+  assert.match(screen.getByTestId('clicker-summary-bar').textContent ?? '', /보유 기여도 16,940점/);
   assert.equal(latest.state.clickerId, 4);
   assert.equal(latest.state.activeBuff?.itemId, 'coffee');
   assert.doesNotMatch(document.body.textContent ?? '', /EXP|성장 경험치|숙련도/);
@@ -374,10 +374,9 @@ test('성장 시연 선택을 학교 점수·HUD·메인 캠퍼스 이미지에 
   clickButton('인게임으로');
   assert.ok(screen.getByRole('img', { name: '캠퍼스 Lv.1 풀밭 부지와 텐트' }));
   assert.ok(screen.getByRole('button', { name: 'Lv.1' }));
-  assert.ok(screen.getByRole('button', { name: /^상세 스탯 보기/ }));
+  assert.ok(screen.getByRole('button', { name: /^상세 스탯 열기/ }));
   clickButton('Lv.1');
-  assert.ok(screen.getByRole('group', { name: '캠퍼스 Lv.1 · 현재' }));
-  assert.equal(screen.getAllByRole('group', { name: /미해금$/ }).length, 9);
+  assert.equal(screen.getByTestId('map-area').getAttribute('data-region'), '전체');
 });
 
 test('메인 화면은 헤더·main·푸터로 나뉘고 연합·대결 진입은 하단 내비의 캠퍼스와 지도 사이에 있다 (T3, 2-1-2)', () => {
@@ -394,7 +393,8 @@ test('메인 화면은 헤더·main·푸터로 나뉘고 연합·대결 진입�
   assert.ok(nav, '하단 내비는 스크롤되는 main이 아닌 푸터에 있어야 한다');
   const labels = Array.from(nav.querySelectorAll('button')).map((b) => b.textContent?.trim());
   assert.deepEqual(labels, ['상점', '순위', '캠퍼스', '연합·대결', '지도']);
-  assert.ok(main.querySelector('[data-testid="campus-stats-button"]'), '탭 콘텐츠(캠퍼스와 스탯 버튼)는 main 안에 렌더링된다');
+  assertAbsent(main.querySelector('[data-testid="campus-stats-button"]'), '메인 캠퍼스에는 스탯 표지판이 없다');
+  assert.ok(screen.getByTestId('clicker-summary-bar'), '스탯 진입은 요약 바에 있다');
   clickButton('연합·대결');
   assert.ok(screen.getByText('소속 연합 없음'));
 });
