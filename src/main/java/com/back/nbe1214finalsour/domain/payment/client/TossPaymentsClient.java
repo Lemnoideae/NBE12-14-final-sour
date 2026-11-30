@@ -92,6 +92,15 @@ public class TossPaymentsClient {
             return rejected(failure.code(), failure.message());
         }
 
+        if (body.status().equals("EXPIRED")) {
+            // 승인 유효시간(인증 후 10분)이 지나 토스가 만료 시킨 결제. 돈이 나가지 않았음
+            return rejected("EXPIRED", "토스 결제 만료");
+        }
+        if (body.status().equals("CANCELED")){
+            // 토스에서 취소한 결제. 우리 CANCELED는 DONE에서만 전환되므로 ABORTED
+            return rejected("CANCELED", "토스 결제 취소");
+        }
+
         return unknown(null, "조회 상태: " + body.status());
     }
 
