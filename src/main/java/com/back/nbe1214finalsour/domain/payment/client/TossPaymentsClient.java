@@ -181,6 +181,9 @@ public class TossPaymentsClient {
         if (code.equals("PROVIDER_ERROR")) {
             return true; // 일시 오류
         }
+        if (code.equals("FORBIDDEN_CONSECUTIVE_REQUEST")) {
+            return true; // 반복 요청 차단. 결제 결과가 아니라 잠시 뒤 다시 하라는 뜻이다
+        }
         return false;
     }
 
