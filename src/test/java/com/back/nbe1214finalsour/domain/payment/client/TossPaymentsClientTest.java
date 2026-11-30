@@ -33,6 +33,8 @@ class TossPaymentsClientTest {
 
     private static final String URL = TossPaymentsClient.CONFIRM_URL;
     private static final String SECRET = "test-only-toss-secret-key";
+    private static final String PAYMENT_KEY = "tgen_20261128190151AbCd1";
+    private static final String LOOKUP_REQUEST_URL = "https://api.tosspayments.com/v1/payments/" + PAYMENT_KEY;
 
     private MockRestServiceServer server;
     private TossPaymentsClient client;
@@ -71,6 +73,28 @@ class TossPaymentsClientTest {
         assertThat(result.approvedAt()).isEqualTo(OffsetDateTime.parse("2026-11-27T16:00:00+09:00"));
         assertThat(result.code()).isNull();
         assertThat(result.message()).isNull();
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("결제 키 조회 결과가 DONE이면 결제수단과 승인 시각을 담은 APPROVED를 돌려준다")
+    void lookupReturnsApprovedWhenStatusDone() {
+        // given
+        // 실제 조회 응답(curl)에서 쓰는 필드만 남겼다. failure는 성공이라 null
+        String body = """
+            {"status":"DONE","method":"간편결제","approvedAt":"2026-11-28T19:03:10+09:00","failure":null}
+            """;
+        server.expect(once(), requestTo(LOOKUP_REQUEST_URL))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        // when
+        TossConfirmResult result = client.lookup(PAYMENT_KEY);
+
+        // then
+        assertThat(result.type()).isEqualTo(TossConfirmResult.Type.APPROVED);
+        assertThat(result.method()).isEqualTo("간편결제");
+        assertThat(result.approvedAt()).isEqualTo(OffsetDateTime.parse("2026-11-28T19:03:10+09:00"));
         server.verify();
     }
 

@@ -47,6 +47,10 @@ public class TossPaymentsClient {
         }
     }
 
+    public TossConfirmResult lookup(String paymentKey) {
+        return null;
+    }
+
     // 상태 코드로 먼저 나누고, 본문을 읽어 세부 분류한다
     private TossConfirmResult classify(RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse response)
             throws IOException {
