@@ -82,6 +82,16 @@ public class TossPaymentsClient {
         if (body.status().equals("DONE")) {
             return classifySuccess(body); // DONE 처리는 승인과 같다 (approvedAt이 없으면 결과 모름)
         }
+
+        if (body.status().equals("ABORTED")) {
+            Failure failure = body.failure();
+            if (failure == null) {
+                // 실패 객체 없이 오면 상태 이름이라도 남긴다
+                return rejected("ABORTED", null);
+            }
+            return rejected(failure.code(), failure.message());
+        }
+
         return unknown(null, "조회 상태: " + body.status());
     }
 
@@ -123,10 +133,6 @@ public class TossPaymentsClient {
         return new TossConfirmResult(TossConfirmResult.Type.REJECTED, null, null, code, body.message());
     }
 
-    // 결과 모름을 만든다. 같은 모양이 여러 곳에서 나와서 한 곳에 모았다
-    private TossConfirmResult unknown(@Nullable String code, @Nullable String reason) {
-        return new TossConfirmResult(TossConfirmResult.Type.UNKNOWN, null, null, code, reason);
-    }
 
     // 우리 시크릿 키 설정이 잘못됐을 때의 코드 (토스 공식 에러 목록)
     private boolean isKeyError(String code) {
@@ -159,12 +165,26 @@ public class TossPaymentsClient {
         return false;
     }
 
+    // 결과 모름을 만든다. 같은 모양이 여러 곳에서 나와서 한 곳에 모았다
+    private TossConfirmResult unknown(@Nullable String code, @Nullable String reason) {
+        return new TossConfirmResult(TossConfirmResult.Type.UNKNOWN, null, null, code, reason);
+    }
+
+    // 거절을 만든다. 조회에서 실패 상태가 여러 개라 한 곳에 모았다
+    private TossConfirmResult rejected(@Nullable String code, @Nullable String message) {
+        return new TossConfirmResult(TossConfirmResult.Type.REJECTED, null, null, code, message);
+    }
+
     // 토스 승인 요청 본문 { paymentKey, orderId, amount }
     private record ConfirmRequest(String paymentKey, String orderId, long amount) {}
 
-    // 토스 Payment 객체 중 쓰는 필드만 읽는다
+    // 토스 Payment 객체 중 쓰는 필드만 읽는다. failure는 조회에서 ABORTED일 때 채워진다
     @JsonIgnoreProperties(ignoreUnknown = true)
-    private record PaymentBody(@Nullable String status, @Nullable String method, @Nullable String approvedAt) {}
+    private record PaymentBody(@Nullable String status, @Nullable String method, @Nullable String approvedAt, @Nullable Failure failure) {}
+
+    // 토스 Payment 객체의 failure { code, message }
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record Failure(@Nullable String code, @Nullable String message) {}
 
     // 토스 에러 응답 { code, message }
     @JsonIgnoreProperties(ignoreUnknown = true)
