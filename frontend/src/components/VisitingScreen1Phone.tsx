@@ -1,6 +1,6 @@
 import type { SchoolId } from '../data/schoolIds.ts';
 import { useEffect, useState } from 'react';
-import { Trophy } from 'lucide-react';
+import { House, Map, Trophy } from 'lucide-react';
 import { API_MODE } from '../api/mode';
 import { soundManager } from '../utils/sound';
 import { formatContribution } from '../utils/formatContribution';
@@ -159,6 +159,7 @@ export function VisitCampusScreen({
         <TopHUD
           mode="visit"
           onBack={onBackToMap}
+          onOpenSchoolInfo={serviceVisit ? (embedded ? onOpenDetails : () => setIsInfoOpen(true)) : undefined}
           {...schoolHudProps(school)}
           schoolScore={school.score}
           rank={school.rank}
@@ -234,7 +235,18 @@ export function VisitCampusScreen({
         )}
 
         <GuestbookBoardButton ariaLabel={`${school.name} 방명록 보기`} onOpen={onOpenGuestbook} />
-        <CampusSignButton
+        {serviceVisit ? (
+          <div data-testid="visit-nav-buttons" className="absolute bottom-3 right-3 z-25 flex gap-1">
+            <button type="button" aria-label="지도로 돌아가기" onClick={(event) => { event.stopPropagation(); onBackToMap(); }}
+              className="pixel-plaque plaque-green min-h-11 px-2 font-pixel text-[13px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap">
+              <Map className="w-4 h-4 shrink-0" aria-hidden="true" />지도로 돌아가기
+            </button>
+            <button type="button" aria-label="내 학교로 돌아가기" onClick={(event) => { event.stopPropagation(); onBackToMySchool(); }}
+              className="pixel-plaque plaque-red min-h-11 px-2 font-pixel text-[13px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap">
+              <House className="w-4 h-4 shrink-0" aria-hidden="true" />내 학교로
+            </button>
+          </div>
+        ) : <CampusSignButton
           testId="visit-info-button"
           icon={<Trophy className="w-3 h-3" aria-hidden="true" />}
           title="학교 정보"
@@ -242,7 +254,7 @@ export function VisitCampusScreen({
           tooltip={`학교 정보 보기 · 학교 점수 ${formatScore(school.score)}`}
           ariaLabel={`학교 정보 보기, 학교 점수 ${formatScore(school.score)}`}
           onOpen={onOpenDetails ?? (() => setIsInfoOpen(true))}
-        />
+        />}
       </CampusStage>
     </GameScreenLayout>
   );
