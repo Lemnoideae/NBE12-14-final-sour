@@ -380,5 +380,22 @@ class PaymentServiceTest {
             assertThat(resolved).isEqualTo(1);
             then(paymentConfirmTxService).should().completeConfirm(ORDER_ID, METHOD, APPROVED_AT);
         }
+
+        @Test
+        @DisplayName("토스 조회 결과가 REJECTED면 토스 코드·메시지로 거절을 기록하고 확정 건수를 돌려준다")
+        void abortsRejectedOrder() {
+            // given
+            Payment payment = inProgress(ORDER_ID, PAYMENT_KEY);
+            given(paymentRepository.findInProgressUpdatedBefore(before)).willReturn(List.of(payment));
+            given(tossPaymentsClient.lookup(PAYMENT_KEY)).willReturn(new TossConfirmResult(
+                    TossConfirmResult.Type.REJECTED, null, null, "REJECT_CARD_COMPANY", "카드사에서 거절했습니다"));
+
+            // when
+            int resolved = paymentService.resolveStaleInProgressOrders();
+
+            // then
+            assertThat(resolved).isEqualTo(1);
+            then(paymentConfirmTxService).should().abortConfirm(ORDER_ID, "REJECT_CARD_COMPANY", "카드사에서 거절했습니다");
+        }
     }
 }
