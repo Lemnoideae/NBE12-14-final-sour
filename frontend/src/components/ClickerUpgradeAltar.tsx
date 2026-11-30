@@ -88,7 +88,7 @@ export function ClickerUpgradeAltar({ clicker, contribution, desktop }: {
                   <caption className="py-2">서버 클리커 레벨표 · 해당 레벨 도달 비용</caption>
                   <thead className="sticky top-0 z-10 bg-[#fdf5df]"><tr><th scope="col" className="p-2">레벨</th><th scope="col" className="p-2">클릭 세기</th><th scope="col" className="p-2">도달 비용</th></tr></thead>
                   <tbody>{api.levels.map((row) => <tr key={row.level}>
-                    <th scope="row" className="sticky left-0 bg-[#fdf5df] p-2">Lv.{row.level}</th>
+                    <th scope="row" className="sticky left-0 bg-[#fdf5df] p-2"><span className="inline-flex items-center gap-1"><ClickerArt level={row.level} size={24} />Lv.{row.level}</span></th>
                     <td className="p-2">{points(row.clickPower)}</td>
                     <td className="p-2">{points(row.requiredScore)}</td>
                   </tr>)}</tbody>
