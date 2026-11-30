@@ -436,5 +436,25 @@ class PaymentServiceTest {
             assertThat(resolved).isEqualTo(1);
             then(paymentConfirmTxService).should().completeConfirm("order-2", METHOD, APPROVED_AT);
         }
+        @Test
+        @DisplayName("한 주문의 토스 조회가 예외로 끝나도 나머지 주문은 반영하고 성공한 건수만 돌려준다")
+        void continuesWhenOneLookupThrows() {
+            // given
+            Payment failing = inProgress(ORDER_ID, PAYMENT_KEY);
+            Payment next = inProgress("order-2", "tgen_2");
+            given(paymentRepository.findInProgressUpdatedBefore(before)).willReturn(List.of(failing, next));
+            // 첫 주문의 조회가 lookup이 잡지 않는 예외로 끝났다고 정해 둔다 (예: 승인 시각 형식이 달라 해석 실패)
+            given(tossPaymentsClient.lookup(PAYMENT_KEY)).willThrow(new RuntimeException("응답 해석 실패"));
+            given(tossPaymentsClient.lookup("tgen_2"))
+                    .willReturn(new TossConfirmResult(TossConfirmResult.Type.APPROVED, METHOD, APPROVED_AT, null, null));
+
+            // when
+            int resolved = paymentService.resolveStaleInProgressOrders();
+
+            // then
+            assertThat(resolved).isEqualTo(1);
+            then(paymentConfirmTxService).should().completeConfirm("order-2", METHOD, APPROVED_AT);
+            then(paymentConfirmTxService).should(never()).completeConfirm(eq(ORDER_ID), any(), any());
+        }
     }
 }
