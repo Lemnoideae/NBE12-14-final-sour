@@ -836,7 +836,8 @@
   max-inline-size: calc(50% - 1.25rem);
   box-shadow: 2px 2px 0 #261608;
 }
-[data-campus-stage][data-my-campus] .game-campus-label-level { left: .75rem; }
+[data-campus-stage][data-my-campus] .game-campus-label-stack { top: .75rem; left: .75rem; max-inline-size: calc(50% - 1.25rem); }
+[data-campus-stage][data-my-campus] .game-campus-label-stack .game-campus-label { max-inline-size: 100%; }
 [data-campus-stage][data-my-campus] .game-campus-label-feature { right: .75rem; }
 [data-campus-stage][data-my-campus] .game-campus-label-dot { width: .5rem; height: .5rem; }
 [data-campus-stage][data-my-campus] .game-campus-label-text {

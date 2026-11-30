@@ -17,7 +17,7 @@ after(() => dom.window.close());
 
 test('접힌 안내에는 최근 서버 판정과 최종 배율이 나타난다', () => {
   const control: LibraryClickControl = { location: { status: 'ready', accuracy: 20, enabled: true, epoch: 0 }, enabled: true,
-    setEnabled: () => {}, setActive: () => {},
+    setEnabled: () => {}, setActive: () => {}, proximity: 'near', display: { kind: 'confirmed', multiplier: 1.2 },
     lastResult: { libraryBonus: true, multiplier: 1.2 } };
   const ui = render(React.createElement(LibraryBonusControl, { control }));
   assert.equal(document.querySelector('details')?.open, false);
@@ -34,7 +34,7 @@ test('내 정보 설정은 스위치 상태와 위치 오류·개인정보 안�
   });
   function Probe() {
     const state = React.useSyncExternalStore(location.subscribe, location.getSnapshot, location.getSnapshot);
-    return React.createElement(LibraryBonusControl, { control: { location: state, enabled: state.enabled, setEnabled: location.setEnabled, setActive: location.setActive, lastResult: null } });
+    return React.createElement(LibraryBonusControl, { control: { location: state, enabled: state.enabled, setEnabled: location.setEnabled, setActive: location.setActive, lastResult: null, proximity: 'unknown', display: null } });
   }
   render(React.createElement(Probe));
   const toggle = screen.getByRole('switch', { name: '도서관 보너스 사용' });

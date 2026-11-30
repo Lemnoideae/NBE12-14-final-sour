@@ -171,7 +171,7 @@ test('규칙에 어긋나면 보내지 않고, 서버의 400 필드 오류는 �
 });
 
 test('로그아웃 상태면 로그인 안내를 보이고 조회하지 않는다', async () => {
-  const f = mount({ signedIn: false, library: { location: { status: 'idle', accuracy: null, enabled: false, epoch: 0 }, enabled: false, setEnabled: () => {}, setActive: () => {}, lastResult: null } });
+  const f = mount({ signedIn: false, library: { location: { status: 'idle', accuracy: null, enabled: false, epoch: 0 }, enabled: false, setEnabled: () => {}, setActive: () => {}, lastResult: null, proximity: 'unknown', display: null } });
   assertAbsent(screen.queryByRole('switch', { name: '도서관 보너스 사용' }));
   assert.match(screen.getByRole('status').textContent ?? '', /로그인하면 내 정보를 볼 수 있어요/);
   fireEvent.click(screen.getByRole('button', { name: '로그인' }));

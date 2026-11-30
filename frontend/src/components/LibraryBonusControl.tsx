@@ -26,6 +26,8 @@ export function LibraryBonusControl({ control }: { control: LibraryClickControl 
     <p role="status" data-testid="click-location-status" className="text-xs">
       {control.enabled ? MESSAGES[control.location.status] : '꺼짐 · 일반 클릭은 그대로 적립돼요'}
     </p>
+    {control.enabled && <p className="text-xs">{control.proximity === 'near' ? '도서관 근처예요' : control.proximity === 'far'
+      ? '가까운 도서관을 찾지 못했어요 (서버가 최종 판정)' : '도서관 근접 여부 판정 불가'}</p>}
     <details><summary className="cursor-pointer min-h-11 text-xs font-bold">자세히</summary>
       <p className="text-xs">실제 위경도를 클릭 요청에 보내며 메모리에 최대 30초만 보관하고 브라우저에 저장하지 않아요.
         보너스는 서버가 최종 판정해요. 이미 전송한 요청은 재시도에도 같은 좌표를 사용해요.</p>

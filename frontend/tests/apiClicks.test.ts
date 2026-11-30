@@ -69,7 +69,7 @@ function Probe() {
     React.createElement(ApiPlayerSync, { getPendingScore: clicks.getPendingScore }),
     React.createElement('output', { 'data-testid': 'game' }, JSON.stringify(game.state)),
     clicks.library && React.createElement(React.Fragment, null,
-      React.createElement('output', { 'data-testid': 'library' }, JSON.stringify({ location: clicks.library.location, result: clicks.library.lastResult })),
+      React.createElement('output', { 'data-testid': 'library' }, JSON.stringify({ location: clicks.library.location, result: clicks.library.lastResult, display: clicks.library.display })),
       React.createElement('button', { onClick: () => { clicks.library?.setActive(true); clicks.library?.setEnabled(true); } }, '위치 확인'),
       React.createElement('button', { onClick: () => clicks.library?.setEnabled(false) }, '위치 중지')),
     clicks.notice && React.createElement('p', { role: 'alert' }, clicks.notice),
@@ -105,10 +105,12 @@ function fakeTurnstile() {
 function mount(send: (request: ClickRequest) => Promise<Response> = async () => ok(RESPONSE), signedIn = true,
   options: { loader?: TurnstileLoader; verify?: (token: string, signal?: AbortSignal | null) => Promise<Response> } = {}) {
   const sent: ClickRequest[] = [];
+  const mapCalls: string[] = [];
   const tokens: Array<string | null> = [];
   const client = createApiClient({ fetch: (async (input, init) => {
     const path = String(input);
     if (path.endsWith('/users/me')) return ok(ME);
+    if (path.includes('/map/universities')) { mapCalls.push(path); return ok([]); }
     if (path.endsWith('/clicks')) {
       const body = JSON.parse(String(init?.body)) as ClickRequest;
       sent.push(body);
@@ -133,7 +135,7 @@ function mount(send: (request: ClickRequest) => Promise<Response> = async () => 
       children: [React.createElement(ApiSessionWatcher, { key: 'watcher', onEnded: () => undefined }), React.createElement(Probe, { key: 'probe' })],
     }),
   })));
-  return { client, queryClient, sent, tokens };
+  return { client, queryClient, sent, tokens, mapCalls };
 }
 const ready = async () => waitFor(() => assert.equal(readGame().contribution, 10));
 const click = () => fireEvent.click(screen.getByRole('button', { name: '클릭' }));
@@ -178,6 +180,64 @@ test('위치 대기 중에도 일반 클릭을 보내며 성공 뒤 좌표를 �
   click();
   await waitFor(() => assert.equal(sent.length, 3), { timeout: 2500 });
   assert.deepEqual(Object.keys(sent[2]), ['submissionId', 'clickCount']);
+});
+
+test('캠퍼스에서 도서관을 켜도 지도 목록은 5초마다 재조회하지 않는다', async (t) => {
+  locationPlatform();
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: Date.now() });
+  const { mapCalls } = mount(async () => ok(RESPONSE));
+  try {
+    for (let i = 0; i < 12; i++) await act(async () => { await new Promise<void>((resolve) => setImmediate(resolve)); t.mock.timers.tick(10); });
+    assert.equal(readGame().contribution, 10);
+    fireEvent.click(screen.getByRole('button', { name: '위치 확인' }));
+    for (let i = 0; i < 12; i++) await act(async () => { await new Promise<void>((resolve) => setImmediate(resolve)); t.mock.timers.tick(10); });
+    assert.equal(mapCalls.length, 1);
+    for (let i = 0; i < 3; i++) {
+      await act(async () => { t.mock.timers.tick(5000); await new Promise<void>((resolve) => setImmediate(resolve)); });
+      for (let j = 0; j < 4; j++) await act(async () => { await new Promise<void>((resolve) => setImmediate(resolve)); t.mock.timers.tick(10); });
+    }
+    assert.equal(mapCalls.length, 1);
+  } finally { cleanup(); for (const client of clients.splice(0)) client.clear(); t.mock.timers.reset(); }
+});
+
+test('서버 적용 후 위치가 만료되면 서버 결과와 표시가 모두 사라진다', async (t) => {
+  const geo = locationPlatform();
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: Date.now() });
+  mount(async () => ok({ ...RESPONSE, libraryBonus: true, multiplier: 1.2 }));
+  try {
+    for (let i = 0; i < 12; i++) await act(async () => { await new Promise<void>((resolve) => setImmediate(resolve)); t.mock.timers.tick(10); });
+    assert.equal(readGame().contribution, 10);
+    fireEvent.click(screen.getByRole('button', { name: '위치 확인' }));
+    await act(async () => geo.callbacks[0](geo.fix()));
+    click();
+    for (let i = 0; i < 12; i++) await act(async () => { t.mock.timers.tick(i === 0 ? 1001 : 10); await new Promise<void>((resolve) => setImmediate(resolve)); });
+    let state = JSON.parse(screen.getByTestId('library').textContent!);
+    assert.deepEqual(state.result, { libraryBonus: true, multiplier: 1.2 });
+    assert.deepEqual(state.display, { kind: 'confirmed', multiplier: 1.2 });
+    await act(async () => { t.mock.timers.tick(30_000); await new Promise<void>((resolve) => setImmediate(resolve)); });
+    state = JSON.parse(screen.getByTestId('library').textContent!);
+    assert.equal(state.result, null); assert.equal(state.display, null);
+  } finally { cleanup(); for (const client of clients.splice(0)) client.clear(); t.mock.timers.reset(); }
+});
+
+test('서버 적용 뒤 끄면 서버 결과와 표시가 사라진다', async () => {
+  const geo = locationPlatform(); mount(async () => ok({ ...RESPONSE, libraryBonus: true, multiplier: 1.2 }));
+  await ready(); fireEvent.click(screen.getByRole('button', { name: '위치 확인' }));
+  await act(async () => geo.callbacks[0](geo.fix())); click();
+  await waitFor(() => assert.deepEqual(JSON.parse(screen.getByTestId('library').textContent!).display, { kind: 'confirmed', multiplier: 1.2 }), { timeout: 2500 });
+  fireEvent.click(screen.getByRole('button', { name: '위치 중지' }));
+  const state = JSON.parse(screen.getByTestId('library').textContent!);
+  assert.equal(state.result, null); assert.equal(state.display, null);
+});
+
+test('좌표 없이 보낸 요청의 적용 응답은 서버 결과를 바꾸지 않는다', async () => {
+  const { sent } = mount(async () => ok({ ...RESPONSE, libraryBonus: true, multiplier: 1.2 }));
+  await ready(); click();
+  await waitFor(() => assert.equal(sent.length, 1), { timeout: 2500 });
+  await waitFor(() => assert.equal(readGame().schoolScore, 104), { timeout: 2500 });
+  assert.equal(sent[0].latitude, undefined);
+  const state = JSON.parse(screen.getByTestId('library').textContent!);
+  assert.equal(state.result, null); assert.equal(state.display, null);
 });
 
 test('세션 변경은 이전 위치·보너스를 비우고 늦은 위치 콜백을 다음 회원 클릭에 사용하지 않는다', async () => {

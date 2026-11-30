@@ -71,7 +71,7 @@ test('도구 빌드 ADMIN 프로필에서도 관리자 항목이 비밀번호와
   } finally { cleanup(); queryClient.clear(); client.session.signOut(); }
 });
 
-test('모바일 App에서 설정·화면 전환·가시성에 따라 위치 감시를 제한한다', async () => {
+test('모바일 App에서 설정·화면 전환·가시성에 따라 위치 감시와 방문 칩을 제한한다', async () => {
   stubMatchMedia(dom.window as unknown as Window, [MOBILE_DEVICE_QUERY]);
   Object.defineProperty(globalThis, 'isSecureContext', { configurable: true, value: true });
   let visibility: DocumentVisibilityState = 'visible';
@@ -105,6 +105,7 @@ test('모바일 App에서 설정·화면 전환·가시성에 따라 위치 감�
     fireEvent.click(screen.getByRole('button', { name: '캠퍼스로 돌아가기' }));
     await waitFor(() => assert.equal(watches.length, 1));
     await act(async () => watches[0]({ coords: { latitude: 37, longitude: 127, accuracy: 10 }, timestamp: Date.now() } as GeolocationPosition));
+    await screen.findByTestId('campus-library-bonus');
     fireEvent.click(screen.getByRole('button', { name: '순위' }));
     await waitFor(() => assert.ok(cleared.includes(1)));
     fireEvent.click(screen.getByRole('button', { name: '캠퍼스' }));
@@ -113,6 +114,11 @@ test('모바일 App에서 설정·화면 전환·가시성에 따라 위치 감�
     await waitFor(() => assert.ok(cleared.includes(2)));
     visibility = 'visible'; fireEvent(document, new dom.window.Event('visibilitychange'));
     await waitFor(() => assert.equal(watches.length, 3));
+    fireEvent.click(screen.getByRole('button', { name: '지도' }));
+    await screen.findByTestId('map-area');
+    fireEvent.click(await screen.findByRole('button', { name: '부산대학교 방문' }));
+    await screen.findByRole('heading', { name: '부산대학교', level: 1 });
+    assertAbsent(screen.queryByTestId('campus-library-bonus'));
   } finally {
     cleanup(); queryClient.clear(); client.session.signOut();
     Reflect.deleteProperty(navigator, 'geolocation');

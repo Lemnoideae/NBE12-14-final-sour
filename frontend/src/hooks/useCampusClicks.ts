@@ -6,6 +6,8 @@ import { isClickLimitError, requiresClickVerification } from '../api/abuse';
 import { errorMessage } from '../api/errors';
 import { selectByMode } from '../api/mode';
 import { rankingKeys } from '../api/rankings';
+import { useMapUniversities } from '../api/map';
+import { libraryProximity, selectLibraryDisplay, type LibraryProximity, type LibraryDisplay } from '../utils/libraryDistance';
 import { userKeys, useMyInfo, type MyInfo } from '../api/users';
 import { createClickBatcher, type ClickBatchSnapshot } from '../utils/clickBatcher';
 import { createClickLocation, type ClickLocationSnapshot } from '../utils/clickLocation';
@@ -24,6 +26,8 @@ export interface LibraryClickControl {
   setEnabled: (enabled: boolean) => void;
   setActive: (active: boolean) => void;
   lastResult: Pick<ClickResponse, 'libraryBonus' | 'multiplier'> | null;
+  proximity: LibraryProximity;
+  display: LibraryDisplay;
 }
 interface CampusClicks extends ClickUpgradeGate {
   library: LibraryClickControl | null;
@@ -67,7 +71,11 @@ export function useApiCampusClicks(): CampusClicks {
   const location = useMemo(() => createClickLocation(), [client, userId]);
   const locationSnapshot = useSyncExternalStore(location.subscribe, location.getSnapshot, location.getSnapshot);
   const [libraryResult, setLibraryResult] = useState<{ value: NonNullable<LibraryClickControl['lastResult']>; epoch: number } | null>(null);
+  const map = useMapUniversities({ enabled: locationSnapshot.enabled && userId !== undefined, poll: false });
+  const school = map.data?.find((entry) => entry.universityId === me?.university.id);
+  const proximity = libraryProximity(locationSnapshot.coordinates, school);
   const lastResult = locationSnapshot.status === 'ready' && libraryResult?.epoch === locationSnapshot.epoch ? libraryResult.value : null;
+  const display = selectLibraryDisplay(locationSnapshot.enabled, locationSnapshot.status === 'ready', proximity, lastResult);
   useEffect(() => () => location.clear(), [location]);
 
   useEffect(() => {
@@ -201,7 +209,7 @@ export function useApiCampusClicks(): CampusClicks {
   };
   return {
     tap, notice: getNotice(), getPendingScore, isSending,
-    library: userId === undefined ? null : { location: locationSnapshot, enabled: locationSnapshot.enabled, setEnabled: location.setEnabled, setActive: location.setActive, lastResult },
+    library: userId === undefined ? null : { location: locationSnapshot, enabled: locationSnapshot.enabled, setEnabled: location.setEnabled, setActive: location.setActive, lastResult, proximity, display },
     upgradeBlocked: snapshot.pendingClicks > 0 || snapshot.locked,
     beginUpgrade,
     retryLimited: canRetryLimited ? retryLimited : null,

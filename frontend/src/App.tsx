@@ -2,6 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useR
 import type { SchoolId } from './data/schoolIds';
 import { TopHUD } from './components/TopHUD';
 import { CampusView } from './components/CampusView';
+import { CampusLibraryContext, LibraryEffectContext } from './components/LibraryBonusContext';
 import { useCampusTopDepartment } from './hooks/useCampusTopDepartment';
 import { PhoneShellVariantContext } from './components/PhoneShell';
 import { GameScreenLayout } from './components/GameScreenLayout';
@@ -613,6 +614,7 @@ function AppContent() {
   return (
     <ClickerProvider value={clicker}>
     <ItemShopProvider value={itemShop}>
+    <LibraryEffectContext.Provider value={campusClicks.library?.display ?? null}>
     <UniversityActivityContext.Provider value={activitySource}>
     <AllianceNavProvider value={allianceNav}>
       <div data-desktop-game={wideCampus ? '' : undefined} className={`w-full flex flex-col items-center justify-start select-none text-[#261608] ${backdrop}`}>
@@ -973,6 +975,7 @@ function AppContent() {
             >
               {centerTab === 'campus' && (
                 <>
+                  <CampusLibraryContext.Provider value={campusClicks.library?.display ?? null}>
                   <CampusView
                     sign={campusSign}
                     guestbookBadge={API_MODE === 'api' ? null : 'N 5'}
@@ -990,6 +993,7 @@ function AppContent() {
                     tapPrompt={wideCampus ? '클릭!' : '터치!'}
                     fill
                   />
+                  </CampusLibraryContext.Provider>
 
                 </>
               )}
@@ -1022,6 +1026,7 @@ function AppContent() {
       </div>
     </AllianceNavProvider>
     </UniversityActivityContext.Provider>
+    </LibraryEffectContext.Provider>
     </ItemShopProvider>
     </ClickerProvider>
   );
