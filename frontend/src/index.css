@@ -1336,3 +1336,80 @@
     min-height: 44px;
   }
 }
+
+/* Campus stage progress (Issue #193): fit the HUD's available width, not the viewport alone. */
+.game-campus-hud:has(.campus-progress-row) { container-type: inline-size; }
+/* Keep score/rank typography and reserve the current stage score width on desktop. */
+.campus-progress-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .375rem .5rem;
+}
+.campus-progress-row > :first-child { flex: 0 0 auto; }
+.campus-progress-row > :last-child { order: 1; margin-left: auto; white-space: nowrap; }
+.campus-progress-row .game-campus-score { flex-shrink: 0; white-space: nowrap; }
+.campus-score-reserve { display: none; }
+.campus-progress {
+  position: relative;
+  order: 2;
+  flex: 0 0 100%;
+  min-width: 0;
+  padding-block: .125rem;
+}
+.campus-progress-track {
+  height: .75rem;
+  border: 2px solid #261608;
+  background: #ebd7a3;
+  overflow: hidden;
+  box-shadow: 1px 1px 0 #261608;
+}
+.campus-progress-fill { height: 100%; background: #38a134; transition: width 180ms ease-out; }
+.campus-progress-tooltip {
+  position: absolute;
+  z-index: 1;
+  bottom: calc(100% + .25rem);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 15rem;
+  padding: .25rem .5rem;
+  border: 2px solid #261608;
+  background: #fdf5df;
+  color: #261608;
+  box-shadow: 2px 2px 0 #261608;
+  font-family: var(--pixel-font);
+  font-size: .75rem;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
+@media (hover: hover) {
+  @container (min-width: 28rem) {
+    .campus-progress-row { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; }
+    .campus-progress { grid-column: 2; grid-row: 1; }
+    .campus-progress-row > :first-child { grid-column: 1; grid-row: 1; }
+    .campus-progress-row > :last-child { grid-column: 3; grid-row: 1; }
+    /* Intrinsic width is the widest digit sample (including the point unit), not the live score. */
+    .campus-progress-row .game-campus-score {
+      display: grid;
+      grid-template-columns: max-content;
+      font-variant-numeric: tabular-nums;
+      font-kerning: none;
+    }
+    .campus-score-value, .campus-score-reserve { grid-area: 1 / 1; }
+    .campus-score-value { justify-self: center; }
+    .campus-score-reserve { display: block; visibility: hidden; pointer-events: none; }
+    .campus-score-reserve::before { content: attr(data-score-sample); }
+    .campus-score-reserve::after {
+      content: '점';
+      font-family: var(--pixel-font);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-left: .25rem;
+    }
+  }
+}
+@media (hover: none) { .campus-progress-tooltip { display: none; } }
+@media (prefers-reduced-motion: reduce) { .campus-progress-fill { transition: none; } }
