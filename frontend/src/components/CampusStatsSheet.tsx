@@ -1,4 +1,6 @@
-import { BarChart3 } from 'lucide-react';
+import { useId, useState } from 'react';
+import { BarChart3, List } from 'lucide-react';
+import { CampusRoadmap } from './CampusRoadmap';
 import { ActiveItemEffect } from './ActiveItemEffect';
 import { ClickerUpgradeAltar } from './ClickerUpgradeAltar';
 import { DialogPanel } from './DialogPanel';
@@ -15,6 +17,8 @@ export function CampusStatsSheet({ onGoToShop, desktop = false }: { onGoToShop: 
   const { campus, state } = useMockGame();
   const clicker = useClicker();
   const itemShop = useItemShop();
+  const [roadmapExpanded, setRoadmapExpanded] = useState(false);
+  const roadmapId = useId();
   return (
     <div className="p-3 flex flex-col gap-2 bg-[#fdf5df] text-[#261608]">
       <h2 className={`font-pixel text-sm font-black${clicker.api ? ' flex items-center gap-1' : ''}`}>{clicker.api && <BarChart3 aria-hidden="true" className="size-4 shrink-0" />}상세 스탯</h2>
@@ -28,6 +32,14 @@ export function CampusStatsSheet({ onGoToShop, desktop = false }: { onGoToShop: 
             </li>
           ))}
         </ul>
+        <button type="button" aria-expanded={roadmapExpanded} aria-controls={roadmapId}
+          onClick={() => setRoadmapExpanded((value) => !value)}
+          className="pixel-plaque plaque-parchment min-h-11 px-2 py-1 inline-flex items-center gap-1.5 font-pixel text-xs font-bold cursor-pointer motion-reduce:transition-none motion-reduce:active:transform-none self-start">
+          <List aria-hidden="true" className="size-4 shrink-0" />성장 로드맵 {roadmapExpanded ? '접기' : '보기'}
+        </button>
+        <div id={roadmapId} hidden={!roadmapExpanded} className="min-w-0">
+          {roadmapExpanded && <CampusRoadmap currentLevel={campus.level} currentScore={state.schoolScore} />}
+        </div>
       </section>
       {clicker.api ? <>
         <ClickerUpgradeAltar clicker={clicker} contribution={state.contribution} desktop={desktop} />

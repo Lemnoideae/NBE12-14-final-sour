@@ -31,6 +31,7 @@ const { clickTestView } = await import('./helpers/mockTools');
 const { default: App } = await import('../src/App');
 const { MockGameProvider, useMockGame } = await import('../src/hooks/useMockGame');
 const { INITIAL_GAME_STATE } = await import('../src/utils/gameModel');
+const { CampusMapView } = await import('../src/components/CampusMapView');
 let game: ReturnType<typeof useMockGame>;
 function Probe() { game = useMockGame(); return null; }
 function mountGame() {
@@ -90,6 +91,38 @@ test('T5: 스탯 버튼은 캠퍼스 점수를 올리지 않고 시트를 열며
   fireEvent.click(within(screen.getByRole('dialog', { name: '상세 스탯' })).getByRole('button', { name: '▼ 터치하여 닫기' }));
   assertAbsent(screen.queryByRole('dialog', { name: '상세 스탯' }), '닫기 버튼으로 닫힌다');
   assertSameNode(document.activeElement, button);
+});
+
+test('상세 스탯의 성장 로드맵은 접힌 상태에서 열고 다시 닫을 수 있다', () => {
+  mountGame();
+  fireEvent.click(statsButton());
+  const dialog = screen.getByRole('dialog', { name: '상세 스탯' });
+  const campus = within(dialog).getByRole('region', { name: '캠퍼스' });
+  const toggle = within(campus).getByRole('button', { name: '성장 로드맵 보기' });
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.ok(toggle.getAttribute('aria-controls'));
+  assert.equal(within(campus).queryAllByRole('group', { name: /^캠퍼스 Lv\./ }).length, 0);
+  fireEvent.click(toggle);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(toggle.textContent, '성장 로드맵 접기');
+  assert.equal(within(campus).getAllByRole('group', { name: /^캠퍼스 Lv\./ }).length, 10);
+  within(campus).getByRole('group', { name: `캠퍼스 Lv.${game.campus.level} · 현재` });
+  within(campus).getByRole('progressbar', { name: '다음 캠퍼스 레벨까지 진행률' });
+  fireEvent.click(toggle);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(within(campus).queryAllByRole('group', { name: /^캠퍼스 Lv\./ }).length, 0);
+});
+
+test('기존 캠퍼스 지도도 로드맵과 전국 지도·돌아가기 버튼을 유지한다', () => {
+  const calls: string[] = [];
+  render(React.createElement(CampusMapView, { currentLevel: 3, currentScore: 5000,
+    onBackToCampus: () => calls.push('back'), onOpenKoreaMap: () => calls.push('map') }));
+  assert.equal(screen.getAllByRole('group', { name: /^캠퍼스 Lv\./ }).length, 10);
+  screen.getByRole('group', { name: '캠퍼스 Lv.3 · 현재' });
+  screen.getByRole('progressbar', { name: '다음 캠퍼스 레벨까지 진행률' });
+  fireEvent.click(screen.getByRole('button', { name: '전국 지도' }));
+  fireEvent.click(screen.getByRole('button', { name: '돌아가기' }));
+  assert.deepEqual(calls, ['map', 'back']);
 });
 
 test('T5: 시트의 “상점에서 강화하기”는 시트를 닫고 상점 탭으로 간다', () => {

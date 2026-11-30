@@ -129,6 +129,15 @@ test('상세 스탯 API 순서, 접힘 기여도, 레벨표 토글과 강화 후
   const campus = screen.getByRole('region', { name: '캠퍼스' });
   const altar = screen.getByRole('region', { name: '내 클리커 & 기여도' });
   const effect = screen.getByRole('region', { name: '활성 효과 상세' });
+  const roadmap = within(campus).getByRole('button', { name: '성장 로드맵 보기' });
+  assert.equal(roadmap.getAttribute('aria-expanded'), 'false');
+  assert.equal(within(campus).queryAllByRole('group', { name: /^캠퍼스 Lv\./ }).length, 0);
+  fireEvent.click(roadmap);
+  assert.equal(roadmap.getAttribute('aria-expanded'), 'true');
+  assert.equal(within(campus).getAllByRole('group', { name: /^캠퍼스 Lv\./ }).length, 10);
+  within(campus).getByRole('progressbar', { name: '다음 캠퍼스 레벨까지 진행률' });
+  fireEvent.click(roadmap);
+  assert.equal(roadmap.getAttribute('aria-expanded'), 'false');
   assert.ok(campus.compareDocumentPosition(altar) & Node.DOCUMENT_POSITION_FOLLOWING);
   assert.ok(altar.compareDocumentPosition(effect) & Node.DOCUMENT_POSITION_FOLLOWING);
   assert.ok(screen.getByRole('heading', { name: '상세 스탯' }).querySelector('svg[aria-hidden="true"]'));
