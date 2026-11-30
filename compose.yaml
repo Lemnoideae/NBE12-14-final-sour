@@ -1,3 +1,7 @@
+# 모니터링 서버도 같이 띄우기
+include:
+  - monitoring/compose.yaml
+
 # 이미지 태그는 TestcontainersConfiguration의 *_IMAGE 상수와 같아야 한다 (ContainerImageVersionTest가 검사, 이슈 #26)
 services:
   postgres:
