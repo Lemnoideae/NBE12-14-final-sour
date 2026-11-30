@@ -1,23 +1,5 @@
 package com.back.nbe1214finalsour.domain.payment.client;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.springframework.test.web.client.ExpectedCount.once;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
-
-import java.net.SocketTimeoutException;
-import java.nio.charset.StandardCharsets;
-import java.time.OffsetDateTime;
-import java.util.ArrayList;
-import java.util.Base64;
-import java.util.List;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,6 +14,20 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+
+import java.net.SocketTimeoutException;
+import java.nio.charset.StandardCharsets;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.ExpectedCount.once;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
 class TossPaymentsClientTest {
 
@@ -162,7 +158,9 @@ class TossPaymentsClientTest {
         return Stream.of(
                 Arguments.of("UNAUTHORIZED_KEY", HttpStatus.UNAUTHORIZED),
                 Arguments.of("INVALID_API_KEY", HttpStatus.BAD_REQUEST),
-                Arguments.of("INCORRECT_BASIC_AUTH_FORMAT", HttpStatus.FORBIDDEN));
+                Arguments.of("INCORRECT_BASIC_AUTH_FORMAT", HttpStatus.FORBIDDEN),
+                Arguments.of("NOT_FOUND_MERCHANT", HttpStatus.NOT_FOUND)
+        );
     }
 
     @ParameterizedTest(name = "{0}")
@@ -270,4 +268,5 @@ class TossPaymentsClientTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("TOSS_SECRET_KEY");
     }
+
 }
