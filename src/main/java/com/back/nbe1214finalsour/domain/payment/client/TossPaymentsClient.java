@@ -101,6 +101,9 @@ public class TossPaymentsClient {
         if (code.equals("INCORRECT_BASIC_AUTH_FORMAT")) {
             return true;
         }
+        if (code.equals("NOT_FOUND_MERCHANT")) {
+            return true; // 토스가 이 키로 상점을 찾지 못함 (예: gsk 키로 orderId 조회). 결제가 있는지 알 수 없다
+        }
         return false;
     }
 
