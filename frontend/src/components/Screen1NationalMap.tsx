@@ -29,7 +29,7 @@ interface Screen1NationalMapProps extends MapSceneProps {
 }
 
 export const Screen1NationalMap: React.FC<Screen1NationalMapProps> = ({
-  schools, region, regionSchools, selectedSchoolId, onClusterSelect, onSelectSchool, embedded: workspace, serviceLayout,
+  schools, region, regionSchools, selectedSchoolId, onClusterSelect, onSelectSchool, onVisitSchool, embedded: workspace, serviceLayout,
 }) => {
   const isNational = region === '전체';
   const hint = isNational ? '지역을 눌러 대학을 확인하세요' : '학교를 눌러 선택하세요';
@@ -162,7 +162,8 @@ export const Screen1NationalMap: React.FC<Screen1NationalMapProps> = ({
         </div>
         </MapLayer>
         {workspace ? (
-          <WorkspaceMapPins key={region} pins={pins} hint={hint} selectedId={selectedSchoolId} onSelect={onSelectSchool} />
+          <WorkspaceMapPins key={region} pins={pins} hint={hint} selectedId={selectedSchoolId} onSelect={onSelectSchool}
+            onVisit={viewport ? onVisitSchool : undefined} />
         ) : (
           <div className={`absolute bottom-2 z-25 pointer-events-none ${
             serviceLayout && isNational ? 'game-map-national-hint right-2' : 'left-1/2 -translate-x-1/2'

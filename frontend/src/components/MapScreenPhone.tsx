@@ -11,6 +11,13 @@ import { filterSchools } from '../data/schoolDirectory';
 import { MapFrame, MapSearchHeader, SchoolListSheet, formatWorkspaceSearchStatus } from './MapParts';
 import { MapSceneViewport } from './MapSceneViewport';
 import { WorkspaceMapSchoolList } from './WorkspaceMapContents';
+import { soundManager } from '../utils/sound';
+
+/**
+ * A double click on an empty spot returns a region map to the whole country (plan §5-5). Ignore it this soon after the
+ * region changed: double-clicking a bubble zooms in on its first click, and the second would land on the new map.
+ */
+export const RETURN_TO_NATIONAL_GUARD_MS = 500;
 
 /** What the map shows. Kept outside the map in the app so a visit can return to it (M2 A2). */
 export interface MapContext {
@@ -58,6 +65,8 @@ export const MapScreenPhone: React.FC<MapScreenPhoneProps> = ({
   const [localContext, setLocalContext] = useState<MapContext>({ ...INITIAL_MAP_CONTEXT, region: initialRegion });
   const [revealMarker, setRevealMarker] = useState(0);
   const toggleRef = useRef<HTMLButtonElement>(null);
+  // Outside the frame, which remounts between scenes on comparisons, so the guard survives that.
+  const regionChangedAt = useRef(Number.NEGATIVE_INFINITY);
   const current = context ?? localContext;
   const { region, query, selectedSchoolId, regionsExpanded } = current;
   const serviceLayout = API_MODE === 'api';
@@ -77,7 +86,21 @@ export const MapScreenPhone: React.FC<MapScreenPhoneProps> = ({
     if (panel) setRevealMarker(value => value + 1);
   };
   const selectRow = (schoolId: SchoolId) => update({ selectedSchoolId: schoolId === selectedSchoolId ? undefined : schoolId });
-  const changeRegion = (next: MapRegion) => update({ region: next });
+  const changeRegion = (next: MapRegion) => {
+    if (next !== region) regionChangedAt.current = performance.now();
+    update({ region: next });
+  };
+  const returnToNational = () => {
+    if (region === '전체' || performance.now() - regionChangedAt.current < RETURN_TO_NATIONAL_GUARD_MS) return;
+    changeRegion('전체');
+  };
+  // Panel region maps: a marker double click visits, unless a visit is blocked; its first click already selected the
+  // row, which shows the blocking notice (plan §5-3). The phone map visits on a single tap already.
+  const visitMarker = panel ? (schoolId: SchoolId) => {
+    if (panel.visitBlocked) return;
+    soundManager.playBuySound();
+    panel.onVisit(schoolId);
+  } : undefined;
   const changeQuery = (next: string) => update({ query: next });
 
   if (map.status !== 'ready') {
@@ -98,7 +121,7 @@ export const MapScreenPhone: React.FC<MapScreenPhoneProps> = ({
   const listed = isSearching ? filterSchools(regionSchools, region, query) : regionSchools;
   const excluded = isSearching && schools.some(school => school.id === selectedSchoolId) && !listed.some(school => school.id === selectedSchoolId);
   const selectionNotice = excluded ? '선택 학교가 검색 결과에 없습니다.' : '';
-  const sceneProps = { embedded, regionSchools, selectedSchoolId, onSelectSchool: selectMarker };
+  const sceneProps = { embedded, regionSchools, selectedSchoolId, onSelectSchool: selectMarker, onVisitSchool: visitMarker };
   const search = <MapSearchHeader region={region} query={query} placeholder={getSearchPlaceholder(region)}
     onRegionChange={changeRegion} onQueryChange={changeQuery}
     regionPicker={serviceLayout ? { toggleRef, expanded: regionsExpanded, onToggle: () => update({ regionsExpanded: !regionsExpanded }) } : undefined}
@@ -115,7 +138,7 @@ export const MapScreenPhone: React.FC<MapScreenPhoneProps> = ({
   // Keep the old scene-specific shell on comparisons; keep controls mounted in the service.
   const frameKey = serviceLayout ? 'service' : String(region === '충청');
   return <MapFrame key={frameKey} embedded={embedded} search={search} list={list}>
-    <MapSceneViewport region={region} animated={serviceLayout}>
+    <MapSceneViewport region={region} animated={serviceLayout} onEmptyDoubleActivate={returnToNational}>
       {region === '충청'
         ? <Screen2RegionMap {...sceneProps} />
         : <Screen1NationalMap {...sceneProps} schools={schools} region={region}
