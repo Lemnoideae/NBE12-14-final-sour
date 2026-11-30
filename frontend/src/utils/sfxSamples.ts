@@ -21,7 +21,6 @@ export function jitterRate(random: () => number = Math.random, jitter: number = 
 
 /** The parts of an AudioContext a SampleBank uses. */
 export interface SampleContext {
-  readonly destination: AudioNode;
   createBufferSource(): AudioBufferSourceNode;
   createGain(): GainNode;
   decodeAudioData(data: ArrayBuffer): Promise<AudioBuffer>;
@@ -73,7 +72,7 @@ export class SampleBank {
   }
 
   /** Starts one random clip at a jittered rate. Returns false, playing nothing, while no clip is decoded. */
-  play(ctx: SampleContext): boolean {
+  play(ctx: SampleContext, output: AudioNode): boolean {
     if (!this.ready) return false;
     while (this.voices.length >= this.maxVoices) this.voices.shift()?.stop();
 
@@ -83,7 +82,7 @@ export class SampleBank {
     const gain = ctx.createGain();
     gain.gain.value = this.gain;
     source.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(output);
     source.onended = () => {
       this.voices = this.voices.filter((voice) => voice !== source);
       source.disconnect();

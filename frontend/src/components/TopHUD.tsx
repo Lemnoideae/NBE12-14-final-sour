@@ -1,5 +1,9 @@
 import type { SchoolId } from '../data/schoolIds.ts';
-import React from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useSoundSettings } from '../hooks/useSoundSettings';
+import { isAudible } from '../utils/audioSettings';
+import { SoundSettingsPopover } from './SoundSettingsPopover';
 import { ArrowLeft, Volume2, VolumeX } from 'lucide-react';
 import { RANK_TREND_TONE, rankTrend } from './RankingParts';
 import { soundManager } from '../utils/sound';
@@ -23,8 +27,8 @@ interface TopHUDProps {
   /** Null hides the change badge (signed out, not loaded, or nothing to compare against 00:00 KST). */
   rankDelta: string | null;
   campusLevel: number;
-  soundEnabled: boolean;
-  onToggleSound: () => void;
+  soundEnabled?: boolean;
+  onToggleSound?: () => void;
   onOpenRankings?: () => void;
   onOpenMap?: () => void;
   /**
@@ -34,6 +38,62 @@ interface TopHUDProps {
   mode?: 'mine' | 'visit';
   /** Visit mode: back to the map, left of the badge. */
   onBack?: () => void;
+}
+
+/** Keeps a portalled panel aligned with its trigger and handles light dismissal. */
+function useAnchoredPopover(
+  open: boolean,
+  buttonRef: React.RefObject<HTMLButtonElement | null>,
+  popoverRef: React.RefObject<HTMLDivElement | null>,
+  setOpen: React.Dispatch<React.SetStateAction<boolean>>,
+) {
+  const [position, setPosition] = useState({ left: 8, top: 8 });
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const update = () => {
+      const button = buttonRef.current?.getBoundingClientRect();
+      const panel = popoverRef.current?.getBoundingClientRect();
+      if (!button) return;
+      const width = Math.min(280, window.innerWidth - 16);
+      setPosition({
+        left: Math.max(8, Math.min(button.right - width, window.innerWidth - width - 8)),
+        top: Math.max(8, Math.min(button.bottom + 4, window.innerHeight - (panel?.height ?? 0) - 8)),
+      });
+    };
+    update();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    if (popoverRef.current) observer?.observe(popoverRef.current);
+    window.addEventListener('resize', update);
+    window.addEventListener('scroll', update, true);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', update, true);
+    };
+  }, [open, buttonRef, popoverRef]);
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!buttonRef.current?.contains(target) && !popoverRef.current?.contains(target)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open, buttonRef, popoverRef, setOpen]);
+
+  return position;
 }
 
 /** HUD school props for a school row (comparison screens use the player's school). */
@@ -62,6 +122,14 @@ export const TopHUD: React.FC<TopHUDProps> = ({
   mode = 'mine',
   onBack,
 }) => {
+  const sound = useSoundSettings();
+  const [open, setOpen] = useState(false);
+  const [localSound, setLocalSound] = useState(() => soundManager.enabled);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const position = useAnchoredPopover(open, buttonRef, popoverRef, setOpen);
+  const enabled = sound ? isAudible(sound.settings.bgm) || isAudible(sound.settings.sfx) : soundEnabled ?? localSound;
   const formattedScore = schoolScore.toLocaleString('ko-KR');
   const visiting = mode === 'visit';
 
@@ -130,22 +198,53 @@ export const TopHUD: React.FC<TopHUDProps> = ({
             </button>
           )}
 
+          {/* The chat comparison HUD's parent has pointer-events-none. */}
           <button
+            ref={buttonRef}
             type="button"
             onClick={() => {
-              onToggleSound();
-              soundManager.playTabSound();
+              if (sound) {
+                if (!open) soundManager.playTabSound();
+                setOpen(!open);
+              } else {
+                if (onToggleSound) onToggleSound();
+                else { soundManager.enabled = !enabled; setLocalSound(!enabled); }
+                soundManager.playTabSound();
+              }
             }}
-            title={soundEnabled ? '효과음 끄기' : '효과음 켜기'}
-            className="pixel-plaque plaque-parchment w-7 h-7 flex items-center justify-center cursor-pointer text-[#261608]"
-            aria-label={soundEnabled ? '소리 끄기' : '소리 켜기'}
+            title={sound ? '소리 설정' : enabled ? '소리 끄기' : '소리 켜기'}
+            className="pixel-plaque plaque-parchment w-7 h-7 flex items-center justify-center cursor-pointer text-[#261608] pointer-events-auto"
+            aria-label={sound ? '소리 설정' : enabled ? '소리 끄기' : '소리 켜기'}
+            aria-expanded={sound ? open : undefined}
+            aria-controls={sound ? id : undefined}
           >
-            {soundEnabled ? (
-              <Volume2 className="w-3.5 h-3.5 text-[#261608]" />
-            ) : (
-              <VolumeX className="w-3.5 h-3.5 text-stone-500" />
-            )}
+            {enabled ? <Volume2 className="w-3.5 h-3.5 text-[#261608]" /> : <VolumeX className="w-3.5 h-3.5 text-stone-500" />}
           </button>
+          {/* HUD-relative absolute positioning is clipped in the 320px comparison view (pi-clip-proof.log). */}
+          {sound && open && createPortal(
+            <div
+              ref={popoverRef}
+              style={{
+                position: 'fixed',
+                left: position.left,
+                top: position.top,
+                zIndex: 9999,
+                maxHeight: 'calc(100vh - 16px)',
+                overflowY: 'auto',
+                overscrollBehavior: 'contain',
+              }}
+            >
+              <SoundSettingsPopover
+                id={id}
+                sound={sound}
+                onEscape={() => {
+                  setOpen(false);
+                  buttonRef.current?.focus();
+                }}
+              />
+            </div>,
+            document.body,
+          )}
         </div>
       </div>
 

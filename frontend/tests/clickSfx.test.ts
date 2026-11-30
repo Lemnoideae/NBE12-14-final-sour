@@ -67,6 +67,7 @@ class FakeAudioContext {
 }
 
 const asContext = (ctx: FakeAudioContext) => ctx as unknown as SampleContext;
+const out = (ctx: FakeAudioContext) => ctx.destination as unknown as AudioNode;
 
 /** A fetch whose body is the URL itself, so the fake decoder knows which clip it decoded. */
 function fakeFetch(failing: readonly string[] = []) {
@@ -110,11 +111,11 @@ test('a SampleBank plays nothing until a clip is decoded, then a random clip at 
   const { fetch } = fakeFetch();
   const bank = new SampleBank(['a.mp3', 'b.mp3', 'c.mp3'], { fetch, random: sequence(0.5, 0.25) });
 
-  assert.equal(bank.play(asContext(ctx)), false);
+  assert.equal(bank.play(asContext(ctx), out(ctx)), false);
   assert.equal(ctx.sources.length, 0);
 
   await bank.load(asContext(ctx));
-  assert.equal(bank.play(asContext(ctx)), true);
+  assert.equal(bank.play(asContext(ctx), out(ctx)), true);
   const [source] = ctx.sources;
   assert.deepEqual(source.buffer, { name: 'b.mp3' }); // floor(0.5 * 3) = 1
   assert.equal(source.playbackRate.value, jitterRate(() => 0.25));
@@ -129,7 +130,7 @@ test('a SampleBank loads once and keeps the clips that did load', async () => {
 
   await Promise.all([bank.load(asContext(ctx)), bank.load(asContext(ctx))]);
   assert.deepEqual(calls, ['a.mp3', 'b.mp3', 'c.mp3']);
-  assert.equal(bank.play(asContext(ctx)), true);
+  assert.equal(bank.play(asContext(ctx), out(ctx)), true);
   assert.deepEqual(ctx.sources[0].buffer, { name: 'a.mp3' });
 });
 
@@ -138,16 +139,16 @@ test('a SampleBank stops the oldest clip once MAX_VOICES ring at once', async ()
   const bank = new SampleBank(['a.mp3'], { fetch: fakeFetch().fetch });
   await bank.load(asContext(ctx));
 
-  for (let i = 0; i < MAX_VOICES; i++) bank.play(asContext(ctx));
+  for (let i = 0; i < MAX_VOICES; i++) bank.play(asContext(ctx), out(ctx));
   assert.equal(ctx.sources.some((source) => source.stopped), false);
 
-  bank.play(asContext(ctx));
+  bank.play(asContext(ctx), out(ctx));
   assert.deepEqual(ctx.sources.map((source) => source.stopped), [true, ...Array(MAX_VOICES).fill(false)]);
 
   // A clip that ended frees its voice, so the next one does not stop another.
   ctx.sources[1].onended?.();
   assert.equal(ctx.sources[1].connections, 0);
-  bank.play(asContext(ctx));
+  bank.play(asContext(ctx), out(ctx));
   assert.equal(ctx.sources.filter((source) => source.stopped).length, 1);
 });
 
