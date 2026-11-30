@@ -170,7 +170,13 @@ public class PaymentService {
                 this.paymentConfirmTxService.abortConfirm(orderId, result.code(), result.message());
                 yield true;
             }
-            default -> false; // 나머지 종류는 다음 단계들에서 채운다
+            case KEY_ERROR -> {
+                // 우리 키 설정 문제라 결제 여부를 모른다. 닫지 않고 사람이 키를 고치게 남긴다
+                log.error("토스 시크릿 키 설정 오류로 IN_PROGRESS 정리 보류: orderId={}, code={}. TOSS_SECRET_KEY를 확인하세요",
+                        orderId, result.code());
+                yield false;
+            }
+            case UNKNOWN -> false; // 결제 여부를 아직 모른다. 다음 회차에 다시 묻는다
         };
     }
 }
