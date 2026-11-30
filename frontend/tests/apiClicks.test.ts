@@ -167,7 +167,7 @@ test('위치 대기 중에도 일반 클릭을 보내며 성공 뒤 좌표를 �
   assert.deepEqual(Object.keys(sent[0]), ['submissionId', 'clickCount']);
   await act(async () => geo.callbacks[0](geo.fix()));
   for (let i = 0; i < 5; i++) click();
-  assert.equal(readGame().contribution, 22, '미확정 점수에 임의로1.2를 곱하지 않는다');
+  assert.equal(readGame().contribution, 22, '직전 응답이 도서관 보너스가 아니었으면 미확정 점수에 1.2를 곱하지 않는다');
   await waitFor(() => assert.equal(readGame().contribution, 24), { timeout: 2500 });
   assert.equal(sent[1].latitude, 37.5);
   assert.equal(sent[1].longitude, 127);
@@ -178,6 +178,41 @@ test('위치 대기 중에도 일반 클릭을 보내며 성공 뒤 좌표를 �
   click();
   await waitFor(() => assert.equal(sent.length, 3), { timeout: 2500 });
   assert.deepEqual(Object.keys(sent[2]), ['submissionId', 'clickCount']);
+});
+
+test('직전 응답이 도서관 보너스였고 위치를 계속 보내면 탭마다 1.2를 곱하고, 위치를 멈추면 다시 기본 점수다', async () => {
+  // given: 서버는 좌표가 오면 도서관으로 판정한다. 다음 배치의 피해율을 모두 130%로 정해 1.2배 차이가 보이게 한다
+  const geo = locationPlatform();
+  let contribution = 10;
+  const { sent } = mount(async (request) => {
+    const bonus = request.latitude !== undefined;
+    const score = Math.floor(2 * request.clickCount * (bonus ? 1.2 : 1));
+    contribution += score;
+    return ok({ ...RESPONSE, acceptedClicks: request.clickCount, earnedScore: score, myContribScore: contribution,
+      university: { ...RESPONSE.university, totalScore: contribution + 90 }, department: { id: 7, totalScore: contribution + 10 },
+      libraryBonus: bonus, multiplier: bonus ? 1.2 : 1, criticalIndex: [], damageRateIndex: Array(20).fill(130) });
+  });
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: '위치 확인' }));
+  await act(async () => geo.callbacks[0](geo.fix()));
+  click();
+  await waitFor(() => assert.equal(readGame().contribution, 12), { timeout: 2500 });
+  await waitFor(() => assert.deepEqual(JSON.parse(screen.getByTestId('library').textContent!).result, { libraryBonus: true, multiplier: 1.2 }));
+
+  // when: 도서관에서 계속 클릭
+  click(); click();
+
+  // then: 탭마다 floor(2 × 130% × 1.2) = 3점 (보너스 없이는 2점)
+  assert.equal(readGame().contribution, 18);
+  await waitFor(() => assert.equal(sent.length, 2), { timeout: 2500 });
+  await waitFor(() => assert.equal(readGame().schoolScore, 106));
+
+  // when: 위치 공유를 멈추면 다음 배치에 좌표가 없어 서버도 보너스를 주지 않는다
+  fireEvent.click(screen.getByRole('button', { name: '위치 중지' }));
+  click();
+
+  // then: 서버 확정 16 + 기본 floor(2 × 130%) = 2점
+  assert.equal(readGame().contribution, 18);
 });
 
 test('세션 변경은 이전 위치·보너스를 비우고 늦은 위치 콜백을 다음 회원 클릭에 사용하지 않는다', async () => {

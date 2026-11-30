@@ -37,6 +37,8 @@ interface CampusClicks extends ClickUpgradeGate {
   botCheck: { open: boolean; onOpen: () => void; onClose: () => void; onVerified: () => void } | null;
   /** API mode: other students' click estimates from click responses (SCRUM-159). Null keeps the mock polling. */
 }
+/** ClickService.LIBRARY_MULTIPLIER: a click from inside the school library. */
+export const LIBRARY_MULTIPLIER = 1.2;
 const noPendingScore = () => 0;
 const notSending = () => false;
 const EMPTY_BATCH: ClickBatchSnapshot = { pendingClicks: 0, pendingScore: 0, sending: false, error: null, recoverable: false, restoring: false, locked: false };
@@ -151,13 +153,17 @@ export function useApiCampusClicks(): CampusClicks {
     // The server decided this batch's crits and damage rates in its last answer; the batcher maps the tap onto them.
     const current = queryClient.getQueryData<MyInfo>(userKeys.me);
     if (!current || current.id !== me.id) return null;
-    // The server multiplies the batch by my active item (potion). Show it per tap so the score does not jump on the answer.
-    const estimate = batcher.current.enqueueTap(current.clicker.clickPower, clickTapPointsWith(cachedItemMultiplier(queryClient, me.id)));
+    // The server multiplies the batch by my active item (potion) and, inside the library, by 1.2 (ClickService). Show it
+    // per tap so the score does not jump on the answer. Only the server knows the library: assume the last answer still
+    // holds while this batch will carry a fresh location. Leaving the library shows 1.2 too much until the next answer.
+    const inLibrary = libraryResult?.libraryBonus === true && location.getCoordinates() !== undefined;
+    const multiplier = cachedItemMultiplier(queryClient, me.id) * (inLibrary ? LIBRARY_MULTIPLIER : 1);
+    const estimate = batcher.current.enqueueTap(current.clicker.clickPower, clickTapPointsWith(multiplier));
     if (!estimate) return null;
     setCancelledClicks(0);
     applyApiTap(estimate.points);
     return { points: estimate.points, isCrit: estimate.isCrit };
-  }, [ready, me, applyApiTap, queryClient]);
+  }, [ready, me, applyApiTap, queryClient, libraryResult, location]);
 
   const beginUpgrade = useCallback(() => batcher.current?.acquireIdleLock() ?? null, []);
   const retryLimited = useCallback(() => {
