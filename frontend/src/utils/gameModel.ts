@@ -54,6 +54,20 @@ export function getCampusStage(score: number) {
   return CAMPUS_STAGES[0];
 }
 
+/** Progress within the current campus stage (0–1), based on the current school total. */
+export function getCampusProgress(score: number) {
+  const schoolScore = Math.max(0, score);
+  const stage = getCampusStage(schoolScore);
+  const next = CAMPUS_STAGES.find((candidate) => candidate.level === stage.level + 1);
+  if (!next) return { progress: 1, remainingScore: null, nextStage: null };
+
+  return {
+    progress: (schoolScore - stage.requiredScore) / (next.requiredScore - stage.requiredScore),
+    remainingScore: next.requiredScore - schoolScore,
+    nextStage: next.level,
+  };
+}
+
 export function getActiveBuff(state: MockGameState, now: number, buffs: readonly MockStoreItem[] = STORE_ITEMS) {
   if (!state.activeBuff || now >= state.activeBuff.expiresAt) return null;
   return buffs.find((item) => item.id === state.activeBuff?.itemId) ?? null;

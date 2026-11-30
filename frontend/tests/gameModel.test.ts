@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CAMPUS_STAGES, CLICKERS, DEFAULT_PLAYER, MY_SCHOOL_ID, STORE_ITEMS } from '../src/data/gameRules';
 import { getMockRankings, getSchoolRankings, rankEntries } from '../src/data/mockRankings';
-import { gameReducer, getActiveBuff, getCampusStage, getClicker, getNextClicker, getTapPoints, INITIAL_GAME_STATE } from '../src/utils/gameModel';
+import { gameReducer, getActiveBuff, getCampusProgress, getCampusStage, getClicker, getNextClicker, getTapPoints, INITIAL_GAME_STATE } from '../src/utils/gameModel';
 
 const seed = () => ({ ...INITIAL_GAME_STATE });
 
@@ -120,15 +120,70 @@ test('만료 정리 타이머가 지연되어도 클릭 계산은 만료된 버�
   assert.equal(tap.activeBuff, null);
 });
 
+test('캠퍼스 단계별 기준 점수는 확정된 게임 밸런스를 따른다', () => {
+  assert.deepEqual(CAMPUS_STAGES.map((stage) => stage.requiredScore), [
+    0,
+    3_000_000,
+    31_700_000,
+    100_100_000,
+    228_000_000,
+    340_000_000,
+    556_200_000,
+    750_000_000,
+    966_000_000,
+    1_500_000_000,
+  ]);
+});
+
 test('모든 캠퍼스 경계의 직전·도달·초과 점수에서 올바른 단계가 선택된다', () => {
   for (const [index, stage] of CAMPUS_STAGES.entries()) {
     assert.equal(getCampusStage(stage.requiredScore).level, stage.level);
     assert.equal(getCampusStage(stage.requiredScore + 1).level, stage.level);
     if (index > 0) assert.equal(getCampusStage(stage.requiredScore - 1).level, stage.level - 1);
   }
-  assert.equal(getCampusStage(999999999).level, 10);
-  const nextStage = { ...seed(), schoolScore: 2000000 - 30 };
+  assert.equal(getCampusStage(2_000_000_000).level, 10);
+  const nextStage = { ...seed(), schoolScore: 228_000_000 - 30 };
   assert.equal(getCampusStage(gameReducer(nextStage, { type: 'tap', isCrit: false, now: 0 }).schoolScore).level, 5);
+});
+
+test('학교 점수가 감소하여 단계 기준에 미달하면 캠퍼스 단계도 하락한다', () => {
+  const before = { ...seed(), schoolScore: 3_000_000 };
+  const after = gameReducer(before, { type: 'api-school-score', schoolScore: 2_999_999 });
+  assert.equal(getCampusStage(before.schoolScore).level, 2);
+  assert.equal(getCampusStage(after.schoolScore).level, 1);
+});
+
+test('캠퍼스 진행률은 전체 누적 점수가 아니라 현재 단계 구간을 기준으로 계산한다', () => {
+  assert.deepEqual(getCampusProgress(0), { progress: 0, remainingScore: 3_000_000, nextStage: 2 });
+  assert.deepEqual(getCampusProgress(1_500_000), { progress: 0.5, remainingScore: 1_500_000, nextStage: 2 });
+  assert.deepEqual(getCampusProgress(17_350_000), { progress: 0.5, remainingScore: 14_350_000, nextStage: 3 });
+});
+
+test('각 캠퍼스 단계의 경계 직전과 도달 시 진행률과 남은 점수를 갱신한다', () => {
+  for (const [index, stage] of CAMPUS_STAGES.entries()) {
+    const next = CAMPUS_STAGES[index + 1];
+    if (!next) continue;
+    const gap = next.requiredScore - stage.requiredScore;
+    assert.deepEqual(getCampusProgress(stage.requiredScore), { progress: 0, remainingScore: gap, nextStage: next.level });
+    assert.deepEqual(getCampusProgress(next.requiredScore - 1), { progress: (gap - 1) / gap, remainingScore: 1, nextStage: next.level });
+  }
+});
+
+test('최고 캠퍼스 단계에서는 진행률이 100%이고 다음 단계와 남은 점수가 없다', () => {
+  for (const score of [1_500_000_000, 2_000_000_000]) {
+    assert.deepEqual(getCampusProgress(score), { progress: 1, remainingScore: null, nextStage: null });
+  }
+});
+
+test('학교 점수가 감소하면 이전 캠퍼스 단계의 진행률을 다시 계산한다', () => {
+  const before = { ...seed(), schoolScore: 3_000_000 };
+  const after = gameReducer(before, { type: 'api-school-score', schoolScore: 2_999_999 });
+  assert.deepEqual(getCampusProgress(before.schoolScore), { progress: 0, remainingScore: 28_700_000, nextStage: 3 });
+  assert.deepEqual(getCampusProgress(after.schoolScore), { progress: 2_999_999 / 3_000_000, remainingScore: 1, nextStage: 2 });
+});
+
+test('음수 학교 점수는 진행률 계산에서 0점으로 취급한다', () => {
+  assert.deepEqual(getCampusProgress(-1), getCampusProgress(0));
 });
 
 test('성장 시연은 학교 점수만 변경하고 개인·학과·클리커·버프를 보존한다', () => {

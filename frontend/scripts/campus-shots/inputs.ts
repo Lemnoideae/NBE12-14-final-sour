@@ -37,7 +37,11 @@ export function shotInputHash(level: number): string {
     const entry = MANIFEST[id];
     if (!entry) throw new Error(`asset ${id} is not in src/assets/campus/manifest.json`);
     const files = [path.join(ROOT, 'src/assets/campus', entry.file), ...(entry.hdScales ?? []).map((s) => path.join(ROOT, 'src/assets/campus-hd', String(s), entry.file))];
-    for (const file of files) hash.update(`${id}:${path.relative(ROOT, file)}:`).update(readFileSync(file));
+    for (const file of files) {
+      // Keep capture hashes identical across Windows and Unix-like environments.
+      const relativePath = path.relative(ROOT, file).split(path.sep).join('/');
+      hash.update(`${id}:${relativePath}:`).update(readFileSync(file));
+    }
   }
   return hash.digest('hex');
 }
