@@ -397,5 +397,22 @@ class PaymentServiceTest {
             assertThat(resolved).isEqualTo(1);
             then(paymentConfirmTxService).should().abortConfirm(ORDER_ID, "REJECT_CARD_COMPANY", "카드사에서 거절했습니다");
         }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = TossConfirmResult.Type.class, names = {"UNKNOWN", "KEY_ERROR"})
+        @DisplayName("토스 조회 결과가 UNKNOWN·KEY_ERROR면 주문을 그대로 두고 확정 건수에 넣지 않는다")
+        void leavesOrderWhenOutcomeUnknownOrKeyError(TossConfirmResult.Type type) {
+            // given
+            Payment payment = inProgress(ORDER_ID, PAYMENT_KEY);
+            given(paymentRepository.findInProgressUpdatedBefore(before)).willReturn(List.of(payment));
+            given(tossPaymentsClient.lookup(PAYMENT_KEY)).willReturn(new TossConfirmResult(type, null, null, null, "사유"));
+
+            // when
+            int resolved = paymentService.resolveStaleInProgressOrders();
+
+            // then
+            assertThat(resolved).isZero();
+            then(paymentConfirmTxService).shouldHaveNoInteractions();
+        }
     }
 }
