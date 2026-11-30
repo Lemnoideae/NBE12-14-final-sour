@@ -7,7 +7,8 @@ import { errorMessage } from '../api/errors';
 import { selectByMode } from '../api/mode';
 import { rankingKeys } from '../api/rankings';
 import { userKeys, useMyInfo, type MyInfo } from '../api/users';
-import { createClickBatcher, type ClickBatchSnapshot } from '../utils/clickBatcher';
+import { clickTapPointsWith, createClickBatcher, type ClickBatchSnapshot } from '../utils/clickBatcher';
+import { cachedItemMultiplier } from '../api/items';
 import { createClickLocation, type ClickLocationSnapshot } from '../utils/clickLocation';
 import { activityHubFor } from '../utils/universityActivity';
 import { useMockGame } from './useMockGame';
@@ -150,7 +151,8 @@ export function useApiCampusClicks(): CampusClicks {
     // The server decided this batch's crits and damage rates in its last answer; the batcher maps the tap onto them.
     const current = queryClient.getQueryData<MyInfo>(userKeys.me);
     if (!current || current.id !== me.id) return null;
-    const estimate = batcher.current.enqueueTap(current.clicker.clickPower);
+    // The server multiplies the batch by my active item (potion). Show it per tap so the score does not jump on the answer.
+    const estimate = batcher.current.enqueueTap(current.clicker.clickPower, clickTapPointsWith(cachedItemMultiplier(queryClient, me.id)));
     if (!estimate) return null;
     setCancelledClicks(0);
     applyApiTap(estimate.points);

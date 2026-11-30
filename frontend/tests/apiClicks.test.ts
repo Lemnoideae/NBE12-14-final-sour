@@ -31,6 +31,7 @@ const { ApiProvider } = await import('../src/api/ApiProvider');
 const { createApiClient } = await import('../src/api/client');
 const { createQueryClient } = await import('../src/api/queryClient');
 const { userKeys } = await import('../src/api/users');
+const { itemKeys } = await import('../src/api/items');
 const { MockGameProvider, useMockGame } = await import('../src/hooks/useMockGame');
 const { useApiCampusClicks, useCampusClicks } = await import('../src/hooks/useCampusClicks');
 const { ApiPlayerSync } = await import('../src/components/ApiPlayerSync');
@@ -216,6 +217,44 @@ test('API 탭은 실제 clickPower로 낙관 반영한 뒤 세 점수를 응답�
   window.dispatchEvent(settled);
   assert.equal(settled.defaultPrevented, false);
   assertAbsent(screen.queryByRole('alert'));
+});
+
+// 상점 컨트롤러가 채우는 활성 효과 캐시 (generation 0)
+const setActiveEffect = (queryClient: ReturnType<typeof createQueryClient>, multiplier: number, remainingSeconds: number) => {
+  queryClient.setQueryData(itemKeys.active(ME.id, 0), {
+    effect: { itemId: 1, name: '2배 물약', multiplier, expiredAt: '2026-11-30T12:00:00', remainingSeconds },
+    receivedAt: performance.now(),
+  });
+};
+
+test('물약 효과가 있으면 탭마다 아이템 배율을 곱해 낙관 반영하고, 서버 응답 뒤에도 점수가 튀지 않는다', async () => {
+  // given: clickPower 2, 2배 물약 적용 중. 서버는 2회 × 2 × 2배 = 8점을 더한다
+  const { sent, queryClient } = mount(async () => ok({ ...RESPONSE, earnedScore: 8, multiplier: 2, myContribScore: 18,
+    university: { ...RESPONSE.university, totalScore: 108 }, department: { id: 7, totalScore: 28 } }));
+  await ready();
+  setActiveEffect(queryClient, 2, 60);
+
+  // when
+  click(); click();
+
+  // then: 전송 전 화면도 2배 (10 + 4 + 4)
+  assert.equal(readGame().contribution, 18);
+  await waitFor(() => assert.equal(sent.length, 1), { timeout: 2500 });
+  await waitFor(() => assert.equal(readGame().schoolScore, 108));
+  assert.equal(readGame().contribution, 18);
+});
+
+test('물약 효과가 끝났으면 탭은 기본 clickPower만 반영한다', async () => {
+  // given: 남은 시간이 0인 효과
+  const { queryClient } = mount();
+  await ready();
+  setActiveEffect(queryClient, 2, 0);
+
+  // when
+  click(); click();
+
+  // then: 10 + 2 + 2
+  assert.equal(readGame().contribution, 14);
 });
 
 test('느린 응답 중 새 클릭·내 정보 재조회·탭 이동에도 미확정 점수를 보존한다', async () => {
