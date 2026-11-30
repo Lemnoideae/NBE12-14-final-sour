@@ -70,16 +70,17 @@ export function useApiCampusClicks(): CampusClicks {
   const userId = signedIn ? me?.id : undefined;
   const location = useMemo(() => createClickLocation(), [client, userId]);
   const locationSnapshot = useSyncExternalStore(location.subscribe, location.getSnapshot, location.getSnapshot);
-  const [libraryResult, setLibraryResult] = useState<{ value: NonNullable<LibraryClickControl['lastResult']>; epoch: number } | null>(null);
+  const [libraryState, setLibraryState] = useState<{ value: NonNullable<LibraryClickControl['lastResult']>; epoch: number } | null>(null);
   const map = useMapUniversities({ enabled: locationSnapshot.enabled && userId !== undefined, poll: false });
   const school = map.data?.find((entry) => entry.universityId === me?.university.id);
   const proximity = libraryProximity(locationSnapshot.coordinates, school);
-  const lastResult = locationSnapshot.status === 'ready' && libraryResult?.epoch === locationSnapshot.epoch ? libraryResult.value : null;
-  const display = selectLibraryDisplay(locationSnapshot.enabled, locationSnapshot.status === 'ready', proximity, lastResult);
+  // The server's library answer for the current location; null once the location stops or changes.
+  const libraryResult = locationSnapshot.status === 'ready' && libraryState?.epoch === locationSnapshot.epoch ? libraryState.value : null;
+  const display = selectLibraryDisplay(locationSnapshot.enabled, locationSnapshot.status === 'ready', proximity, libraryResult);
   useEffect(() => () => location.clear(), [location]);
 
   useEffect(() => {
-    setLibraryResult(null);
+    setLibraryState(null);
     if (userId === undefined) return;
     // Own batches of a previous member or session must not be subtracted from this one's counts.
     const activity = activityHubFor(client);
@@ -101,7 +102,7 @@ export function useApiCampusClicks(): CampusClicks {
         const epoch = sentEpochs.get(request.submissionId);
         sentEpochs.delete(request.submissionId);
         if (request.latitude !== undefined && epoch !== undefined && epoch === location.getSnapshot().epoch && location.getCoordinates()) {
-          setLibraryResult({ value: { libraryBonus: response.libraryBonus, multiplier: response.multiplier }, epoch });
+          setLibraryState({ value: { libraryBonus: response.libraryBonus, multiplier: response.multiplier }, epoch });
         }
         // My school's previous second comes with the answer, so the campus poll skips its own request for now.
         // This batch is in the current second on the server: record it only after reporting the previous one.
@@ -130,7 +131,7 @@ export function useApiCampusClicks(): CampusClicks {
       if (client.session.getState().status === 'signed-in') return;
       controller.dispose();
       location.clear();
-      setLibraryResult(null);
+      setLibraryState(null);
       if (batcher.current === controller) batcher.current = null;
       setCancelledClicks(controller.getSnapshot().pendingClicks);
       setBotCheckOpen(false);
@@ -209,7 +210,7 @@ export function useApiCampusClicks(): CampusClicks {
   };
   return {
     tap, notice: getNotice(), getPendingScore, isSending,
-    library: userId === undefined ? null : { location: locationSnapshot, enabled: locationSnapshot.enabled, setEnabled: location.setEnabled, setActive: location.setActive, lastResult, proximity, display },
+    library: userId === undefined ? null : { location: locationSnapshot, enabled: locationSnapshot.enabled, setEnabled: location.setEnabled, setActive: location.setActive, lastResult: libraryResult, proximity, display },
     upgradeBlocked: snapshot.pendingClicks > 0 || snapshot.locked,
     beginUpgrade,
     retryLimited: canRetryLimited ? retryLimited : null,

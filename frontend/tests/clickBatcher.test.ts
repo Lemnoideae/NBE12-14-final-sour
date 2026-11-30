@@ -9,8 +9,9 @@ import { createClickBatcher, DAMAGE_SLOT_FRESH_MS, type ClickBatchSnapshot, type
 const response: ClickResponse = {
   acceptedClicks: 2, earnedScore: 4, multiplier: 1, myContribScore: 14,
   university: { id: 1, totalScore: 104, rank: 3, logoUrl: 'tempUrl' },
-  department: { id: 7, totalScore: 24 }, schoolClicksLastSecond: 5,
-  schoolAttacksLastSecond: 0, schoolAssistsLastSecond: 0, libraryBonus: false, criticalIndex: [], damageRateIndex: [], second: 1795852440,
+  // Java ClickResponse 필드 순서 그대로 (아래 계약 센서가 순서까지 비교한다)
+  department: { id: 7, totalScore: 24 }, schoolClicksLastSecond: 5, schoolAttacksLastSecond: 1, schoolAssistsLastSecond: 2,
+  libraryBonus: false, criticalIndex: [], damageRateIndex: [], second: 1_795_852_440,
 };
 const network = () => new ApiError({ kind: 'network', code: 'CLIENT_NETWORK_ERROR', status: null });
 
