@@ -90,6 +90,11 @@ function mount({ signedIn = true, embedded, respond }: { signedIn?: boolean; emb
   return { calls, selected };
 }
 const mapArea = () => screen.getByTestId('map-area');
+const pickRegion = (name: string) => {
+  const toggle = screen.getByRole('button', { name: /^지방 (선택하기|숨기기)$/ });
+  if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
+  fireEvent.click(within(screen.getByRole('group', { name: '권역 선택' })).getByRole('button', { name }));
+};
 
 test('지도는 5초마다 재조회하여 변경된 순위와 점수를 표시한다', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
@@ -102,7 +107,9 @@ test('지도는 5초마다 재조회하여 변경된 순위와 점수를 표시�
   for (let i = 0; i < 12; i++) await act(async () => { await new Promise<void>((resolve) => setImmediate(resolve)); t.mock.timers.tick(10); });
   assert.equal(f.calls.filter((call) => call.path.includes('/map/universities')).length, 2);
   assert.equal(screen.getByTestId('my-school-tag').textContent, '내 학교 한양대 · 1위');
-  assert.ok(within(mapArea()).getAllByText('9,876').length > 0);
+  // The TOP 3 card names schools and ranks only; the polled score shows in the school list (plan §5-2).
+  assert.ok(within(screen.getByRole('list', { name: '학교 목록' })).getAllByText('9,876').length > 0);
+  assert.equal(within(screen.getByRole('group', { name: '전국 TOP 3' })).getAllByRole('button')[0].getAttribute('aria-label'), '한양대학교 전국 1위');
 });
 
 test('서버 순위·점수를 학교 디렉터리에 덮어쓰고, 응답에 없는 학교는 0점 공동 최하위로 둔다', () => {
@@ -196,6 +203,32 @@ test('PC 선택 행은 중복 지명만 줄이고 0점·검색·선택 상태와
   fireEvent.change(input, { target: { value: 'KAIST' } });
   fireEvent.click(within(list).getByRole('button', { name: 'KAIST' }));
   assert.equal(within(list).getByText('충남·대전 · 대전 · 0점').textContent, '충남·대전 · 대전 · 0점');
+});
+
+// Plan §5-2: TOP 3 names sit in a fixed card; the map keeps only decorative medal dots that never take a click.
+test('서비스 전국 지도는 TOP 3를 고정 카드와 메달 점으로 나누고, 카드 항목은 리본처럼 학교를 연다', async () => {
+  const { selected } = mount();
+  const card = await screen.findByRole('group', { name: '전국 TOP 3' });
+  assert.deepEqual(within(card).getAllByRole('button').map(node => node.getAttribute('aria-label')),
+    ['전남대학교 전국 1위', '한양대학교 전국 2위', 'DGIST 전국 2위']);
+  const dots = screen.getByTestId('map-top3-dots');
+  assert.equal(dots.getAttribute('aria-hidden'), 'true');
+  assert.match(dots.className, /pointer-events-none/);
+  assert.deepEqual([...dots.querySelectorAll<HTMLElement>('[data-top3-dot]')].map(node => node.dataset.top3Dot), ['1', '2', '2']);
+  assert.equal(mapArea().querySelectorAll('[data-top-rank]').length, 3, '리본 없이 카드 항목만 TOP 3 표시를 가진다');
+  fireEvent.click(within(card).getByRole('button', { name: 'DGIST 전국 2위' }));
+  assert.deepEqual(selected, [SCHOOL_ID.dgist]);
+  pickRegion('호남');
+  assertAbsent(screen.queryByRole('group', { name: '전국 TOP 3' }), '지역 지도에는 카드가 없다');
+});
+
+test('PC 전국 지도의 TOP 3 카드 항목은 방문하지 않고 목록 행을 선택한다', async () => {
+  const { selected } = mount({ embedded: true });
+  const card = await screen.findByRole('group', { name: '전국 TOP 3' });
+  assertAbsent(mapArea().querySelector('.game-map-pin-rank'), '전국 지도에 순위 핀을 따로 그리지 않는다');
+  fireEvent.click(within(card).getByRole('button', { name: '한양대학교 전국 2위' }));
+  assert.deepEqual(selected, []);
+  assert.ok(within(screen.getByRole('region', { name: '학교 목록' })).getByRole('button', { name: '한양대학교 방문' }));
 });
 
 // 4xx is not retried by the query client (queryClient.ts), so the failure shows at once.
