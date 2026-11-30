@@ -132,6 +132,7 @@ scheduling:
   score-flush-delay: 60s
   chat-retention-delay: 10m
   payment-cleanup-delay: 5m
+  payment-in-progress-delay: 1m
 
 # 라이벌
 rivals:
