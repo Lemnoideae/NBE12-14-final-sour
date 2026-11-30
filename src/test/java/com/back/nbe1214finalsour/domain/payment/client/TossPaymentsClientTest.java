@@ -154,6 +154,27 @@ class TossPaymentsClientTest {
     }
 
     @Test
+    @DisplayName("결제 키 조회가 반복 요청으로 막히면 UNKNOWN을 돌려준다")
+    void lookupReturnsUnknownWhenConsecutiveRequestForbidden() {
+        // given
+        // 토스 에러 코드 문서(결제 조회)의 403 응답. 결제 결과가 아니라 잠시 뒤 다시 하라는 뜻이다
+        String body = """
+            {"code":"FORBIDDEN_CONSECUTIVE_REQUEST","message":"반복적인 요청은 허용되지 않습니다. 잠시 후 다시 시도해주세요."}
+            """;
+        server.expect(once(), requestTo(LOOKUP_REQUEST_URL))
+                .andRespond(withStatus(HttpStatus.FORBIDDEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(body));
+
+        // when
+        TossConfirmResult result = client.lookup(PAYMENT_KEY);
+
+        // then
+        assertThat(result.type()).isEqualTo(TossConfirmResult.Type.UNKNOWN);
+        assertThat(result.code()).isEqualTo("FORBIDDEN_CONSECUTIVE_REQUEST");
+    }
+
+    @Test
     @DisplayName("승인 요청에 시크릿 키 Basic 인증 헤더와 paymentKey·orderId·amount 본문을 보낸다")
     void sendsBasicAuthHeaderAndJsonBody() {
         // given
