@@ -475,7 +475,9 @@ test('브라우저 저장소를 쓸 수 없어도 만든 연합을 보인다', a
 test('배포 플래그가 꺼져 있으면 초대 탭을 노출하거나 조회하지 않는다', async () => {
   const f = mount();
   await screen.findByRole('form', { name: '연합 만들기' });
+  assert.deepEqual(screen.getAllByRole('tab').map((tab) => tab.textContent), ['우리 연합', '가입 신청', '대결', '연합 찾기', '대결 이력']);
   assertAbsent(screen.queryByRole('tab', { name: '연합 초대' }));
+  assertAbsent(screen.queryByRole('heading', { name: '연합 초대' }));
   assert.deepEqual(f.calls.filter(({ route }) => route.includes('/invitations')), []);
 });
 
@@ -494,7 +496,11 @@ test('초대 내역을 구분하고, 받은 초대를 확인한 뒤 한 번만 �
     return ok(application(id, 7, 'ACCEPTED', ME.university.id));
   } });
   assert.deepEqual(f.routes('GET /api/v1/alliances/invitations'), []);
-  const panel = within(await openAllianceTab('연합 초대'));
+  await screen.findByRole('tab', { name: '우리 연합' });
+  assert.deepEqual(screen.getAllByRole('tab').map((tab) => tab.textContent), ['우리 연합', '가입 신청', '대결', '연합 찾기', '대결 이력']);
+  assertAbsent(screen.queryByRole('tab', { name: '연합 초대' }));
+  const panel = within(await openAllianceTab('우리 연합'));
+  panel.getByRole('heading', { name: '연합 초대', level: 3 });
   const received = within(panel.getByRole('region', { name: '받은 연합 초대' }));
   assertAbsent(panel.queryByRole('region', { name: '보낸 연합 초대' }));
   const approve = await received.findByRole('button', { name: '보낸 연합 초대 승인' });
@@ -507,6 +513,8 @@ test('초대 내역을 구분하고, 받은 초대를 확인한 뒤 한 번만 �
   fireEvent.click(execute);
   fireEvent.click(execute);
   await panel.findByText('연합에 가입했어요.');
+  await waitFor(() => assert.equal(document.activeElement?.textContent, '연합 초대'));
+  await waitFor(() => assert.equal(field(panel.getByTestId('alliance-detail'), '연합 ID'), '#7'));
   await received.findByText('보낸 연합 · 승인');
   const sent = within(await panel.findByRole('region', { name: '보낸 연합 초대' }));
   await sent.findByText('초대받은 학교가 이미 다른 연합에 속해 있어요.');
@@ -519,7 +527,7 @@ test('승인 불가 사유를 표시하고 거절 응답이 끊기면 성공으�
     items: [{ id: 62, alliance: { id: 7, name: '대상 연합' }, university: ME.university, status: 'PENDING',
       createdAt: new Date(NOW).toISOString(), approvalBlockReason: 'UNIVERSITY_ALREADY_JOINED' }], nextCursor: null,
   }) : undefined, decideInvitation: () => { throw new TypeError('network down'); } });
-  const panel = within(await openAllianceTab('연합 초대'));
+  const panel = within(await openAllianceTab('우리 연합'));
   const approve = await panel.findByRole('button', { name: '대상 연합 초대 승인' });
   assert.equal((approve as HTMLButtonElement).disabled, true);
   fireEvent.click(panel.getByRole('button', { name: '대상 연합 초대 거절' }));

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { InvitationRow } from '../api/allianceLists';
 import { ALLIANCE_ERROR_CODES, useDecideInvitation, type ApplicationDecision } from '../api/alliances';
 import { errorMessage, isApiError } from '../api/errors';
@@ -23,9 +23,15 @@ export function AllianceInvitationPanel({ userId, allianceId, visible }: {
   const decide = useDecideInvitation(userId);
   const [pending, setPending] = useState<{ item: InvitationRow; decision: ApplicationDecision } | null>(null);
   const approving = pending?.decision === 'approve';
+  const heading = useRef<HTMLHeadingElement>(null);
+  const wasSuccessful = useRef(false);
+  useEffect(() => {
+    if (decide.isSuccess && !wasSuccessful.current && visible) heading.current?.focus({ preventScroll: true });
+    wasSuccessful.current = decide.isSuccess;
+  }, [decide.isSuccess, visible]);
 
   return <>
-    <h2 className="text-sm font-black">연합 초대</h2>
+    <h3 ref={heading} tabIndex={-1} className="text-sm font-black">연합 초대</h3>
     <AllianceInvitationList userId={userId} visible={visible} busy={decide.isPending}
       onDecide={(item, decision) => setPending({ item, decision })} />
     {allianceId !== undefined && <AllianceInvitationList userId={userId} allianceId={allianceId} visible={visible} />}
