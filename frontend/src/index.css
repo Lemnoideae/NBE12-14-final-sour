@@ -981,7 +981,8 @@
 [data-desktop-game] .game-ranking-self-badge { font-size: .625rem; white-space: nowrap; }
 [data-desktop-game] .game-ranking-self-score { margin-inline-start: auto; }
 
-.game-hall { flex: none; min-inline-size: 0; margin: .25rem .25rem .5rem 0; padding: .625rem; }
+.game-hall { flex: none; min-inline-size: 0; margin: .25rem .25rem .5rem 0; padding: .625rem; font-family: var(--pixel-font); }
+.game-hall button { font-family: inherit; }
 .game-hall-title { margin-block-end: .5rem; font-size: .9375rem; font-weight: 900; }
 .game-hall-ranks { display: grid; gap: .5rem; }
 .game-hall-rank { min-inline-size: 0; border: 2px solid #261608; background: #faecc7; color: #261608; }
