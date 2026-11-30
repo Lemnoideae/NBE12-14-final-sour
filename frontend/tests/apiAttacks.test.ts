@@ -154,7 +154,10 @@ test('서비스 방문 버튼은 공격을 발생시키지 않고 HUD 정보와 
   const header = document.querySelector('header')!;
   assertAbsent(within(header).queryByRole('button', { name: '지도로 돌아가기' }));
   const bar = screen.getByTestId('visit-attack-bar');
+  assertAbsent(within(bar).queryByRole('button', { name: '내 학교로 돌아가기' }));
   assert.match(bar.textContent ?? '', /캠퍼스를 누르면 공격 · 1초 단위 전송/);
+  assertAbsent(within(bar).queryByText(/기여도는 오르지 않아요|공격 결과를 받으면/));
+  assert.equal(screen.getByTestId('attack-result').textContent, '');
   fireEvent.click(within(nav).getByRole('button', { name: '지도로 돌아가기' }));
   fireEvent.click(within(nav).getByRole('button', { name: '내 학교로 돌아가기' }));
   assert.equal(maps, 1);

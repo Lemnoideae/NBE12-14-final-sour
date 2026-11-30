@@ -62,7 +62,9 @@ export const LiveClicksEmpty: React.FC = () => (
  * says the visit is look-only and leads back to my school. The button is as tall as the 20px icon, so the bar keeps
  * the chat preview's height and the campus sits where it does on my campus (the 44px touch area is the global ::after).
  */
-export const SpectatorBar: React.FC<{ mySchoolShortName: string | null; onBackToMySchool: () => void }> = ({ mySchoolShortName, onBackToMySchool }) => (
+export const SpectatorBar: React.FC<{ mySchoolShortName: string | null; onBackToMySchool: () => void; compact?: boolean }> = ({ mySchoolShortName, onBackToMySchool, compact = false }) => compact ? (
+  <div data-testid="spectator-bar" className="w-full bg-[#faecc7] border-2 border-[#261608] px-2.5 py-1 font-pixel text-[11px] font-bold text-[#261608]">구경만 할 수 있어요</div>
+) : (
   <div data-testid="spectator-bar" className="w-full bg-[#faecc7] border-2 border-[#261608] shadow-[2px_2px_0px_#261608] px-2.5 py-1 flex items-center justify-between gap-2 select-none">
     <div className="flex items-center gap-1.5 min-w-0 flex-1">
       <div className="w-5 h-5 bg-[#38bdf8] border border-[#261608] flex items-center justify-center shrink-0 shadow-[1px_1px_0px_#261608]">

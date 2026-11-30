@@ -171,8 +171,8 @@ export function VisitCampusScreen({
         />
       }
       previewBar={attackMode && attacks
-        ? <VisitAttackBar attacks={attacks} schoolId={school.id} onBackToMySchool={onBackToMySchool} kind={actionKind} />
-        : <SpectatorBar mySchoolShortName={visit.mySchoolShortName} onBackToMySchool={onBackToMySchool} />}
+        ? <VisitAttackBar attacks={attacks} schoolId={school.id} onBackToMySchool={onBackToMySchool} kind={actionKind} compact={serviceVisit} />
+        : <SpectatorBar mySchoolShortName={visit.mySchoolShortName} onBackToMySchool={onBackToMySchool} compact={serviceVisit} />}
       nav={embedded ? (
         <nav aria-label="캠퍼스 메뉴" className="game-center-nav">
           <WorkspaceShortcut icon="shop" onClick={() => onNavigateTab('shop')}>상점</WorkspaceShortcut>
