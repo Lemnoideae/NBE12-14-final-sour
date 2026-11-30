@@ -165,6 +165,11 @@ public class PaymentService {
                 this.paymentConfirmTxService.completeConfirm(orderId, result.method(), result.approvedAt());
                 yield true;
             }
+            case REJECTED -> {
+                // 토스가 실패·만료·취소로 확정한 결제. 돈이 나가지 않았으니 ABORTED로 닫고 이유를 남긴다
+                this.paymentConfirmTxService.abortConfirm(orderId, result.code(), result.message());
+                yield true;
+            }
             default -> false; // 나머지 종류는 다음 단계들에서 채운다
         };
     }
