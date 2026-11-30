@@ -879,6 +879,7 @@ function AppContent() {
                   rank={rank}
                   rankDelta={rankDelta}
                   campusLevel={campusLevel}
+                  showCampusProgress={centerTab === 'campus'}
                   onOpenRankings={() => openGameTab('rankings')}
                   onOpenMap={() => openGameTab('map')}
                 />
