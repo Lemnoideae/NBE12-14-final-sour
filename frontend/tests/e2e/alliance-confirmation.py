@@ -82,9 +82,37 @@ def verify(browser, url, width, height):
         }''')
         assert geometry['scrollWidth'] <= geometry['clientWidth'], geometry
         assert all(item['width'] >= 44 and item['height'] >= 44 and item['left'] >= 0 and item['right'] >= 0 for item in geometry['tabs']), geometry
+        for label in ['우리 연합', '가입 신청', '대결', '연합 찾기', '대결 이력']:
+            tab = tabs.get_by_role('tab', name=label, exact=True)
+            tab.click()
+            line = tab.evaluate('''tab => {
+              const r = tab.getBoundingClientRect(), label = tab.lastElementChild.getBoundingClientRect();
+              const p = getComputedStyle(tab, '::after');
+              const top = r.top + tab.clientTop + parseFloat(p.top);
+              const left = r.left + tab.clientLeft + parseFloat(p.left);
+              return {top, bottom:top + parseFloat(p.height), left, right:left + parseFloat(p.width),
+                tabTop:r.top, tabBottom:r.bottom, tabLeft:r.left, tabRight:r.right, labelBottom:label.bottom,
+                content:p.content, display:p.display, desktop:!!tab.closest('[data-desktop-game]')};
+            }''')
+            assert line['desktop'] == (width >= 1024), line
+            if line['desktop']:
+                assert line['content'] == '\"\"' and line['tabLeft'] <= line['left'] <= line['right'] <= line['tabRight'], line
+                assert line['labelBottom'] <= line['top'] and 0 <= line['tabBottom'] - line['bottom'] <= 6, line
+            else:
+                assert line['content'] in ('none', 'normal') or line['display'] == 'none', line
+                page.emulate_media(forced_colors='active')
+                forced = tab.evaluate('''tab => {
+                  const p = getComputedStyle(tab, '::after');
+                  return {content:p.content, display:p.display, border:p.borderBottomWidth, style:p.borderBottomStyle};
+                }''')
+                assert forced['content'] == '\"\"' and forced['display'] != 'none' and forced['border'] == '2px' and forced['style'] == 'solid', forced
+                page.emulate_media(forced_colors='none')
+        tabs.get_by_role('tab', name='우리 연합').click()
         expect(page.get_by_role('heading', name='연합 초대', level=3, exact=True)).to_be_visible()
         if os.environ.get('ALLIANCE_SHOTS'):
             page.screenshot(path=str(Path(os.environ['ALLIANCE_SHOTS']) / f'alliance-{width}.png'))
+            if width in (1440, 390):
+                page.screenshot(path=str(Path(os.environ['ALLIANCE_SHOTS']) / f'underline-repair1-{width}.png'))
         print(f'PASS {width}x{height} tabs: {geometry}', flush=True)
         received = page.get_by_role('region', name='받은 연합 초대')
         expect(received).to_be_visible()

@@ -738,10 +738,13 @@
 }
 .game-compact-tab.plaque-battle:active { --battle-depth: 1px; }
 .game-compact-tab[aria-selected='true']::after {
-  content: '';
   position: absolute;
   inset: auto .375rem .125rem;
   border-block-end: 2px solid currentColor;
+}
+[data-desktop-game] .game-compact-tab[aria-selected='true']::after { content: ''; }
+@media (forced-colors: active) {
+  .game-compact-tab[aria-selected='true']::after { content: ''; }
 }
 .game-compact-tab:focus-visible { outline: 2px solid #49331d; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
