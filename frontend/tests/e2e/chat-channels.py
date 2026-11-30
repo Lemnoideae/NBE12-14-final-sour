@@ -20,7 +20,7 @@ CREATE, SEARCH = '연합 만들기', '가입할 연합 찾기'
 def check_header(scope, desktop):
     heading = scope.get_by_role('heading', name='교내 채팅', exact=True)
     header = heading.locator('..')
-    expect(header.get_by_role('button')).to_have_count(2 if desktop else 3)
+    expect(header.get_by_role('button')).to_have_count(1 if desktop else 2)
     assert header.evaluate('''header => {
       const title = header.querySelector('h2');
       const actions = [...header.querySelectorAll('button')];
@@ -55,7 +55,6 @@ def verify(page, url, desktop, screenshot):
                 '/alliances/me': ALLIANCE if membership == 'joined' else None, '/alliances/25': ALLIANCE,
                 '/alliances/25/universities': [], '/alliances': {'items': [], 'nextCursor': None},
                 '/map/universities': [], '/clickers': [], '/items/me/active': None,
-                '/forbidden-words': {'words': ['예시 금칙어']},
                 '/rankings/universities': {'items': [], 'myUniversity': None, 'hasNext': False, 'page': 0,
                                            'size': 20, 'totalCount': 0}}
         if path.startswith('/chat/'):
@@ -100,16 +99,6 @@ def verify(page, url, desktop, screenshot):
         activate(scope.get_by_role('button', name=f'{target.replace("채팅", "채널")}로 전환'))
         expect(scope.get_by_role('heading', name=target, exact=True)).to_be_visible()
 
-    def words_round_trip(scope, channel):
-        words = scope.get_by_role('button', name='금칙어', exact=True)
-        activate(words)
-        expect(scope.get_by_role('heading', name='공통 금칙어 목록')).to_be_focused()
-        expect(scope.get_by_text('예시 금칙어')).to_be_visible()
-        expect(scope.get_by_role('log')).to_have_count(0)
-        activate(scope.get_by_role('button', name='채팅으로 돌아가기'))
-        expect(scope.get_by_role('heading', name=channel, exact=True)).to_be_visible()
-        expect(words).to_be_focused()
-
     page.route('**/api/v1/**', fixture)
     page.route_web_socket('**/ws', socket)
     page.goto(url, wait_until='networkidle')
@@ -117,17 +106,9 @@ def verify(page, url, desktop, screenshot):
     school, union = '교내 채팅', '연합 채팅'
     check_header(chat, desktop)
     to_union = chat.get_by_role('button', name='연합 채널로 전환')
-    words = chat.get_by_role('button', name='금칙어')
+    expect(chat.get_by_role('button', name='금칙어')).to_have_count(0)
     expect(to_union).to_have_text('연합 채널')
     assert 'plaque-yellow' in to_union.get_attribute('class')
-    assert 'plaque-red' in words.get_attribute('class')
-    if screenshot:
-        # Exercise the native disabled styling without changing authentication or API fixtures.
-        words.evaluate('(button) => { button.disabled = true; }')
-        assert words.evaluate('(button) => getComputedStyle(button).opacity') == '0.5'
-        page.screenshot(path=screenshot.with_name(f'{screenshot.stem}-disabled.png'))
-        words.evaluate('(button) => { button.disabled = false; }')
-    words_round_trip(chat, school)
     input_box = chat.get_by_role('textbox', name='채팅 메시지')
     expect(input_box).to_be_enabled()
     input_box.fill('교내 초안')
@@ -141,7 +122,6 @@ def verify(page, url, desktop, screenshot):
     for cta in [CREATE, SEARCH]:
         expect(chat.get_by_role('button', name=cta)).to_have_count(0)
     input_box.fill('연합 초안')
-    words_round_trip(chat, union)
     expect(input_box).to_have_value('연합 초안')
     activate(chat.get_by_role('button', name='전송'))
     switch(chat, school)

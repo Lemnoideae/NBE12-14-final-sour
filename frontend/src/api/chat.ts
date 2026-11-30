@@ -80,9 +80,3 @@ export async function getChatHistory(client: ApiClient, room: ChatRoom, cursor?:
     || (page.nextCursor !== null && page.items.at(-1)?.messageId !== page.nextCursor)) throw invalidChatResponse();
   return { items: page.items, nextCursor: page.nextCursor, hasNext: page.hasNext };
 }
-
-export async function getForbiddenWords(client: ApiClient, signal?: AbortSignal): Promise<string[]> {
-  const value = await client.get<unknown>('/forbidden-words', { signal });
-  if (!record(value) || !Array.isArray(value.words) || !value.words.every((word) => typeof word === 'string')) throw invalidChatResponse();
-  return value.words;
-}

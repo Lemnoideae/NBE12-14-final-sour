@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import type { SchoolId } from './data/schoolIds';
 import { TopHUD } from './components/TopHUD';
 import { CampusView } from './components/CampusView';
+import { CampusLibraryContext, LibraryEffectContext } from './components/LibraryBonusContext';
 import { useCampusTopDepartment } from './hooks/useCampusTopDepartment';
-import { LibraryBonusControl } from './components/LibraryBonusControl';
 import { PhoneShellVariantContext } from './components/PhoneShell';
 import { GameScreenLayout } from './components/GameScreenLayout';
 import { useDeviceMode, useGameLayout } from './hooks/useDeviceMode';
@@ -18,7 +18,7 @@ import { AllianceNavProvider, BottomNav, NavTab, type AllianceNavValue } from '.
 import { RankingsView } from './components/RankingsView';
 import { ShopView } from './components/ShopView';
 import { ShopScreenPhone } from './components/ShopScreenPhone';
-import { CampusMapView } from './components/CampusMapView';
+import { ClickerSummaryBar } from './components/ClickerSummaryBar';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { SpriteSheetViewer } from './components/SpriteSheetViewer';
 import { RankingScreenPhone } from './components/RankingScreenPhone';
@@ -148,8 +148,15 @@ function AppContent() {
   const campusLevel = game.campus.level;
   const myContribution = game.state.contribution;
   const [activeStudents, setActiveStudents] = useState<number>(37);
-  const [activeTab, setActiveTab] = useState<Exclude<NavTab, 'shop'>>('campus');
+  const [activeTab, setActiveTab] = useState<Exclude<NavTab, 'shop' | 'map'>>('campus');
   const centerTab = wideCampus ? 'campus' : activeTab;
+  const setLibraryActive = campusClicks.library?.setActive;
+  useLayoutEffect(() => {
+    const update = () => setLibraryActive?.(viewMode === 'gameplay' && centerTab === 'campus' && document.visibilityState === 'visible');
+    update();
+    document.addEventListener('visibilitychange', update);
+    return () => { document.removeEventListener('visibilitychange', update); setLibraryActive?.(false); };
+  }, [setLibraryActive, viewMode, centerTab]);
   const buying = itemShop?.pending || request.isPending('shop-buy');
   let visitBlocked: string | undefined;
   if (buying) visitBlocked = '아이템 구매 처리가 끝난 뒤 방문할 수 있습니다.';
@@ -208,6 +215,7 @@ function AppContent() {
   };
   const openGameTab = (tab: NavTab) => {
     if (tab === 'shop') openShop();
+    else if (tab === 'map') goToMap();
     else if (wideCampus && tab !== 'campus') setCompetitionTab(tab);
     else setActiveTab(tab);
   };
@@ -606,6 +614,7 @@ function AppContent() {
   return (
     <ClickerProvider value={clicker}>
     <ItemShopProvider value={itemShop}>
+    <LibraryEffectContext.Provider value={campusClicks.library?.display ?? null}>
     <UniversityActivityContext.Provider value={activitySource}>
     <AllianceNavProvider value={allianceNav}>
       <div data-desktop-game={wideCampus ? '' : undefined} className={`w-full flex flex-col items-center justify-start select-none text-[#261608] ${backdrop}`}>
@@ -815,7 +824,7 @@ function AppContent() {
           </div>
         ) : viewMode === 'my_info' ? (
           <div className={viewWrap}>
-            <MyInfoScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} />
+            <MyInfoScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} library={campusClicks.library} />
           </div>
         ) : viewMode === 'nickname' ? (
           <div className={viewWrap}><NicknameScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} /></div>
@@ -870,12 +879,17 @@ function AppContent() {
                   rank={rank}
                   rankDelta={rankDelta}
                   campusLevel={campusLevel}
+                  showCampusProgress={centerTab === 'campus'}
                   onOpenRankings={() => openGameTab('rankings')}
                   onOpenMap={() => openGameTab('map')}
                 />
               }
               previewBar={<>
-                {centerTab === 'campus' && campusClicks.library && <LibraryBonusControl control={campusClicks.library} />}
+                {!wideCampus && centerTab === 'campus' && <ClickerSummaryBar
+                  level={clicker.level} power={clicker.power} contribution={myContribution}
+                  canUpgrade={clicker.api?.canUpgrade ?? false}
+                  onClick={() => { setIsStatsSheetOpen(true); soundManager.playTabSound(); }}
+                />}
                 {!wideCampus && <ChatPreviewBar
                   latestSender={API_MODE === 'api' ? '교내 채팅' : '새벽코딩러'}
                   latestMessage={API_MODE === 'api' ? '열어서 대화하기' : '도서관 앞 클릭 모임 ㄱㄱ'}
@@ -947,13 +961,13 @@ function AppContent() {
                         soundManager.playTabSound();
                       }} onGoToMap={() => {
                         setIsOurGuestbookSheetOpen(false);
-                        setActiveTab('map');
+                        goToMap();
                       }} onGoToLogin={() => { setIsOurGuestbookSheetOpen(false); setViewMode('login'); }} /> : <OurSchoolGuestbookBottomSheet onClose={() => {
                         setIsOurGuestbookSheetOpen(false);
                         soundManager.playTabSound();
                       }} onGoToMap={() => {
                         setIsOurGuestbookSheetOpen(false);
-                        setActiveTab('map');
+                        goToMap();
                       }} mySchoolId={mySchool.id} schoolName={mySchool.name} />}
                     </BottomSheetDialog>
                   )}
@@ -962,6 +976,7 @@ function AppContent() {
             >
               {centerTab === 'campus' && (
                 <>
+                  <CampusLibraryContext.Provider value={campusClicks.library?.display ?? null}>
                   <CampusView
                     sign={campusSign}
                     guestbookBadge={API_MODE === 'api' ? null : 'N 5'}
@@ -975,10 +990,11 @@ function AppContent() {
                       soundManager.playTabSound();
                     }}
                     showGuestbookBoard={true}
-                    onOpenStats={() => wideCampus ? setSchoolPanelTab('detail') : setIsStatsSheetOpen(true)}
+                    showStatsButton={false}
                     tapPrompt={wideCampus ? '클릭!' : '터치!'}
                     fill
                   />
+                  </CampusLibraryContext.Provider>
 
                 </>
               )}
@@ -993,14 +1009,6 @@ function AppContent() {
                 </MockLoadGate>
               )}
 
-              {centerTab === 'map' && (
-                <CampusMapView
-                  currentLevel={campusLevel}
-                  currentScore={schoolScore}
-                  onBackToCampus={() => setActiveTab('campus')}
-                  onOpenKoreaMap={goToMap}
-                />
-              )}
             </GameScreenLayout>
           </div>
         )}
@@ -1019,6 +1027,7 @@ function AppContent() {
       </div>
     </AllianceNavProvider>
     </UniversityActivityContext.Provider>
+    </LibraryEffectContext.Provider>
     </ItemShopProvider>
     </ClickerProvider>
   );

@@ -80,7 +80,7 @@ const state = () => evaluate(`(() => {
     lights: document.querySelectorAll('[data-wobble-lights]').length, animated: animated.length,
     others: document.getAnimations().filter(a => a.effect?.target && !a.effect.target.matches('${TARGETS}') && a.effect.target.closest?.('[data-testid="campus-scene"]')).length,
     area: [r.left, r.top, r.width, r.height].map(Math.round), transform: getComputedStyle(area).transform,
-    contribution: document.querySelector('[data-testid="campus-stats-button"]').getAttribute('aria-label') };
+    contribution: document.querySelector('[aria-label="학교 패널"] [role="tabpanel"]').textContent };
 })()`);
 
 try {

@@ -738,10 +738,13 @@
 }
 .game-compact-tab.plaque-battle:active { --battle-depth: 1px; }
 .game-compact-tab[aria-selected='true']::after {
-  content: '';
   position: absolute;
   inset: auto .375rem .125rem;
   border-block-end: 2px solid currentColor;
+}
+[data-desktop-game] .game-compact-tab[aria-selected='true']::after { content: ''; }
+@media (forced-colors: active) {
+  .game-compact-tab[aria-selected='true']::after { content: ''; }
 }
 .game-compact-tab:focus-visible { outline: 2px solid #49331d; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
@@ -798,7 +801,7 @@
 [data-desktop-game] .game-map-search-status { font-size: var(--desktop-text-small); line-height: 1.2; }
 
 /* SCRUM-322: the frame already has a defined height (fill or fixed), so its own width and height can size the corners. */
-[data-campus-stage][data-my-campus] {
+[data-campus-stage][data-campus-ui] {
   --campus-label-size: .75rem;
   --campus-btn-title: .875rem;
   --campus-btn-meta: .75rem;
@@ -812,7 +815,7 @@
   --campus-board-leg-h: .625rem;
 }
 @supports (container-type: size) and (font-size: 1cqb) {
-  [data-campus-stage][data-my-campus] {
+  [data-campus-stage][data-campus-ui] {
     container-type: size;
     --campus-label-size: clamp(.75rem, min(.5rem + .7cqi, 2.8cqb), .875rem);
     --campus-btn-title: clamp(.875rem, min(.625rem + 1.1cqi, 3.8cqb), 1.125rem);
@@ -827,7 +830,7 @@
     --campus-board-leg-h: clamp(.625rem, 1.8cqb, .875rem);
   }
 }
-[data-campus-stage][data-my-campus] .game-campus-label {
+[data-campus-stage][data-campus-ui] .game-campus-label {
   top: .75rem;
   font-size: var(--campus-label-size);
   line-height: 1.25;
@@ -836,14 +839,15 @@
   max-inline-size: calc(50% - 1.25rem);
   box-shadow: 2px 2px 0 #261608;
 }
-[data-campus-stage][data-my-campus] .game-campus-label-level { left: .75rem; }
-[data-campus-stage][data-my-campus] .game-campus-label-feature { right: .75rem; }
-[data-campus-stage][data-my-campus] .game-campus-label-dot { width: .5rem; height: .5rem; }
-[data-campus-stage][data-my-campus] .game-campus-label-text {
+[data-campus-stage][data-campus-ui] .game-campus-label-stack { top: .75rem; left: .75rem; max-inline-size: calc(50% - 1.25rem); }
+[data-campus-stage][data-campus-ui] .game-campus-label-stack .game-campus-label { max-inline-size: 100%; }
+[data-campus-stage][data-campus-ui] .game-campus-label-feature { right: .75rem; }
+[data-campus-stage][data-campus-ui] .game-campus-label-dot { width: .5rem; height: .5rem; }
+[data-campus-stage][data-campus-ui] .game-campus-label-text {
   overflow-wrap: anywhere;
   word-break: keep-all;
 }
-[data-campus-stage][data-my-campus] :is(.game-campus-sign-btn, .game-campus-guestbook-btn) {
+[data-campus-stage][data-campus-ui] :is(.game-campus-sign-btn, .game-campus-guestbook-btn) {
   bottom: .75rem;
   max-inline-size: calc(50% - 1.25rem);
   min-block-size: 2.75rem;
@@ -856,7 +860,7 @@
   gap: .25rem;
   box-shadow: 3px 3px 0 #261608;
 }
-[data-campus-stage][data-my-campus] :is(.game-campus-sign-btn, .game-campus-guestbook-btn):focus-visible {
+[data-campus-stage][data-campus-ui] :is(.game-campus-sign-btn, .game-campus-guestbook-btn):focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
 }
@@ -883,25 +887,25 @@
   overflow-wrap: anywhere;
   line-height: 1.15;
 }
-[data-campus-stage][data-my-campus] .game-campus-guestbook-btn {
+[data-campus-stage][data-campus-ui] .game-campus-guestbook-btn {
   left: .75rem;
   min-inline-size: 2.75rem;
 }
-[data-campus-stage][data-my-campus] .game-campus-guestbook-tags {
+[data-campus-stage][data-campus-ui] .game-campus-guestbook-tags {
   flex-wrap: wrap;
   justify-content: center;
   max-inline-size: 100%;
   gap: .25rem;
   margin-bottom: .25rem;
 }
-[data-campus-stage][data-my-campus] .game-campus-guestbook-tag {
+[data-campus-stage][data-campus-ui] .game-campus-guestbook-tag {
   font-size: var(--campus-btn-title);
   line-height: 1.15;
   padding: .125rem .4375rem;
   border-width: 2px;
   box-shadow: 2px 2px 0 #261608;
 }
-[data-campus-stage][data-my-campus] .game-campus-guestbook-badge {
+[data-campus-stage][data-campus-ui] .game-campus-guestbook-badge {
   font-size: var(--campus-btn-meta);
   line-height: 1.15;
   padding: .125rem .375rem;
@@ -910,22 +914,22 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-[data-campus-stage][data-my-campus] .game-campus-guestbook-sparkle {
+[data-campus-stage][data-campus-ui] .game-campus-guestbook-sparkle {
   width: var(--campus-sparkle-size);
   height: var(--campus-sparkle-size);
 }
-[data-campus-stage][data-my-campus] .game-campus-guestbook-board {
+[data-campus-stage][data-campus-ui] .game-campus-guestbook-board {
   width: var(--campus-board-w);
   height: var(--campus-board-h);
   padding: .1875rem;
   box-shadow: 3px 3px 0 #261608;
 }
-[data-campus-stage][data-my-campus] .game-campus-guestbook-note {
+[data-campus-stage][data-campus-ui] .game-campus-guestbook-note {
   width: 30%;
   height: 58%;
 }
-[data-campus-stage][data-my-campus] .game-campus-guestbook-legs { padding-inline: 18%; }
-[data-campus-stage][data-my-campus] .game-campus-guestbook-leg {
+[data-campus-stage][data-campus-ui] .game-campus-guestbook-legs { padding-inline: 18%; }
+[data-campus-stage][data-campus-ui] .game-campus-guestbook-leg {
   width: .375rem;
   height: var(--campus-board-leg-h);
 }
@@ -980,7 +984,8 @@
 [data-desktop-game] .game-ranking-self-badge { font-size: .625rem; white-space: nowrap; }
 [data-desktop-game] .game-ranking-self-score { margin-inline-start: auto; }
 
-.game-hall { flex: none; min-inline-size: 0; margin: .25rem .25rem .5rem 0; padding: .625rem; }
+.game-hall { flex: none; min-inline-size: 0; margin: .25rem .25rem .5rem 0; padding: .625rem; font-family: var(--pixel-font); }
+.game-hall button { font-family: inherit; }
 .game-hall-title { margin-block-end: .5rem; font-size: .9375rem; font-weight: 900; }
 .game-hall-ranks { display: grid; gap: .5rem; }
 .game-hall-rank { min-inline-size: 0; border: 2px solid #261608; background: #faecc7; color: #261608; }
@@ -1003,9 +1008,11 @@
 .game-hall-name { text-align: start; overflow-wrap: anywhere; font-size: .8125rem; font-weight: 800; }
 .game-hall-score { text-align: end; white-space: nowrap; font: 700 .75rem/1.2 var(--font-mono); }
 .game-hall-score[data-wide-score] { grid-column: 2 / -1; white-space: normal; overflow-wrap: anywhere; }
-.game-hall-controls { display: flex; flex-wrap: wrap; gap: .375rem; padding: 0 .375rem .5rem; }
+.game-hall-controls { display: flex; flex-wrap: wrap; gap: .75rem; padding: .375rem .375rem .5rem; }
 .game-hall-control { display: inline-flex; align-items: center; gap: .125rem; min-block-size: 2.75rem; padding-inline: .25rem; font-size: .6875rem; font-weight: 800; }
 .game-hall-control svg { inline-size: .875rem; block-size: .875rem; flex: none; }
+.game-hall-control-icon { justify-content: center; inline-size: 2rem; block-size: 2rem; min-block-size: 0; padding: 0; }
+.game-hall-control-icon svg { inline-size: 1rem; block-size: 1rem; }
 .game-hall button:focus-visible { outline: 2px solid #1d4ed8; outline-offset: -2px; }
 .game-hall-feedback { margin-block-start: .5rem; font-size: .75rem; }
 .game-hall-feedback p { margin-block-end: .25rem; }
@@ -1329,3 +1336,80 @@
     min-height: 44px;
   }
 }
+
+/* Campus stage progress (Issue #193): fit the HUD's available width, not the viewport alone. */
+.game-campus-hud:has(.campus-progress-row) { container-type: inline-size; }
+/* Keep score/rank typography and reserve the current stage score width on desktop. */
+.campus-progress-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .375rem .5rem;
+}
+.campus-progress-row > :first-child { flex: 0 0 auto; }
+.campus-progress-row > :last-child { order: 1; margin-left: auto; white-space: nowrap; }
+.campus-progress-row .game-campus-score { flex-shrink: 0; white-space: nowrap; }
+.campus-score-reserve { display: none; }
+.campus-progress {
+  position: relative;
+  order: 2;
+  flex: 0 0 100%;
+  min-width: 0;
+  padding-block: .125rem;
+}
+.campus-progress-track {
+  height: .75rem;
+  border: 2px solid #261608;
+  background: #ebd7a3;
+  overflow: hidden;
+  box-shadow: 1px 1px 0 #261608;
+}
+.campus-progress-fill { height: 100%; background: #38a134; transition: width 180ms ease-out; }
+.campus-progress-tooltip {
+  position: absolute;
+  z-index: 1;
+  bottom: calc(100% + .25rem);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 15rem;
+  padding: .25rem .5rem;
+  border: 2px solid #261608;
+  background: #fdf5df;
+  color: #261608;
+  box-shadow: 2px 2px 0 #261608;
+  font-family: var(--pixel-font);
+  font-size: .75rem;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
+@media (hover: hover) {
+  @container (min-width: 28rem) {
+    .campus-progress-row { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; }
+    .campus-progress { grid-column: 2; grid-row: 1; }
+    .campus-progress-row > :first-child { grid-column: 1; grid-row: 1; }
+    .campus-progress-row > :last-child { grid-column: 3; grid-row: 1; }
+    /* Intrinsic width is the widest digit sample (including the point unit), not the live score. */
+    .campus-progress-row .game-campus-score {
+      display: grid;
+      grid-template-columns: max-content;
+      font-variant-numeric: tabular-nums;
+      font-kerning: none;
+    }
+    .campus-score-value, .campus-score-reserve { grid-area: 1 / 1; }
+    .campus-score-value { justify-self: center; }
+    .campus-score-reserve { display: block; visibility: hidden; pointer-events: none; }
+    .campus-score-reserve::before { content: attr(data-score-sample); }
+    .campus-score-reserve::after {
+      content: '점';
+      font-family: var(--pixel-font);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-left: .25rem;
+    }
+  }
+}
+@media (hover: none) { .campus-progress-tooltip { display: none; } }
+@media (prefers-reduced-motion: reduce) { .campus-progress-fill { transition: none; } }

@@ -18,12 +18,23 @@ function describe(result: CampusActionResult): string {
 }
 
 /** Confirmed results only; live announcements are batched responses, not every tap. `kind` is this school's mode. */
-export function VisitAttackBar({ attacks, schoolId, onBackToMySchool, kind = 'attack' }: {
-  attacks: CampusAttacks; schoolId: number; onBackToMySchool: () => void; kind?: CampusActionKind;
+export function VisitAttackBar({ attacks, schoolId, onBackToMySchool, kind = 'attack', compact = false }: {
+  attacks: CampusAttacks; schoolId: number; onBackToMySchool: () => void; kind?: CampusActionKind; compact?: boolean;
 }) {
   const result = attacks.result?.targetUniversity.id === schoolId && attacks.result.kind === kind ? attacks.result : null;
   const otherTarget = attacks.pendingTargetId !== null && attacks.pendingTargetId !== schoolId;
   const label = CAMPUS_ACTION_LABEL[kind];
+  if (compact) {
+    const warning = otherTarget ? `이전 학교의 ${CAMPUS_ACTION_LABEL[attacks.pendingKind ?? 'attack']} 전송을 기다리는 중이에요.`
+      : attacks.pendingClicks ? `미확정 ${label} ${attacks.pendingClicks}회 · 전송이 끝나기 전에 새로고침하지 마세요.` : null;
+    return (
+      <div data-testid="visit-attack-bar" data-mode={kind} className="font-pixel px-2 py-2 text-[#261608] bg-[#fff7ed] border-y-2 border-[#261608]">
+        <p className="text-[11px] font-bold">캠퍼스를 누르면 {label} · 1초 단위 전송</p>
+        {warning && <p className="text-[10px]">{warning}</p>}
+        <p role="status" data-testid="attack-result" className="text-[11px] font-bold">{result ? describe(result) : null}</p>
+      </div>
+    );
+  }
   return (
     <div data-testid="visit-attack-bar" data-mode={kind} className="font-pixel flex flex-col gap-1.5 px-2 py-2 text-[#261608] bg-[#fff7ed] border-y-2 border-[#261608]">
       <div className="flex items-center justify-between gap-2">

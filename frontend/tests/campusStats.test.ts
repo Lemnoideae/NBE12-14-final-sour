@@ -31,6 +31,8 @@ const { clickTestView } = await import('./helpers/mockTools');
 const { default: App } = await import('../src/App');
 const { MockGameProvider, useMockGame } = await import('../src/hooks/useMockGame');
 const { INITIAL_GAME_STATE } = await import('../src/utils/gameModel');
+const { CampusRoadmap } = await import('../src/components/CampusRoadmap');
+const { ClickerSummaryBar } = await import('../src/components/ClickerSummaryBar');
 let game: ReturnType<typeof useMockGame>;
 function Probe() { game = useMockGame(); return null; }
 function mountGame() {
@@ -38,32 +40,27 @@ function mountGame() {
     React.createElement(App), React.createElement(Probe))));
   clickTestView('🎮 메인 게임 화면');
 }
-const statsButton = () => screen.getByRole('button', { name: /^상세 스탯 보기/ });
+const statsButton = () => screen.getByRole('button', { name: /^상세 스탯 열기/ });
 afterEach(cleanup);
 after(() => { assets.deregister(); dom.window.close(); });
 
-test('T5: 메인 화면에는 보유 기여도 패널이 없고, 스탯 버튼이 아이콘·“상세 스탯”·보유 기여도를 보인다', () => {
+test('메인 캠퍼스 표지판 없이 모바일 요약 바에 레벨·클릭당 점수·기여도를 표시한다', () => {
   mountGame();
-  const main = document.querySelector('main[data-game-main]')!;
-  assert.doesNotMatch(main.textContent ?? '', /보유 기여도|클리커 Lv\./, '캠퍼스 아래 스탯 패널은 모달로 옮겼다');
+  assertAbsent(screen.queryByTestId('campus-stats-button'));
   const button = statsButton();
-  assert.ok(main.contains(button));
-  assert.ok(button.querySelector('svg'), '아이콘');
-  assert.match(button.textContent ?? '', /상세 스탯/);
-  const shown = within(button).getByTestId('campus-stats-contribution');
-  assert.equal(shown.textContent, game.state.contribution.toLocaleString('ko-KR'));
-  assert.equal(button.getAttribute('aria-label'), `상세 스탯 보기, 보유 기여도 ${game.state.contribution.toLocaleString('ko-KR')}`);
-
+  assert.match(button.textContent ?? '', new RegExp(`Lv\\.${game.clicker.level} · 클릭당 ${game.clicker.power}점`));
+  assert.match(button.textContent ?? '', new RegExp(`보유 기여도 ${game.state.contribution.toLocaleString('ko-KR')}점`));
+  assert.equal(button.getAttribute('aria-label'), `상세 스탯 열기, 클리커 Lv.${game.clicker.level}, 보유 기여도 ${game.state.contribution.toLocaleString('ko-KR')}점`);
   fireEvent.click(screen.getByRole('button', { name: '캠퍼스 클릭 영역' }));
-  assert.equal(shown.textContent, game.state.contribution.toLocaleString('ko-KR'), '캠퍼스를 누르면 숫자가 바로 바뀐다');
+  assert.match(button.textContent ?? '', new RegExp(`보유 기여도 ${game.state.contribution.toLocaleString('ko-KR')}점`));
 });
 
-test('T5: 큰 보유 기여도는 버튼에서 M·B·T로 줄이고 접근성 이름에는 전체 숫자를 쓴다', () => {
+test('큰 보유 기여도는 요약 바에서 줄이고 접근성 이름에는 전체 숫자를 쓴다', () => {
   render(React.createElement(MockGameProvider, { initialState: { ...INITIAL_GAME_STATE, contribution: 1_234_567_890 }, children: React.createElement(App) }));
   clickTestView('🎮 메인 게임 화면');
   const button = statsButton();
-  assert.equal(within(button).getByTestId('campus-stats-contribution').textContent, '1.2B');
-  assert.match(button.getAttribute('aria-label') ?? '', /1,234,567,890$/);
+  assert.match(button.textContent ?? '', /보유 기여도 1\.2B점/);
+  assert.match(button.getAttribute('aria-label') ?? '', /1,234,567,890점$/);
 });
 
 test('T5: 스탯 버튼은 캠퍼스 점수를 올리지 않고 시트를 열며, 닫으면 버튼으로 포커스가 돌아온다', () => {
@@ -90,6 +87,68 @@ test('T5: 스탯 버튼은 캠퍼스 점수를 올리지 않고 시트를 열며
   fireEvent.click(within(screen.getByRole('dialog', { name: '상세 스탯' })).getByRole('button', { name: '▼ 터치하여 닫기' }));
   assertAbsent(screen.queryByRole('dialog', { name: '상세 스탯' }), '닫기 버튼으로 닫힌다');
   assertSameNode(document.activeElement, button);
+});
+
+test('상세 스탯의 성장 로드맵은 접힌 상태에서 열고 다시 닫을 수 있다', () => {
+  mountGame();
+  fireEvent.click(statsButton());
+  const dialog = screen.getByRole('dialog', { name: '상세 스탯' });
+  const campus = within(dialog).getByRole('region', { name: '캠퍼스' });
+  const toggle = within(campus).getByRole('button', { name: '성장 로드맵 보기' });
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.ok(toggle.getAttribute('aria-controls'));
+  assert.equal(within(campus).queryAllByRole('group', { name: /^캠퍼스 Lv\./ }).length, 0);
+  fireEvent.click(toggle);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(toggle.textContent, '성장 로드맵 접기');
+  assert.equal(within(campus).getAllByRole('group', { name: /^캠퍼스 Lv\./ }).length, 10);
+  within(campus).getByRole('group', { name: `캠퍼스 Lv.${game.campus.level} · 현재` });
+  within(campus).getByRole('progressbar', { name: '다음 캠퍼스 레벨까지 진행률' });
+  fireEvent.click(toggle);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(within(campus).queryAllByRole('group', { name: /^캠퍼스 Lv\./ }).length, 0);
+});
+
+test('공유 로드맵은 열 단계와 현재 단계·진행률을 유지한다', () => {
+  render(React.createElement(CampusRoadmap, { currentLevel: 3, currentScore: 5000 }));
+  assert.equal(screen.getAllByRole('group', { name: /^캠퍼스 Lv\./ }).length, 10);
+  screen.getByRole('group', { name: '캠퍼스 Lv.3 · 현재' });
+  screen.getByRole('progressbar', { name: '다음 캠퍼스 레벨까지 진행률' });
+});
+
+test('요약 바는 강화 가능 상태와 로딩 상태를 표시한다', () => {
+  const { rerender } = render(React.createElement(ClickerSummaryBar, { level: 2, power: 3, contribution: 100, canUpgrade: true, onClick: () => {} }));
+  const button = screen.getByRole('button', { name: '상세 스탯 열기, 클리커 Lv.2, 보유 기여도 100점, 강화 가능' });
+  assert.match(button.textContent ?? '', /▲/);
+  rerender(React.createElement(ClickerSummaryBar, { level: null, power: 0, contribution: 0, canUpgrade: false, onClick: () => {} }));
+  assert.match(screen.getByRole('button', { name: '상세 스탯 열기, 클리커 확인 중, 보유 기여도 0점' }).textContent ?? '', /클리커 확인 중/);
+});
+
+test('PC에는 표지판과 요약 바가 없고 HUD 지도는 경쟁 패널 지도 탭을 연다', () => {
+  const previous = dom.window.matchMedia;
+  dom.window.matchMedia = ((query: string) => ({ matches: query.includes('min-width: 64rem'), media: query,
+    onchange: null, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false })) as typeof window.matchMedia;
+  try {
+    mountGame();
+    assertAbsent(screen.queryByTestId('campus-stats-button'));
+    assertAbsent(screen.queryByTestId('clicker-summary-bar'));
+    const panel = screen.getByRole('complementary', { name: '전국 경쟁 패널' });
+    fireEvent.click(within(panel).getByRole('tab', { name: '순위' }));
+    fireEvent.click(screen.getByTitle('캠퍼스 성장도 확인하기'));
+    assert.equal(within(panel).getByRole('tab', { name: '지도' }).getAttribute('aria-selected'), 'true');
+  } finally {
+    cleanup();
+    dom.window.matchMedia = previous;
+  }
+});
+
+test('모바일 방명록의 지도 찾기는 바로 전국 지도로 이동한다', () => {
+  mountGame();
+  fireEvent.click(screen.getByRole('button', { name: '우리 학교 방명록 보기' }));
+  const dialog = screen.getByRole('dialog', { name: '우리 학교 방명록' });
+  fireEvent.click(within(dialog).getByRole('button', { name: '지도에서 학교 찾기 >' }));
+  assertAbsent(screen.queryByRole('dialog', { name: '우리 학교 방명록' }));
+  assert.equal(screen.getByTestId('map-area').getAttribute('data-region'), '전체');
 });
 
 test('T5: 시트의 “상점에서 강화하기”는 시트를 닫고 상점 탭으로 간다', () => {

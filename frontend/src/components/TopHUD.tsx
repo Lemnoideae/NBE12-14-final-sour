@@ -4,12 +4,14 @@ import { createPortal } from 'react-dom';
 import { useSoundSettings } from '../hooks/useSoundSettings';
 import { isAudible } from '../utils/audioSettings';
 import { SoundSettingsPopover } from './SoundSettingsPopover';
-import { ArrowLeft, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, Info, Volume2, VolumeX } from 'lucide-react';
 import { RANK_TREND_TONE, rankTrend } from './RankingParts';
 import { soundManager } from '../utils/sound';
 import { SharedImage } from './SharedImage.tsx';
 import type { SchoolView } from '../data/schoolDirectory.ts';
 import { MarqueeText } from './MarqueeText.tsx';
+import { CampusProgressBar } from './CampusProgressBar';
+import { CAMPUS_STAGES } from '../data/gameRules';
 
 interface TopHUDProps {
   /** 표시할 학교명. 칸보다 길면 MarqueeText로 왕복 표시한다. */
@@ -27,6 +29,8 @@ interface TopHUDProps {
   /** Null hides the change badge (signed out, not loaded, or nothing to compare against 00:00 KST). */
   rankDelta: string | null;
   campusLevel: number;
+  /** Only the actual my-campus screen opts into the experience bar. */
+  showCampusProgress?: boolean;
   soundEnabled?: boolean;
   onToggleSound?: () => void;
   onOpenRankings?: () => void;
@@ -38,6 +42,8 @@ interface TopHUDProps {
   mode?: 'mine' | 'visit';
   /** Visit mode: back to the map, left of the badge. */
   onBack?: () => void;
+  /** Service visit HUD: open the visited school's information. */
+  onOpenSchoolInfo?: () => void;
 }
 
 /** Keeps a portalled panel aligned with its trigger and handles light dismissal. */
@@ -115,12 +121,14 @@ export const TopHUD: React.FC<TopHUDProps> = ({
   rank,
   rankDelta,
   campusLevel,
+  showCampusProgress = false,
   soundEnabled,
   onToggleSound,
   onOpenRankings,
   onOpenMap,
   mode = 'mine',
   onBack,
+  onOpenSchoolInfo,
 }) => {
   const sound = useSoundSettings();
   const [open, setOpen] = useState(false);
@@ -132,6 +140,13 @@ export const TopHUD: React.FC<TopHUDProps> = ({
   const enabled = sound ? isAudible(sound.settings.bgm) || isAudible(sound.settings.sfx) : soundEnabled ?? localSound;
   const formattedScore = schoolScore.toLocaleString('ko-KR');
   const visiting = mode === 'visit';
+  const showProgress = showCampusProgress && !visiting;
+  // Reserve enough room for every score in this stage. The final stage has no upper cap.
+  const nextStage = CAMPUS_STAGES.find((stage) => stage.level === campusLevel + 1);
+  const reserveScore = Math.max(schoolScore, nextStage
+    ? nextStage.requiredScore - 1
+    : CAMPUS_STAGES[CAMPUS_STAGES.length - 1].requiredScore);
+  const reserveFormat = reserveScore.toLocaleString('ko-KR');
 
   return (
     <header className="game-campus-hud rpg-box px-2.5 py-2 relative z-30 select-none">
@@ -139,7 +154,7 @@ export const TopHUD: React.FC<TopHUDProps> = ({
       <div className="flex items-center justify-between gap-1.5 border-b-2 border-[#261608]/20 pb-1.5 mb-1.5">
         {/* Left: Square Pixel Badge & School Name */}
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          {visiting && (
+          {visiting && !onOpenSchoolInfo && (
             <button
               type="button"
               onClick={() => {
@@ -153,6 +168,19 @@ export const TopHUD: React.FC<TopHUDProps> = ({
               <ArrowLeft className="w-3.5 h-3.5" />
             </button>
           )}
+          {onOpenSchoolInfo ? (
+            <h1 aria-label={schoolName} className="min-w-0 flex-1 font-pixel text-sm font-bold text-[#261608] leading-none">
+              <button type="button" onClick={onOpenSchoolInfo} aria-label={`${schoolName} 학교 정보 보기`}
+                className="min-h-11 w-full min-w-0 flex items-center gap-1 text-left cursor-pointer">
+                <span style={{ backgroundColor: schoolBadgeColor }} className="w-7 h-7 shrink-0 border-2 border-[#261608] shadow-[1px_1px_0px_#261608] flex items-center justify-center">
+                  <SharedImage target={{ type: 'school', id: schoolId }} name={schoolName} fallback={schoolInitial ?? schoolName.charAt(0)} className="w-full h-full font-pixel font-black text-white text-sm" />
+                </span>
+                <span data-testid="visit-tag" aria-hidden="true" className="shrink-0 font-pixel text-xs font-bold text-[#fef08a] bg-[#0284c7] border border-[#261608] px-1 leading-tight">방문 중</span>
+                <span className="min-w-0 flex-1"><MarqueeText text={schoolName} /></span>
+                <Info className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </button>
+            </h1>
+          ) : <>
           {/* Simple square pixel badge showing "한" in white on solid blue (#0284c7) */}
           <div title={`${schoolName} · ${schoolRegion}`} style={{ backgroundColor: schoolBadgeColor }} className="w-7 h-7 shrink-0 border-2 border-[#261608] shadow-[1px_1px_0px_#261608] flex items-center justify-center">
             <SharedImage target={{ type: 'school', id: schoolId }} name={schoolName} fallback={schoolInitial ?? schoolName.charAt(0)} className="w-full h-full font-pixel font-black text-white text-sm" />
@@ -174,6 +202,7 @@ export const TopHUD: React.FC<TopHUDProps> = ({
               <MarqueeText text={schoolName} />
             </h1>
           </div>
+          </>}
         </div>
 
         {/* Right: Campus Level "Lv.4" & Sound Toggle */}
@@ -249,17 +278,28 @@ export const TopHUD: React.FC<TopHUDProps> = ({
       </div>
 
       {/* Bottom row: School Score ("학교 점수 1,333,872점") & Rank Badge ("전국 7위 ▲2") */}
-      <div className="flex items-center justify-between gap-2">
+      <div className={showProgress ? "campus-progress-row" : "flex items-center justify-between gap-2"}>
         {/* School Score with Sunflower Yellow Accent */}
         <div className="flex items-baseline gap-1.5 min-w-0">
           <span className="game-campus-score-label text-[11px] text-[#8b5327] font-bold font-pixel shrink-0">
             학교 점수
           </span>
-          <div data-testid={visiting ? 'visit-score' : undefined} className="game-campus-score font-press-start text-xs sm:text-sm text-[#261608] font-black tracking-tight truncate bg-[#fef08a] border-2 border-[#261608] px-1.5 py-0.5 shadow-[1px_1px_0px_#261608]">
-            {formattedScore}
-            <span className="text-[10px] font-pixel font-bold ml-1 text-[#8b5327]">점</span>
+          <div data-testid={visiting ? 'visit-score' : undefined} title={showProgress ? `${formattedScore}점` : undefined} className={`game-campus-score font-press-start text-xs sm:text-sm text-[#261608] font-black tracking-tight ${showProgress ? "whitespace-nowrap shrink-0" : "truncate"} bg-[#fef08a] border-2 border-[#261608] px-1.5 py-0.5 shadow-[1px_1px_0px_#261608]`}>
+            {showProgress ? (
+              <>
+                <span className="campus-score-value">{formattedScore}<span className="text-[10px] font-pixel font-bold ml-1 text-[#8b5327]">점</span></span>
+                {/* Measure the widest digit pattern in the actual font, without duplicating accessible text. */}
+                {Array.from('0123456789', (digit) => (
+                  <span key={digit} aria-hidden="true" className="campus-score-reserve" data-score-sample={reserveFormat.replace(/\d/g, digit)} />
+                ))}
+              </>
+            ) : (
+              <>{formattedScore}<span className="text-[10px] font-pixel font-bold ml-1 text-[#8b5327]">점</span></>
+            )}
           </div>
         </div>
+
+        {showProgress && <CampusProgressBar score={schoolScore} />}
 
         {/* Rank Badge: "전국 7위 ▲2" */}
         <button

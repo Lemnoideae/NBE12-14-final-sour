@@ -4,7 +4,8 @@
  * It only draws: the ticker bubble, the frame, the scene, the level and feature labels, and whatever the caller puts
  * in the frame. Input (scoring taps or spectator notices) stays with the caller.
  */
-import React from 'react';
+import React, { useContext } from 'react';
+import { CampusLibraryContext } from './LibraryBonusContext';
 import { Sparkles } from 'lucide-react';
 import { CampusScene } from './CampusScene';
 import type { CampusSignInfo } from './CampusSignText';
@@ -53,6 +54,7 @@ export function CampusStage({
   children,
 }: CampusStageProps) {
   const stage = CAMPUS_STAGES.find((s) => s.level === level) ?? CAMPUS_STAGES[0];
+  const library = useContext(CampusLibraryContext);
   return (
     <div className={`flex flex-col items-center w-full relative z-20 ${fill ? 'flex-1 justify-center' : ''}`}>
       {/* Speech-bubble ticker just above the campus: RPG Dialog Style */}
@@ -80,9 +82,13 @@ export function CampusStage({
         <CampusAmbience level={level} />
 
         {/* Chunky RPG Building Labels */}
-        <div data-testid="campus-level-label" className="game-campus-label game-campus-label-level absolute z-20 top-2.5 left-2.5 bg-[#fdf5df] text-[#261608] border-2 border-[#261608] text-[9px] font-pixel font-bold px-1.5 py-0.5 shadow-[1px_1px_0px_#261608] pointer-events-none flex items-center gap-1">
-          <span className="game-campus-label-dot w-1.5 h-1.5 bg-[#facc15] border border-[#261608] inline-block shrink-0" />
-          <span className="game-campus-label-text">Lv.{stage.level} · {stage.name}</span>
+        <div className="game-campus-label-stack absolute z-20 top-2.5 left-2.5 flex flex-col items-start gap-1 pointer-events-none">
+          <div data-testid="campus-level-label" className="game-campus-label game-campus-label-level bg-[#fdf5df] text-[#261608] border-2 border-[#261608] text-[9px] font-pixel font-bold px-1.5 py-0.5 shadow-[1px_1px_0px_#261608] flex items-center gap-1">
+            <span className="game-campus-label-dot w-1.5 h-1.5 bg-[#facc15] border border-[#261608] inline-block shrink-0" />
+            <span className="game-campus-label-text">Lv.{stage.level} · {stage.name}</span>
+          </div>
+          {library && <div data-testid="campus-library-bonus" role="img" aria-label={library.kind === 'confirmed' ? '도서관 보너스 적용 중' : '도서관 근처(적용 예정)'}
+            className="game-campus-label game-campus-label-library bg-[#fdf5df] text-[#261608] border-2 border-[#261608] text-[9px] font-pixel font-bold px-1.5 py-0.5 shadow-[1px_1px_0px_#261608]">📚 도서관</div>}
         </div>
         <div className="game-campus-label game-campus-label-feature absolute z-20 top-2.5 right-2.5 bg-[#fdf5df] text-[#261608] border-2 border-[#261608] text-[9px] font-pixel font-bold px-1.5 py-0.5 shadow-[1px_1px_0px_#261608] pointer-events-none flex items-center gap-1">
           <span className="game-campus-label-dot w-1.5 h-1.5 bg-[#4ade80] border border-[#261608] inline-block shrink-0" />

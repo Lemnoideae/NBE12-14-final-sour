@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { readJava } from './helpers/javaSource';
+import { assertAbsent } from './helpers/domAssert';
 import { after, afterEach, test } from 'node:test';
 import { registerHooks } from 'node:module';
 import React from 'react';
@@ -66,7 +67,7 @@ function PlayerProbe() {
 }
 
 interface Patch { auth: string | null; body: unknown }
-function mount({ signedIn = true, patch }: { signedIn?: boolean; patch?: (body: { nickname: string }) => Response } = {}) {
+function mount({ signedIn = true, patch, library }: { signedIn?: boolean; patch?: (body: { nickname: string }) => Response; library?: React.ComponentProps<typeof MyInfoScreenPhone>['library'] } = {}) {
   const patches: Patch[] = [];
   const gets: string[] = [];
   const navigation: string[] = [];
@@ -86,7 +87,7 @@ function mount({ signedIn = true, patch }: { signedIn?: boolean; patch?: (body: 
   render(React.createElement(ApiProvider, { client, queryClient, children: React.createElement(MockGameProvider, { children: [
     React.createElement(ApiPlayerSync, { key: 'sync' }),
     React.createElement(PlayerProbe, { key: 'probe' }),
-    React.createElement(MyInfoScreenPhone, { key: 'screen', onBack: () => navigation.push('back'), onGoToLogin: () => navigation.push('login') }),
+    React.createElement(MyInfoScreenPhone, { key: 'screen', onBack: () => navigation.push('back'), onGoToLogin: () => navigation.push('login'), library }),
     signedIn && React.createElement(NicknameScreenPhone, { key: 'nickname', onBack: () => navigation.push('back'), onGoToLogin: () => navigation.push('login') }),
   ] }) }));
   return { patches, gets, navigation, queryClient };
@@ -170,7 +171,8 @@ test('규칙에 어긋나면 보내지 않고, 서버의 400 필드 오류는 �
 });
 
 test('로그아웃 상태면 로그인 안내를 보이고 조회하지 않는다', async () => {
-  const f = mount({ signedIn: false });
+  const f = mount({ signedIn: false, library: { location: { status: 'idle', accuracy: null, enabled: false, epoch: 0 }, enabled: false, setEnabled: () => {}, setActive: () => {}, lastResult: null, proximity: 'unknown', display: null } });
+  assertAbsent(screen.queryByRole('switch', { name: '도서관 보너스 사용' }));
   assert.match(screen.getByRole('status').textContent ?? '', /로그인하면 내 정보를 볼 수 있어요/);
   fireEvent.click(screen.getByRole('button', { name: '로그인' }));
   fireEvent.click(screen.getByRole('button', { name: '캠퍼스로 돌아가기' }));

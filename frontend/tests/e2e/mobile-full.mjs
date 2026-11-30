@@ -4,7 +4,7 @@
  * Emulation only: real iPhone/Android, browser chrome height, keyboards and safe-area insets stay with device testing (#31).
  */
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pressKey } from './cdp-input.mjs';
 
@@ -13,9 +13,6 @@ const endpoint = process.env.FULL_CDP_URL ?? process.env.M6_CDP_URL ?? 'http://1
 const out = path.resolve(process.env.FULL_QA_OUT ?? '.agent-workflow/261110-t2-t5-mobile-stats/step3/mobile-full');
 // Issue #46: the seven phone sizes. 390x664, 360x584 and 412x859 approximate browser chrome taking 180/196/56px.
 const SIZES = [[390, 844], [360, 780], [360, 640], [412, 915], [390, 664], [360, 584], [412, 859]];
-// The Lv.1-10 feature-visibility validator keeps features clear of this campus fraction; the button must stay inside it.
-const geometry = await readFile(new URL('../../src/data/campusGeometry.ts', import.meta.url), 'utf8');
-const STATS_OVERLAY = JSON.parse(geometry.match(/'stats-button':\s*(\[[^\]]+\])/)[1]);
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const results = [], failures = [], pending = new Map();
 let ws, target, nextId = 0;
@@ -85,7 +82,7 @@ const fits = () => evaluate(`(() => {
     navBottom: nav ? Math.round(nav.getBoundingClientRect().bottom) : null, vh: innerHeight,
     pageScroll: document.documentElement.scrollHeight - innerHeight };
 })()`);
-const contribution = () => evaluate(`Number(document.querySelector('[data-testid="campus-stats-button"]').getAttribute('aria-label').replace(/[^0-9]/g, ''))`);
+const contribution = () => evaluate(`Number(document.querySelector('[data-testid="clicker-summary-bar"]').getAttribute('aria-label').match(/보유 기여도 ([\\d,]+)점/)[1].replace(/,/g, ''))`);
 
 async function measureMain(width, height) {
   await open(width, height);
@@ -95,21 +92,20 @@ async function measureMain(width, height) {
       return { label: b.textContent.trim(), ok: x.top >= 0 && x.bottom <= innerHeight && x.width > 0 && document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2)?.closest('button') === b }; });
     const area = document.querySelector('[aria-label="캠퍼스 클릭 영역"]'), campus = area.getBoundingClientRect();
     const main = document.querySelector('main[data-game-main]');
-    const stats = document.querySelector('[data-testid="campus-stats-button"]');
-    const value = stats.querySelector('[data-testid="campus-stats-contribution"]');
-    const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-    const others = [document.querySelector('[aria-label="우리 학교 방명록 보기"]'),
-      [...area.children].find(e => e.classList.contains('top-2.5') && e.classList.contains('right-2.5'))].filter(Boolean).map(e => e.getBoundingClientRect());
-    const measure = () => { const s = stats.getBoundingClientRect();
-      return { clipped: [...stats.querySelectorAll('span')].some(e => e.scrollWidth > e.clientWidth + 0.5) || s.right > campus.right - 4 || s.bottom > campus.bottom - 4,
-        overlap: others.some(o => overlap(o, s)),
-        frac: [(s.left - campus.left - 4) / (campus.width - 8), (s.top - campus.top - 4) / (campus.height - 8)].map(v => +v.toFixed(3)) }; };
-    const now = measure(), shown = value.textContent;
-    value.textContent = '1234.5T'; // widest label formatContribution produces below 10,000T (same length as 999,999)
-    const widest = measure(); value.textContent = shown;
+    const stats = document.querySelector('[data-testid="clicker-summary-bar"]');
+    const chat = document.querySelector('[title="채팅창 열기"]');
+    const s = stats.getBoundingClientRect(), c = chat.getBoundingClientRect();
+    const hit = (button, box, dy) => {
+      const target = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2 + dy);
+      return !!target && button.contains(target);
+    };
+    const summary = { clipped: stats.scrollWidth > stats.clientWidth, aboveChat: s.bottom <= c.top + 1,
+      height: s.height, signAbsent: !document.querySelector('[data-testid="campus-stats-button"]'),
+      summaryHits: [-21, 0, 21].map(dy => hit(stats, s, dy)),
+      chatHits: [-21, 0, 21].map(dy => hit(chat, c, dy)) };
     return { shell: document.querySelector('[data-phone-shell]').dataset.phoneShell, navBottom: Math.round(nb.bottom), vh: innerHeight,
       buttons, pageScroll: document.documentElement.scrollHeight - innerHeight, mainOverflow: main.scrollHeight - main.clientHeight,
-      campus: [Math.round(campus.width), Math.round(campus.height)], now, widest };
+      campus: [Math.round(campus.width), Math.round(campus.height)], summary };
   })()`);
   const name = `${width}x${height}`;
   await check(`${name} full shell`, () => assert.equal(r.shell, 'full'));
@@ -119,10 +115,8 @@ async function measureMain(width, height) {
   await check(`${name} no page scroll`, () => assert.ok(r.pageScroll <= 0, `${r.pageScroll}`));
   await check(`${name} no main overflow`, () => assert.ok(r.mainOverflow <= 0, `${r.mainOverflow}`));
   await check(`${name} campus >= 220px`, () => assert.ok(r.campus[1] >= 220, `${r.campus}`));
-  for (const [label, m] of [['stats button', r.now], ['widest stats label', r.widest]]) {
-    await check(`${name} ${label} not clipped or overlapping`, () => assert.ok(!m.clipped && !m.overlap, JSON.stringify(m)));
-    await check(`${name} ${label} inside validator overlay`, () => assert.ok(m.frac[0] >= STATS_OVERLAY[0] && m.frac[1] >= STATS_OVERLAY[1], `${m.frac} vs ${STATS_OVERLAY}`));
-  }
+  await check(`${name} summary fits above chat and sign is absent`, () => assert.ok(!r.summary.clipped && r.summary.aboveChat && r.summary.height >= 44 && r.summary.signAbsent, JSON.stringify(r.summary)));
+  await check(`${name} summary and chat have unobstructed 44px targets`, () => assert.ok(r.summary.summaryHits.every(Boolean) && r.summary.chatHits.every(Boolean), JSON.stringify(r.summary)));
   results.push({ size: name, ...r, buttons: r.buttons.length });
   await capture(`main-${name}`);
 }
@@ -130,12 +124,12 @@ async function measureMain(width, height) {
 async function statsSheet(width, height) {
   const name = `${width}x${height}`;
   await open(width, height);
-  const label = await evaluate(`document.querySelector('[data-testid="campus-stats-button"]').getAttribute('aria-label')`);
-  const shown = await evaluate(`document.querySelector('[data-testid="campus-stats-contribution"]').textContent`);
-  await check(`${name} accessible name has the full number`, () => assert.match(label, /^상세 스탯 보기, 보유 기여도 [\d,]+$/));
-  await check(`${name} compact label below 1M is the full number`, () => assert.equal(shown, label.replace(/^.* /, '')));
+  const label = await evaluate(`document.querySelector('[data-testid="clicker-summary-bar"]').getAttribute('aria-label')`);
+  const shown = await evaluate(`document.querySelector('[data-testid="clicker-summary-bar"]').textContent`);
+  await check(`${name} accessible name has the full number`, () => assert.match(label, /^상세 스탯 열기, 클리커 Lv\.\d+, 보유 기여도 [\d,]+점$/));
+  await check(`${name} visible balance matches name`, () => assert.ok(shown.includes(label.match(/보유 기여도 [\d,]+점/)[0])));
   const before = await contribution();
-  await touch('[data-testid="campus-stats-button"]');
+  await touch('[data-testid="clicker-summary-bar"]');
   await waitFor(`!!document.querySelector('dialog[open][aria-label="상세 스탯"]')`);
   await check(`${name} opening the sheet does not score`, async () => assert.equal(await contribution(), before));
   const sheet = await evaluate(`(() => {
@@ -152,12 +146,12 @@ async function statsSheet(width, height) {
   await capture(`stats-sheet-${name}`);
   await pressKey(send, 'Escape'); await pause(150);
   await waitFor(`!document.querySelector('dialog[open]')`);
-  await check(`${name} Esc returns focus to the stats button`, async () => assert.equal(await evaluate(`document.activeElement?.dataset.testid ?? null`), 'campus-stats-button'));
-  await touch('[data-testid="campus-stats-button"]');
+  await check(`${name} Esc returns focus to the stats button`, async () => assert.equal(await evaluate(`document.activeElement?.dataset.testid ?? null`), 'clicker-summary-bar'));
+  await touch('[data-testid="clicker-summary-bar"]');
   await waitFor(`!!document.querySelector('dialog[open][aria-label="상세 스탯"]')`);
   await button('상점에서 강화하기', `document.querySelector('dialog[open]')`);
   await check(`${name} shop button closes the sheet and opens the shop tab`, async () => assert.deepEqual(await evaluate(`({
-    open: !!document.querySelector('dialog[open]'), campus: !!document.querySelector('[data-testid="campus-stats-button"]'),
+    open: !!document.querySelector('dialog[open]'), campus: !!document.querySelector('[data-testid="clicker-summary-bar"]'),
     shop: document.querySelector('[data-game-main]').textContent.includes('업그레이드') })`), { open: false, campus: false, shop: true }));
   results.push({ size: name, statsSheet: sheet, label, shown });
 }
@@ -258,7 +252,7 @@ try {
   results.push({ landscape });
   await capture('landscape-844x390');
 
-  await writeFile(path.join(out, 'report.json'), JSON.stringify({ browser: version.Browser, app, statsOverlay: STATS_OVERLAY, results, failures,
+  await writeFile(path.join(out, 'report.json'), JSON.stringify({ browser: version.Browser, app, results, failures,
     notCovered: ['Real iPhone/Android (#31): browser chrome height, safe-area insets, keyboard, rotation on device', 'M/B/T values above 1M are covered by unit tests (formatContribution, campusStats); here only the widest label width'] }, null, 2));
   console.log(JSON.stringify({ out, checks: results.length, failures }, null, 2));
   assert.equal(failures.length, 0, 'Full-screen phone checks failed; see report.json');

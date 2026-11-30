@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { useApiClient } from './ApiProvider';
 import type { ApiClient } from './client';
 
@@ -75,4 +75,17 @@ export function useItemCatalog() {
 export function effectSecondsLeft(snapshot: EffectSnapshot | undefined, now: number): number {
   if (!snapshot?.effect) return 0;
   return Math.max(0, Math.ceil(snapshot.effect.remainingSeconds - Math.max(0, now - snapshot.receivedAt) / 1000));
+}
+/**
+ * The item multiplier the server applies to this member's clicks right now (ClickService: USER_EFFECT), from the newest
+ * cached active-effect snapshot. 1 without a snapshot or once it ran out; the server's answer corrects any gap.
+ */
+export function cachedItemMultiplier(queryClient: QueryClient, userId: number, now = performance.now()): number {
+  let latest: { updatedAt: number; snapshot: EffectSnapshot } | null = null;
+  for (const query of queryClient.getQueryCache().findAll({ queryKey: itemKeys.active(userId) })) {
+    const snapshot = query.state.data as EffectSnapshot | undefined;
+    if (snapshot && (!latest || query.state.dataUpdatedAt > latest.updatedAt)) latest = { updatedAt: query.state.dataUpdatedAt, snapshot };
+  }
+  const effect = latest?.snapshot.effect;
+  return effect && effectSecondsLeft(latest?.snapshot, now) > 0 && Number.isFinite(effect.multiplier) && effect.multiplier > 0 ? effect.multiplier : 1;
 }

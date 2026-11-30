@@ -67,7 +67,7 @@ function skeleton(kind: 'my-campus' | 'visit') {
 /** Opens the Pusan visit from the map tab of the main game. */
 function visitPusan() {
   click('지도');
-  click('전국 지도');
+  assert.ok(screen.getByTestId('map-area'));
   click(`${pusan.name} 방문`);
 }
 
@@ -86,12 +86,14 @@ test('방문 화면: 방문 HUD·관전 바·학교 정보 표지판, 내 캠퍼
   clickTestView('🎮 메인 게임 화면');
   assertAbsent(screen.queryByTestId('spectator-bar'), '내 캠퍼스에는 관전 바가 없다');
   assertAbsent(screen.queryByTestId('visit-tag'));
+  assert.ok(screen.getByRole('progressbar', { name: '캠퍼스 단계 진행률' }));
   visitPusan();
 
   const layout = document.querySelector<HTMLElement>('[data-game-layout="visit"]')!;
   const header = layout.firstElementChild as HTMLElement;
   assert.ok(within(header).getByRole('heading', { level: 1, name: pusan.name }));
   assert.ok(within(header).getByTestId('visit-tag'));
+  assertAbsent(within(header).queryByRole('progressbar', { name: '캠퍼스 단계 진행률' }));
   assert.ok(within(header).getByRole('button', { name: '지도로 돌아가기' }));
   // Q3: the level badge is not a button while visiting.
   assertAbsent(within(header).queryByRole('button', { name: /Lv\./ }), '방문 중 Lv 배지는 버튼이 아니다');

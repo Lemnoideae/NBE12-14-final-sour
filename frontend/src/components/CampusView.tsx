@@ -238,7 +238,7 @@ export const CampusView: React.FC<CampusViewProps> = ({
         role: 'button',
         tabIndex: 0,
         'aria-label': '캠퍼스 클릭 영역',
-        ...({ 'data-my-campus': '' } as Record<string, string>),
+        ...({ 'data-my-campus': '', 'data-campus-ui': '' } as Record<string, string>),
         onClick: (e) => handleCampusTap(e.clientX, e.clientY),
         onKeyDown: (e) => {
           if (e.target !== e.currentTarget || !CLICK_KEYS.includes(e.key)) return;

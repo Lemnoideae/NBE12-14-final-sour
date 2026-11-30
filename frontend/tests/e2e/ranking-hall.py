@@ -91,7 +91,7 @@ def verify(page, url, touch, standalone, snapshot):
         nav = page.get_by_role('navigation', name='주요 메뉴')
         if standalone:
             nav.get_by_role('button', name='지도', exact=True).tap()
-            page.get_by_role('button', name='전국 지도', exact=True).tap()
+            expect(page.get_by_test_id('map-area')).to_have_attribute('data-region', '전체')
         nav.get_by_role('button', name='순위', exact=True).tap()
         ranking = page
         if standalone:
@@ -161,7 +161,13 @@ def verify(page, url, touch, standalone, snapshot):
     previous.tap() if touch else previous.click()
     expect(current).to_contain_text(LATE_NAME)
     assert current.evaluate('el => el.scrollWidth === el.clientWidth')
-    assert hall.locator('button').evaluate_all('buttons => buttons.every(b => b.getBoundingClientRect().height >= 44)')
+    assert hall.locator('button').evaluate_all('''buttons => buttons.every(b => {
+        const rect = b.getBoundingClientRect();
+        if (!b.classList.contains('game-hall-control-icon')) return rect.height >= 44;
+        const hit = getComputedStyle(b, '::after');
+        return rect.width >= 30 && rect.width <= 34 && rect.height >= 30 && rect.height <= 34 &&
+            parseFloat(hit.width) >= 44 && parseFloat(hit.height) >= 44;
+    })''')
     count_before = count(1)
     more = ranking.get_by_role('button', name='더 보기' if standalone else '더 불러오기', exact=False)
     expect(more).to_contain_text('20 / 23')

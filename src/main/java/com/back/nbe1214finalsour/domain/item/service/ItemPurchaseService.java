@@ -2,9 +2,7 @@ package com.back.nbe1214finalsour.domain.item.service;
 
 import com.back.nbe1214finalsour.domain.item.entity.Item;
 import com.back.nbe1214finalsour.domain.item.entity.PayType;
-import com.back.nbe1214finalsour.domain.item.image.ImageStorage;
-import com.back.nbe1214finalsour.domain.item.image.ImageType;
-import com.back.nbe1214finalsour.domain.item.image.LogoImageValidator;
+import com.back.nbe1214finalsour.domain.item.image.*;
 import com.back.nbe1214finalsour.global.exception.BusinessException;
 import com.back.nbe1214finalsour.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +27,7 @@ public class ItemPurchaseService {
     private final ContributionPurchaseService contributionPurchaseService;
     private final LogoImageValidator logoImageValidator;
     private final ImageStorage imageStorage;
+    private final LogoImageCompressor logoImageCompressor;
 
     // 아이템 구매
     public ItemPurchaseResult purchase(Long userId, Long universityId, Long departmentId, Long itemId, MultipartFile logoImage, UUID idempotencyKey) {
@@ -51,12 +50,13 @@ public class ItemPurchaseService {
         return this.contributionPurchaseService.purchase(userId, universityId, item, idempotencyKey);
     }
 
-    // 검증 → 업로드 → 크레딧 구매(트랜잭션). 구매가 실패하면(커밋 실패 포함) 올린 이미지를 지운다
+    // 검증 → 압축 → 업로드 → 크레딧 구매(트랜잭션). 구매가 실패하면(커밋 실패 포함) 올린 이미지를 지운다
     private ItemPurchaseResult purchaseLogo(Long userId, Long universityId, Long departmentId, Item item, MultipartFile logoImage, UUID idempotencyKey) {
         ImageType type = this.logoImageValidator.validate(logoImage);
+        LogoImage image = logoImageCompressor.compress(logoImage, type);
 
-        String key = LOGO_KEY_PREFIX + userId + "/" + UUID.randomUUID() + "." + type.getExtension();
-        String logoImageUrl = this.imageStorage.upload(key, logoImage, type);
+        String key = LOGO_KEY_PREFIX + userId + "/" + UUID.randomUUID() + "." + image.type().getExtension();
+        String logoImageUrl = this.imageStorage.upload(key, image.bytes(), image.type());
 
         try {
             return this.creditPurchaseService.purchase(userId, universityId, departmentId, item, logoImageUrl, idempotencyKey);

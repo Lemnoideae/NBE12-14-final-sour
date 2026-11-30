@@ -13,7 +13,7 @@ export async function runMobileFlows({ send, evaluate, waitFor, pause, button, s
       frame: box(main.querySelector('[data-campus-stage]')), footerTop: Math.round(layout.querySelector('footer').getBoundingClientRect().top - o.top),
       mainOverflow: main.scrollHeight - main.clientHeight };
   })()`);
-  const contribution = () => evaluate(`Number(document.querySelector('[data-testid="campus-stats-button"]').getAttribute('aria-label').replace(/[^0-9]/g,''))`);
+  const contribution = () => evaluate(`Number(document.querySelector('[data-testid="clicker-summary-bar"]').getAttribute('aria-label').match(/보유 기여도 ([\\d,]+)점/)[1].replace(/,/g,''))`);
   async function sizeTargets(selector) {
     const sizes = await evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].map(e=>{const r=e.getBoundingClientRect();return {name:e.getAttribute('aria-label')||e.textContent.trim(),width:r.width,height:r.height}})`);
     assert.ok(sizes.length > 0, `Missing target: ${selector}`);
@@ -31,13 +31,13 @@ export async function runMobileFlows({ send, evaluate, waitFor, pause, button, s
   }
   // T5: clicker level and buff live in the campus stats sheet, so open it, read, and close it again.
   async function gameSnapshot() {
-    await touch('[data-testid="campus-stats-button"]');
+    await touch('[data-testid="clicker-summary-bar"]');
     await waitFor(`!!document.querySelector('dialog[open][aria-label="상세 스탯"]')`);
     const snapshot = await evaluate(`(() => {
       const text=document.querySelector('dialog[open][aria-label="상세 스탯"]').textContent;
       const clicker=text.match(/클리커 Lv\\.(\\d+)/),buff=text.match(/커피 한 잔 · (\\d+)초 남음/);
       if(!clicker||!buff)throw new Error('Expected upgraded clicker and active coffee');
-      return {clicker:Number(clicker[1]),buffSeconds:Number(buff[1]),contribution:Number(document.querySelector('[data-testid="campus-stats-button"]').getAttribute('aria-label').replace(/[^0-9]/g,'')),school:document.querySelector('[data-game-layout="my-campus"] > div:first-child').textContent};
+      return {clicker:Number(clicker[1]),buffSeconds:Number(buff[1]),contribution:Number(document.querySelector('[data-testid="clicker-summary-bar"]').getAttribute('aria-label').match(/보유 기여도 ([\\d,]+)점/)[1].replace(/,/g,'')),school:document.querySelector('[data-game-layout="my-campus"] > div:first-child').textContent};
     })()`);
     await key('Escape');
     await waitFor(`!document.querySelector('dialog[open]')`);
@@ -145,9 +145,16 @@ export async function runMobileFlows({ send, evaluate, waitFor, pause, button, s
     await waitFor(`document.querySelector('[data-game-layout]')?.dataset.gameLayout === 'my-campus'`);
     await pause(300);
     const mineBoxes = await layoutBoxes();
+    const summaryFootprint = await evaluate(`(() => {
+      const bar = document.querySelector('[data-testid="clicker-summary-bar"]');
+      return bar.getBoundingClientRect().height + parseFloat(getComputedStyle(bar).marginBottom);
+    })()`);
     for (const part of ['layout', 'header', 'frame', 'footerTop']) {
       const a = [mineBoxes[part]].flat(), b = [visitBoxes[part]].flat();
-      assert.ok(a.every((v, i) => Math.abs(v - b[i]) <= 2), `${width}x${height} ${part}: my campus ${JSON.stringify(a)} vs visit ${JSON.stringify(b)}`);
+      assert.ok(a.every((v, i) => {
+        const offset = part === 'footerTop' ? summaryFootprint : part === 'frame' && i === 1 ? summaryFootprint / 2 : 0;
+        return Math.abs(v + offset - b[i]) <= 2;
+      }), `${width}x${height} ${part}: my campus ${JSON.stringify(a)} vs visit ${JSON.stringify(b)}, summary=${summaryFootprint}`);
     }
     assert.equal(await contribution(), afterTap, 'Spectating/guestbooks do not change own contribution'); await scoredTouch();
     results.push({width,height,visit:'clusters/top scores, two school visits, layout parity with my campus, info sheet, spectator no-score, guestbook keyboard/touch/send/rotation/focus, map query/selection return, scoring resumes',mapTargets});

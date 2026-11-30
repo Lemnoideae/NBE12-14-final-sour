@@ -93,8 +93,8 @@ test('A. 크로스 화면 통합 시나리오 (Gameplay -> Shop -> Alliance -> B
   // 캠퍼스 클릭 영역 터치하여 개인 기여도 획득. 클릭 사이를 100ms씩 띄워 M5 간격 규칙(30ms)에 걸리지 않게 하고,
   // 20회 모두 기여도에 쌓이는지 확인한다 (M5 이연 #1: 같은 시각 연타는 대부분 거절돼 원래 의도와 달랐다).
   const tapArea = screen.getByRole('button', { name: '캠퍼스 클릭 영역' });
-  // The main screen shows contribution on the stats sign (T5); its accessible name carries the full number.
-  const contribution = () => Number(screen.getByRole('button', { name: /^상세 스탯 보기/ }).getAttribute('aria-label')!.replace(/\D/g, ''));
+  // The summary bar's accessible name carries the full contribution.
+  const contribution = () => Number(screen.getByRole('button', { name: /^상세 스탯 열기/ }).getAttribute('aria-label')!.match(/보유 기여도 ([\d,]+)점/)![1].replace(/,/g, ''));
   let clock = Date.now();
   const clockMock = t.mock.method(Date, 'now', () => clock);
   // CampusView rolls a 25% critical hit per click; fix the roll so every click scores the base points.

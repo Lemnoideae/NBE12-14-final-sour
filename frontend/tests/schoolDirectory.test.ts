@@ -173,9 +173,9 @@ test('내 점수가 바뀌면 TOP 3와 캠퍼스 단계가 함께 바뀐다', ()
   assert.deepEqual(getTopSchools(top).map((school) => school.id), [SCHOOL_ID.hanyang, SCHOOL_ID.kaist, SCHOOL_ID.pusan]);
   assert.equal(getSchoolById(top, SCHOOL_ID.chonnam)!.isTop3, false);
   assert.ok(nationalRibbonPoint(SCHOOL_ID.hanyang), 'TOP 3에 들어온 학교도 리본 위치가 있다');
-  assert.equal(getSchoolById(getSchoolViews(999_999), MY_SCHOOL_ID)!.campusLevel, 3);
-  assert.equal(getSchoolById(getSchoolViews(1_000_000), MY_SCHOOL_ID)!.campusLevel, 4);
-  assert.equal(getSchoolById(top, MY_SCHOOL_ID)!.campusLevel, 5);
+  assert.equal(getSchoolById(getSchoolViews(31_699_999), MY_SCHOOL_ID)!.campusLevel, 2);
+  assert.equal(getSchoolById(getSchoolViews(31_700_000), MY_SCHOOL_ID)!.campusLevel, 3);
+  assert.equal(getSchoolById(top, MY_SCHOOL_ID)!.campusLevel, 2);
 });
 
 test('권역 학교 수는 데이터에서 계산된다', () => {
