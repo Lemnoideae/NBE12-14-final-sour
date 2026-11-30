@@ -1004,9 +1004,11 @@
 .game-hall-name { text-align: start; overflow-wrap: anywhere; font-size: .8125rem; font-weight: 800; }
 .game-hall-score { text-align: end; white-space: nowrap; font: 700 .75rem/1.2 var(--font-mono); }
 .game-hall-score[data-wide-score] { grid-column: 2 / -1; white-space: normal; overflow-wrap: anywhere; }
-.game-hall-controls { display: flex; flex-wrap: wrap; gap: .375rem; padding: 0 .375rem .5rem; }
+.game-hall-controls { display: flex; flex-wrap: wrap; gap: .75rem; padding: .375rem .375rem .5rem; }
 .game-hall-control { display: inline-flex; align-items: center; gap: .125rem; min-block-size: 2.75rem; padding-inline: .25rem; font-size: .6875rem; font-weight: 800; }
 .game-hall-control svg { inline-size: .875rem; block-size: .875rem; flex: none; }
+.game-hall-control-icon { justify-content: center; inline-size: 2rem; block-size: 2rem; min-block-size: 0; padding: 0; }
+.game-hall-control-icon svg { inline-size: 1rem; block-size: 1rem; }
 .game-hall button:focus-visible { outline: 2px solid #1d4ed8; outline-offset: -2px; }
 .game-hall-feedback { margin-block-start: .5rem; font-size: .75rem; }
 .game-hall-feedback p { margin-block-end: .25rem; }
