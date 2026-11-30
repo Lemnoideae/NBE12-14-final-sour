@@ -4,10 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.NullSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.*;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -115,6 +112,26 @@ class TossPaymentsClientTest {
         assertThat(result.type()).isEqualTo(TossConfirmResult.Type.REJECTED);
         assertThat(result.code()).isEqualTo("REJECT_CARD_COMPANY");
         assertThat(result.message()).isEqualTo("카드사에서 거절했습니다");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"EXPIRED,토스 결제 만료", "CANCELED,토스 결제 취소"})
+    @DisplayName("결제 키 조회 결과가 만료·취소면 상태 이름을 코드로 담은 REJECTED를 돌려준다")
+    void lookupReturnsRejectedWhenExpiredOrCanceled(String status, String message) {
+        // given
+        String body = """
+            {"status":"%s","failure":null}
+            """.formatted(status);
+        server.expect(once(), requestTo(LOOKUP_REQUEST_URL))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        // when
+        TossConfirmResult result = client.lookup(PAYMENT_KEY);
+
+        // then
+        assertThat(result.type()).isEqualTo(TossConfirmResult.Type.REJECTED);
+        assertThat(result.code()).isEqualTo(status);
+        assertThat(result.message()).isEqualTo(message);
     }
 
     @Test
