@@ -123,4 +123,8 @@ public class PaymentService {
         OffsetDateTime before = OffsetDateTime.now(clock).minus(READY_EXPIRE_AFTER);
         return this.paymentRepository.expireReadyBefore(before);
     }
+
+    public int resolveStaleInProgressOrders() {
+        return 0;
+    }
 }

@@ -26,6 +26,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -346,5 +347,38 @@ class PaymentServiceTest {
         // then
         assertThat(expired).isEqualTo(3);
         then(paymentRepository).should().expireReadyBefore(expectedBefore);
+    }
+
+    @Nested
+    @DisplayName("오래된 IN_PROGRESS 주문을 정리할 때")
+    class WhenResolvingInProgress {
+
+        // 서비스가 계산할 기준 시각: 고정 시계(NOW)에서 2분 전
+        private final OffsetDateTime before = OffsetDateTime.ofInstant(NOW, ZoneOffset.UTC).minusMinutes(2);
+
+        // 리포지토리가 돌려줄 IN_PROGRESS 주문. 서비스는 주문번호와 결제 키만 읽는다
+        private Payment inProgress(String orderId, String paymentKey) {
+            Payment payment = mock(Payment.class);
+            given(payment.getOrderId()).willReturn(orderId);
+            given(payment.getPaymentKey()).willReturn(paymentKey);
+            return payment;
+        }
+
+        @Test
+        @DisplayName("토스 조회 결과가 APPROVED면 승인 완료로 반영하고 확정 건수를 돌려준다")
+        void completesApprovedOrder() {
+            // given
+            Payment payment = inProgress(ORDER_ID, PAYMENT_KEY);
+            given(paymentRepository.findInProgressUpdatedBefore(before)).willReturn(List.of(payment));
+            given(tossPaymentsClient.lookup(PAYMENT_KEY))
+                    .willReturn(new TossConfirmResult(TossConfirmResult.Type.APPROVED, METHOD, APPROVED_AT, null, null));
+
+            // when
+            int resolved = paymentService.resolveStaleInProgressOrders();
+
+            // then
+            assertThat(resolved).isEqualTo(1);
+            then(paymentConfirmTxService).should().completeConfirm(ORDER_ID, METHOD, APPROVED_AT);
+        }
     }
 }
