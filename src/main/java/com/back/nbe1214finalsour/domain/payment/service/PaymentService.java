@@ -151,8 +151,13 @@ public class PaymentService {
         for (int i = 0; i < payments.size(); i++) {
             String orderId = payments.get(i).getOrderId();
             TossConfirmResult result = lookups.get(i).resultNow();
-            if (applyLookupResult(orderId, result)) {
-                resolved++;
+            try {
+                if (applyLookupResult(orderId, result)) {
+                    resolved++;
+                }
+            } catch (Exception e) {
+                // 한 건의 DB 오류가 나머지 건을 막지 않도록 이 건만 건너뛴다. 그 주문은 IN_PROGRESS로 남아 다음 회차에 다시 처리된다
+                log.error("IN_PROGRESS 확정 실패, 다음 회차에 재시도: orderId={}", orderId, e);
             }
         }
         return resolved;
