@@ -175,6 +175,33 @@ class TossPaymentsClientTest {
     }
 
     @Test
+    @DisplayName("결제 키 조회 요청에 시크릿 키 Basic 인증 헤더를 보낸다")
+    void lookupSendsBasicAuthHeader() {
+        // given
+        List<String> sentAuthorizations = new ArrayList<>();
+        String body = """
+            {"status":"DONE","method":"간편결제","approvedAt":"2026-11-28T19:03:10+09:00"}
+            """;
+        server.expect(once(), requestTo(LOOKUP_REQUEST_URL))
+                // 람다 안에서 요청이 보낸 Authorization 헤더 값을 꺼내 리스트에 담아 둔다. 단언은 then에서 한다
+                .andExpect(request -> sentAuthorizations.add(request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION)))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        // when
+        client.lookup(PAYMENT_KEY);
+
+        // then
+        // "Basic " 뒤를 Base64 디코드하면 "시크릿 키:"(끝에 콜론)여야 한다
+        assertThat(sentAuthorizations).hasSize(1);
+        String authorization = sentAuthorizations.get(0);
+        assertThat(authorization).startsWith("Basic ");
+        String decoded = new String(
+                Base64.getDecoder().decode(authorization.substring("Basic ".length())), StandardCharsets.UTF_8);
+        assertThat(decoded).isEqualTo(SECRET + ":");
+        server.verify();
+    }
+
+    @Test
     @DisplayName("승인 요청에 시크릿 키 Basic 인증 헤더와 paymentKey·orderId·amount 본문을 보낸다")
     void sendsBasicAuthHeaderAndJsonBody() {
         // given
