@@ -33,9 +33,10 @@ class S3ImageStorageIntegrationTest {
 
     private static final byte[] PNG_BYTES = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0, 1, 2};
 
-    // 테스트끼리 같은 파일을 건드리지 않도록 매번 다른 경로
+    // 테스트끼리 같은 파일을 건드리지 않도록 매번 다른 경로.
+    // custom-logo/{회원}/ 아래에 두면 회원 폴더의 파일 수를 세는 구매 통합 테스트와 섞이므로 별도 폴더를 쓴다
     private String newKey() {
-        return "custom-logo/1/" + UUID.randomUUID() + ".png";
+        return "s3-storage-test/" + UUID.randomUUID() + ".png";
     }
 
     @Test

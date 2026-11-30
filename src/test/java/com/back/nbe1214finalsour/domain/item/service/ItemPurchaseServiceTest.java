@@ -72,6 +72,7 @@ public class ItemPurchaseServiceTest {
     );
 
     private static final byte[] PNG_BYTES = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0, 1, 2};
+    private static final byte[] JPEG_BYTES = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 4};
 
     // 검증 통과(PNG) + 업로드 성공 시 LOGO_URL을 돌려줌
     private void givenLogoUploaded() {
@@ -96,7 +97,7 @@ public class ItemPurchaseServiceTest {
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.ITEM_NOT_FOUND);
 
-        verifyNoInteractions(this.logoImageValidator, this.imageStorage, this.creditPurchaseService, this.contributionPurchaseService);
+        verifyNoInteractions(this.logoImageValidator, this.logoImageCompressor, this.imageStorage, this.creditPurchaseService, this.contributionPurchaseService);
     }
 
     @Test
@@ -110,7 +111,7 @@ public class ItemPurchaseServiceTest {
 
         assertThat(result).isSameAs(expected);
         then(this.contributionPurchaseService).should().purchase(USER_ID, UNIVERSITY_ID, ITEMS.get(1), KEY);
-        verifyNoInteractions(this.logoImageValidator, this.imageStorage, this.creditPurchaseService);
+        verifyNoInteractions(this.logoImageValidator, this.logoImageCompressor, this.imageStorage, this.creditPurchaseService);
     }
 
     @Test
@@ -129,6 +130,45 @@ public class ItemPurchaseServiceTest {
         assertThat(uploadedKey()).matches("custom-logo/1/[0-9a-f-]{36}\\.png");
         verify(this.imageStorage, never()).delete(anyString());
         verifyNoInteractions(this.contributionPurchaseService);
+    }
+
+    @Test
+    @DisplayName("압축하면서 형식이 바뀌면(PNG → JPEG) 압축한 바이트를 바뀐 형식의 확장자·Content-Type으로 올린다")
+    void purchase_creditItem_compressedToJpeg_uploadsWithCompressedType() {
+        // given: 올린 파일은 PNG지만 투명도가 없어 JPEG으로 압축됨
+        given(this.itemService.getItems()).willReturn(ITEMS);
+        given(this.logoImageValidator.validate(LOGO_IMAGE)).willReturn(ImageType.PNG);
+        given(this.logoImageCompressor.compress(LOGO_IMAGE, ImageType.PNG))
+                .willReturn(new LogoImage(JPEG_BYTES, ImageType.JPEG));
+        given(this.imageStorage.upload(anyString(), eq(JPEG_BYTES), eq(ImageType.JPEG))).willReturn(LOGO_URL);
+        ItemPurchaseResult expected = new ItemPurchaseResult(7001L, ITEMS.get(2), 3900L, null, 12888L, 1100L);
+        given(this.creditPurchaseService.purchase(eq(USER_ID), eq(UNIVERSITY_ID), eq(DEPARTMENT_ID), eq(ITEMS.get(2)), eq(LOGO_URL), any())).willReturn(expected);
+
+        // when
+        ItemPurchaseResult result = this.itemPurchaseService.purchase(USER_ID, UNIVERSITY_ID, DEPARTMENT_ID, 3L, LOGO_IMAGE, UUID.randomUUID());
+
+        // then: 원본 파일이 아니라 압축 결과를, PNG가 아니라 JPEG으로
+        assertThat(result).isSameAs(expected);
+        assertThat(uploadedKey()).matches("custom-logo/1/[0-9a-f-]{36}\\.jpg");
+        then(this.imageStorage).should().upload(anyString(), eq(JPEG_BYTES), eq(ImageType.JPEG));
+    }
+
+    @Test
+    @DisplayName("압축에 실패하면 그 예외를 그대로 던지고, 업로드·크레딧 구매는 하지 않는다")
+    void purchase_creditItem_compressFails() {
+        // given
+        given(this.itemService.getItems()).willReturn(ITEMS);
+        given(this.logoImageValidator.validate(LOGO_IMAGE)).willReturn(ImageType.PNG);
+        given(this.logoImageCompressor.compress(LOGO_IMAGE, ImageType.PNG))
+                .willThrow(new BusinessException(ErrorCode.ITEM_LOGO_IMAGE_COMPRESS_FAILED));
+
+        // when & then
+        assertThatThrownBy(() -> this.itemPurchaseService.purchase(USER_ID, UNIVERSITY_ID, DEPARTMENT_ID, 3L, LOGO_IMAGE, UUID.randomUUID()))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.ITEM_LOGO_IMAGE_COMPRESS_FAILED);
+
+        verifyNoInteractions(this.imageStorage, this.creditPurchaseService);
     }
 
     @Test
@@ -162,7 +202,7 @@ public class ItemPurchaseServiceTest {
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.ITEM_LOGO_IMAGE_INVALID_TYPE);
 
-        verifyNoInteractions(this.imageStorage, this.creditPurchaseService);
+        verifyNoInteractions(this.logoImageCompressor, this.imageStorage, this.creditPurchaseService);
     }
 
     @Test
