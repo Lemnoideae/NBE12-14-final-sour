@@ -414,5 +414,27 @@ class PaymentServiceTest {
             assertThat(resolved).isZero();
             then(paymentConfirmTxService).shouldHaveNoInteractions();
         }
+
+        @Test
+        @DisplayName("한 주문의 반영이 실패해도 나머지 주문은 반영하고 성공한 건수만 돌려준다")
+        void continuesWhenOneOrderFails() {
+            // given
+            Payment failing = inProgress(ORDER_ID, PAYMENT_KEY);
+            Payment next = inProgress("order-2", "tgen_2");
+            given(paymentRepository.findInProgressUpdatedBefore(before)).willReturn(List.of(failing, next));
+            TossConfirmResult approved = new TossConfirmResult(TossConfirmResult.Type.APPROVED, METHOD, APPROVED_AT, null, null);
+            given(tossPaymentsClient.lookup(PAYMENT_KEY)).willReturn(approved);
+            given(tossPaymentsClient.lookup("tgen_2")).willReturn(approved);
+            // 첫 주문의 반영에서 DB 오류가 났다고 정해 둔다
+            given(paymentConfirmTxService.completeConfirm(ORDER_ID, METHOD, APPROVED_AT))
+                    .willThrow(new RuntimeException("DB 오류"));
+
+            // when
+            int resolved = paymentService.resolveStaleInProgressOrders();
+
+            // then
+            assertThat(resolved).isEqualTo(1);
+            then(paymentConfirmTxService).should().completeConfirm("order-2", METHOD, APPROVED_AT);
+        }
     }
 }
