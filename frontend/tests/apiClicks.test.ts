@@ -70,8 +70,8 @@ function Probe() {
     React.createElement('output', { 'data-testid': 'game' }, JSON.stringify(game.state)),
     clicks.library && React.createElement(React.Fragment, null,
       React.createElement('output', { 'data-testid': 'library' }, JSON.stringify({ location: clicks.library.location, result: clicks.library.lastResult })),
-      React.createElement('button', { onClick: clicks.library.request }, '위치 확인'),
-      React.createElement('button', { onClick: clicks.library.clear }, '위치 중지')),
+      React.createElement('button', { onClick: () => { clicks.library?.setActive(true); clicks.library?.setEnabled(true); } }, '위치 확인'),
+      React.createElement('button', { onClick: () => clicks.library?.setEnabled(false) }, '위치 중지')),
     clicks.notice && React.createElement('p', { role: 'alert' }, clicks.notice),
     clicks.retryLimited && React.createElement('button', { onClick: clicks.retryLimited }, '거절 배치 제외'),
     clicks.botCheck && React.createElement('button', { onClick: clicks.botCheck.onOpen }, '확인 열기'),
@@ -141,7 +141,8 @@ const click = () => fireEvent.click(screen.getByRole('button', { name: '클릭' 
 function locationPlatform() {
   const callbacks: Array<(fix: LocationFix) => void> = [];
   Object.defineProperty(navigator, 'geolocation', { configurable: true, value: {
-    getCurrentPosition: (success: (fix: LocationFix) => void) => { callbacks.push(success); },
+    watchPosition: (success: (fix: LocationFix) => void) => { callbacks.push(success); return callbacks.length; },
+    clearWatch: () => undefined,
   } });
   const fix = (): LocationFix => ({ timestamp: Date.now(), coords: { latitude: 37.5, longitude: 127, accuracy: 10 } });
   return { callbacks, fix };
@@ -190,7 +191,10 @@ test('세션 변경은 이전 위치·보너스를 비우고 늦은 위치 콜�
   });
   await waitFor(() => assert.equal(readGame().contribution, 100));
   await act(async () => geo.callbacks[0](geo.fix()));
-  assert.deepEqual(JSON.parse(screen.getByTestId('library').textContent!), { location: { status: 'idle', accuracy: null }, result: null });
+  const library = JSON.parse(screen.getByTestId('library').textContent!);
+  assert.equal(library.location.status, 'idle');
+  assert.equal(library.location.enabled, false);
+  assert.equal(library.result, null);
   click();
   await waitFor(() => assert.equal(sent.length, 1), { timeout: 2500 });
   assert.deepEqual(tokens, ['Bearer member-b']);

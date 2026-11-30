@@ -20,8 +20,9 @@ export interface ClickUpgradeGate {
 
 export interface LibraryClickControl {
   location: ClickLocationSnapshot;
-  request: () => void;
-  clear: () => void;
+  enabled: boolean;
+  setEnabled: (enabled: boolean) => void;
+  setActive: (active: boolean) => void;
   lastResult: Pick<ClickResponse, 'libraryBonus' | 'multiplier'> | null;
 }
 interface CampusClicks extends ClickUpgradeGate {
@@ -65,7 +66,8 @@ export function useApiCampusClicks(): CampusClicks {
   const userId = signedIn ? me?.id : undefined;
   const location = useMemo(() => createClickLocation(), [client, userId]);
   const locationSnapshot = useSyncExternalStore(location.subscribe, location.getSnapshot, location.getSnapshot);
-  const [libraryResult, setLibraryResult] = useState<LibraryClickControl['lastResult']>(null);
+  const [libraryResult, setLibraryResult] = useState<{ value: NonNullable<LibraryClickControl['lastResult']>; epoch: number } | null>(null);
+  const lastResult = locationSnapshot.status === 'ready' && libraryResult?.epoch === locationSnapshot.epoch ? libraryResult.value : null;
   useEffect(() => () => location.clear(), [location]);
 
   useEffect(() => {
@@ -74,8 +76,12 @@ export function useApiCampusClicks(): CampusClicks {
     // Own batches of a previous member or session must not be subtracted from this one's counts.
     const activity = activityHubFor(client);
     activity.clearOwn();
+    const sentEpochs = new Map<string, number>();
     const controller = createClickBatcher({
-      send: (body) => submitClicks(client, body),
+      send: (body) => {
+        if (!sentEpochs.has(body.submissionId)) sentEpochs.set(body.submissionId, location.getSnapshot().epoch);
+        return submitClicks(client, body);
+      },
       // A server without the fields (older deploy) leaves every tap at base power instead of failing.
       getSlots: (response) => (Array.isArray(response.criticalIndex) && Array.isArray(response.damageRateIndex) ? response : null),
       getCoordinates: location.getCoordinates,
@@ -84,7 +90,11 @@ export function useApiCampusClicks(): CampusClicks {
         setRecoveryNotice(null);
         // A school ranking requested before this answer reads an older total; drop it so it cannot land after (SCRUM-188).
         void queryClient.cancelQueries({ queryKey: rankingKeys.mySchool(userId) });
-        setLibraryResult({ libraryBonus: response.libraryBonus, multiplier: response.multiplier });
+        const epoch = sentEpochs.get(request.submissionId);
+        sentEpochs.delete(request.submissionId);
+        if (request.latitude !== undefined && epoch !== undefined && epoch === location.getSnapshot().epoch && location.getCoordinates()) {
+          setLibraryResult({ value: { libraryBonus: response.libraryBonus, multiplier: response.multiplier }, epoch });
+        }
         // My school's previous second comes with the answer, so the campus poll skips its own request for now.
         // This batch is in the current second on the server: record it only after reporting the previous one.
         activity.report(response.university.id, {
@@ -191,7 +201,7 @@ export function useApiCampusClicks(): CampusClicks {
   };
   return {
     tap, notice: getNotice(), getPendingScore, isSending,
-    library: userId === undefined ? null : { location: locationSnapshot, request: location.request, clear: location.clear, lastResult: libraryResult },
+    library: userId === undefined ? null : { location: locationSnapshot, enabled: locationSnapshot.enabled, setEnabled: location.setEnabled, setActive: location.setActive, lastResult },
     upgradeBlocked: snapshot.pendingClicks > 0 || snapshot.locked,
     beginUpgrade,
     retryLimited: canRetryLimited ? retryLimited : null,

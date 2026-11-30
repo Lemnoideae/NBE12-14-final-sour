@@ -1,110 +1,101 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createClickLocation, LOCATION_MAX_AGE_MS, type LocationFix, type ClickLocationSnapshot } from '../src/utils/clickLocation';
+import { createClickLocation, LOCATION_MAX_AGE_MS, type LocationFix } from '../src/utils/clickLocation';
 
 function fixture() {
   let time = 100_000;
-  const requests: Array<{ ok: (fix: LocationFix) => void; fail: (error: { code: number }) => void; options: PositionOptions }> = [];
-  const timers = new Set<() => void>();
-  const changes: ClickLocationSnapshot[] = [];
-  const location = createClickLocation({
-    isSecure: () => true, now: () => time,
-    geolocation: () => ({ getCurrentPosition: (ok, fail, options) => { requests.push({ ok, fail, options }); } }),
-    schedule: (run) => { timers.add(run); return () => { timers.delete(run); }; },
+  const watches: Array<{ ok: (fix: LocationFix) => void; fail: (error: { code: number }) => void; options: PositionOptions }> = [];
+  const cleared: number[] = [];
+  const timers = new Map<() => void, number>();
+  const location = createClickLocation({ isSecure: () => true, now: () => time,
+    geolocation: () => ({ watchPosition(ok, fail, options) { watches.push({ ok, fail, options }); return watches.length; }, clearWatch(id) { cleared.push(id); } }),
+    schedule: (run, delay) => { timers.set(run, time + delay); return () => { timers.delete(run); }; },
   });
-  const unsubscribe = location.subscribe(() => changes.push(location.getSnapshot()));
-  const fix = (patch: Partial<LocationFix> = {}): LocationFix => ({ timestamp: time, coords: { latitude: 37.5, longitude: 127, accuracy: 25 }, ...patch });
-  return { location, requests, timers, changes, unsubscribe, fix, advance: (ms: number) => { time += ms; } };
+  const advance = (ms: number) => { time += ms; for (const [run, at] of [...timers]) if (at <= time) { timers.delete(run); run(); } };
+  const fix = (accuracy = 25, timestamp = time): LocationFix => ({ timestamp, coords: { latitude: 37.5, longitude: 127, accuracy } });
+  return { location, watches, cleared, timers, advance, fix };
 }
 
-test('초기에는 권한·위치를 조회하지 않고 명시적 요청만1회 실행하며 추가 정보를 보관하지 않는다', () => {
+test('활성 캠퍼스에서만 감시하고 정지하면 좌표와 타이머를 지운다', () => {
   const f = fixture();
-  assert.equal(f.requests.length, 0);
-  assert.equal(f.location.getCoordinates(), undefined);
-  f.location.request(); f.location.request();
-  assert.equal(f.requests.length, 1);
-  assert.deepEqual(f.requests[0].options, { maximumAge: 0, enableHighAccuracy: true, timeout: 10_000 });
-  assert.equal(f.location.getCoordinates(), undefined, '위치 대기와 클릭 전송은 독립이다');
-  f.requests[0].ok(f.fix());
-  assert.deepEqual(f.location.getSnapshot(), { status: 'ready', accuracy: 25 });
-  const copy = f.location.getCoordinates()!;
-  assert.deepEqual(copy, { latitude: 37.5, longitude: 127 });
-  copy.latitude = 0;
-  assert.equal(f.location.getCoordinates()?.latitude, 37.5);
-  assert.equal(JSON.stringify(f.location.getSnapshot()).includes('latitude'), false, 'UI snapshot에는 좌표가 없다');
-  f.location.clear();
+  f.location.setEnabled(true); assert.equal(f.watches.length, 0);
+  f.location.setActive(true); f.location.setActive(true);
+  assert.equal(f.watches.length, 1);
+  assert.deepEqual(f.watches[0].options, { enableHighAccuracy: true, maximumAge: 0, timeout: 10_000 });
+  f.watches[0].ok(f.fix());
+  const copy = f.location.getCoordinates()!; assert.deepEqual(copy, { latitude: 37.5, longitude: 127 });
+  copy.latitude = 0; assert.equal(f.location.getCoordinates()?.latitude, 37.5);
+  f.location.setActive(false); assert.deepEqual(f.cleared, [1]); assert.equal(f.location.getCoordinates(), undefined);
   assert.equal(f.timers.size, 0);
+  f.location.setActive(true); assert.equal(f.watches.length, 2);
+  f.watches[0].ok(f.fix()); f.watches[0].fail({ code: 1 });
+  assert.equal(f.location.getSnapshot().status, 'locating');
+  f.watches[1].ok(f.fix()); f.location.setEnabled(false);
+  assert.deepEqual(f.cleared, [1, 2]); assert.equal(f.location.getCoordinates(), undefined);
 });
 
-for (const [code, status] of [[1, 'denied'], [2, 'unavailable'], [3, 'timeout'], [99, 'unavailable']] as const) {
-  test(`위치 실패${code}는 ${status}로 안내하고 좌표를 반환하지 않는다`, () => {
-    const f = fixture();
-    f.location.request(); f.requests[0].fail({ code });
-    assert.equal(f.location.getSnapshot().status, status);
-    assert.equal(f.location.getCoordinates(), undefined);
-    f.requests[0].ok(f.fix());
-    assert.equal(f.location.getCoordinates(), undefined, '실패 뒤 늦은 성공도 무시한다');
+test('권한 거부 후에는 끄고 다시 켜기 전까지 재시도하지 않는다', () => {
+  const f = fixture(); f.location.setActive(true); f.location.setEnabled(true);
+  f.watches[0].fail({ code: 1 }); assert.equal(f.location.getSnapshot().status, 'denied');
+  assert.equal(f.location.getSnapshot().enabled, true); assert.deepEqual(f.cleared, [1]);
+  f.location.setActive(false); f.location.setActive(true); f.location.setEnabled(true);
+  assert.equal(f.watches.length, 1);
+  f.location.setEnabled(false); f.location.setEnabled(true); assert.equal(f.watches.length, 2);
+});
+
+test('위치 유효성·정확도·만료를 확인하고 갱신마다 만료를 연장한다', () => {
+  const f = fixture(); f.location.setEnabled(true); f.location.setActive(true);
+  f.watches[0].ok(f.fix(101)); assert.equal(f.location.getSnapshot().status, 'inaccurate');
+  assert.equal(f.location.getCoordinates(), undefined);
+  f.watches[0].ok(f.fix(100)); f.advance(20_000); f.watches[0].ok(f.fix());
+  f.advance(10_000); assert.ok(f.location.getCoordinates());
+  f.advance(LOCATION_MAX_AGE_MS - 10_000); assert.equal(f.location.getCoordinates(), undefined);
+  assert.equal(f.location.getSnapshot().status, 'expired');
+  for (const fix of [f.fix(-1), f.fix(NaN), f.fix(2, 1), { ...f.fix(), coords: { latitude: 91, longitude: 0, accuracy: 5 } }]) {
+    f.watches[0].ok(fix); assert.equal(f.location.getCoordinates(), undefined);
+  }
+  f.location.clear(); assert.equal(f.timers.size, 0);
+});
+
+for (const [code, status] of [[2, 'unavailable'], [3, 'timeout']] as const) {
+  test(`위치 오류 ${code}를 분류하고 좌표를 지운다`, () => {
+    const f = fixture(); f.location.setActive(true); f.location.setEnabled(true); f.watches[0].ok(f.fix()); f.watches[0].fail({ code });
+    assert.equal(f.location.getSnapshot().status, status); assert.equal(f.location.getCoordinates(), undefined);
   });
 }
 
-test('비보안·미지원·동기 예외에서도 권한을 반복 요청하지 않는다', () => {
+test('지연된 만료 타이머, 미래 시각, 잘못된 좌표도 전송을 막는다', () => {
+  let now = 100_000;
+  let callback: ((fix: LocationFix) => void) | undefined;
+  let expiry: (() => void) | undefined;
+  const location = createClickLocation({ isSecure: () => true, now: () => now,
+    geolocation: () => ({ watchPosition(ok) { callback = ok; return 1; }, clearWatch() {} }),
+    schedule(run) { expiry = run; return () => { expiry = undefined; }; },
+  });
+  location.setActive(true); location.setEnabled(true);
+  const fix = (latitude: number, longitude: number, accuracy: number, timestamp = now): LocationFix => ({ coords: { latitude, longitude, accuracy }, timestamp });
+  for (const valid of [fix(0, 0, 100), fix(90, -180, 0)]) { callback!(valid); assert.ok(location.getCoordinates()); }
+  for (const invalid of [fix(NaN, 0, 1), fix(0, 181, 1), fix(0, Infinity, 1), fix(0, 0, NaN), fix(0, 0, 2, now + 1), fix(0, 0, 2, NaN)]) {
+    callback!(invalid); assert.equal(location.getCoordinates(), undefined);
+  }
+  callback!(fix(37, 127, 2, now - 1000)); now += LOCATION_MAX_AGE_MS - 1000;
+  assert.equal(location.getCoordinates(), undefined);
+  assert.equal(location.getSnapshot().status, 'expired'); assert.equal(expiry, undefined);
+});
+
+test('동기 감시 오류와 구독 해제를 처리한다', () => {
+  let updates = 0;
+  const location = createClickLocation({ isSecure: () => true, geolocation: () => ({ watchPosition() { throw new Error('unavailable'); }, clearWatch() {} }) });
+  const unsubscribe = location.subscribe(() => { updates++; });
+  location.setActive(true); location.setEnabled(true);
+  assert.equal(location.getSnapshot().status, 'unavailable');
+  unsubscribe(); const before = updates; location.clear(); assert.equal(updates, before);
+});
+
+test('비보안 및 미지원 환경에서는 감시하지 않는다', () => {
   let probed = 0;
   const insecure = createClickLocation({ isSecure: () => false, geolocation: () => { probed++; return undefined; } });
-  insecure.request();
-  assert.equal(insecure.getSnapshot().status, 'insecure');
-  assert.equal(probed, 0);
-  const missing = createClickLocation({ isSecure: () => true, geolocation: () => undefined });
-  missing.request();
-  assert.equal(missing.getSnapshot().status, 'unsupported');
-  const broken = createClickLocation({ isSecure: () => true, geolocation: () => ({ getCurrentPosition() { throw new Error('platform unavailable'); } }) });
-  broken.request();
-  assert.equal(broken.getSnapshot().status, 'unavailable');
-  assert.equal(broken.getCoordinates(), undefined);
-});
-
-test('정확도100m·좌표0도는 허용하고 범위 밖·NaN·음수 정확도·100m 초과·미래 시각은 생략한다', () => {
-  for (const [latitude, longitude, accuracy, status] of [[0, 0, 100, 'ready'], [90, -180, 0, 'ready'],
-    [91, 127, 10, 'unavailable'], [37, 181, 10, 'unavailable'], [NaN, 127, 10, 'unavailable'],
-    [37, Infinity, 10, 'unavailable'], [37, 127, -1, 'unavailable'], [37, 127, 100.01, 'inaccurate'], [37, 127, NaN, 'unavailable']] as const) {
-    const f = fixture();
-    f.location.request(); f.requests[0].ok(f.fix({ coords: { latitude, longitude, accuracy } }));
-    assert.equal(f.location.getSnapshot().status, status);
-    assert.equal(f.location.getCoordinates() !== undefined, status === 'ready');
-    f.location.clear();
-  }
-  for (const timestamp of [100_001, NaN, 100_000 - LOCATION_MAX_AGE_MS]) {
-    const f = fixture();
-    f.location.request(); f.requests[0].ok(f.fix({ timestamp }));
-    assert.equal(f.location.getCoordinates(), undefined);
-  }
-});
-
-test('30초 경계와 지연된 타이머를 검증하고 실제 획득 시각부터 유효기간을 계산한다', () => {
-  const f = fixture();
-  f.location.request(); f.requests[0].ok(f.fix({ timestamp: 99_000 }));
-  f.advance(LOCATION_MAX_AGE_MS - 1001);
-  assert.ok(f.location.getCoordinates());
-  f.advance(1);
-  assert.equal(f.location.getCoordinates(), undefined, '타이머를 실행하지 않아도 새 제출에 오래된 위치를 넣지 않는다');
-  assert.equal(f.location.getSnapshot().status, 'expired');
-  assert.equal(f.timers.size, 0);
-  f.location.request(); f.requests[1].ok(f.fix());
-  for (const run of [...f.timers]) run();
-  assert.equal(f.location.getSnapshot().status, 'expired');
-});
-
-test('중지·세션 종료·언마운트의 clear는 늦은 콜백을 무시하고 다시 요청할 수 있다', () => {
-  const f = fixture();
-  f.location.request(); f.location.clear(); f.location.request();
-  f.requests[0].ok(f.fix()); f.requests[0].fail({ code: 1 });
-  assert.equal(f.location.getSnapshot().status, 'locating');
-  f.requests[1].ok(f.fix());
-  assert.equal(f.location.getSnapshot().status, 'ready');
-  f.location.clear();
-  assert.equal(f.location.getCoordinates(), undefined);
-  assert.equal(f.timers.size, 0);
-  f.unsubscribe();
-  const previous = f.changes.length;
-  f.location.clear();
-  assert.equal(f.changes.length, previous);
+  insecure.setActive(true); insecure.setEnabled(true); assert.equal(insecure.getSnapshot().status, 'insecure'); assert.equal(probed, 0);
+  const unsupported = createClickLocation({ isSecure: () => true, geolocation: () => undefined });
+  unsupported.setActive(true); unsupported.setEnabled(true); assert.equal(unsupported.getSnapshot().status, 'unsupported');
 });

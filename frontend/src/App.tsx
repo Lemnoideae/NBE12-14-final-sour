@@ -1,9 +1,8 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import type { SchoolId } from './data/schoolIds';
 import { TopHUD } from './components/TopHUD';
 import { CampusView } from './components/CampusView';
 import { useCampusTopDepartment } from './hooks/useCampusTopDepartment';
-import { LibraryBonusControl } from './components/LibraryBonusControl';
 import { PhoneShellVariantContext } from './components/PhoneShell';
 import { GameScreenLayout } from './components/GameScreenLayout';
 import { useDeviceMode, useGameLayout } from './hooks/useDeviceMode';
@@ -150,6 +149,13 @@ function AppContent() {
   const [activeStudents, setActiveStudents] = useState<number>(37);
   const [activeTab, setActiveTab] = useState<Exclude<NavTab, 'shop' | 'map'>>('campus');
   const centerTab = wideCampus ? 'campus' : activeTab;
+  const setLibraryActive = campusClicks.library?.setActive;
+  useLayoutEffect(() => {
+    const update = () => setLibraryActive?.(viewMode === 'gameplay' && centerTab === 'campus' && document.visibilityState === 'visible');
+    update();
+    document.addEventListener('visibilitychange', update);
+    return () => { document.removeEventListener('visibilitychange', update); setLibraryActive?.(false); };
+  }, [setLibraryActive, viewMode, centerTab]);
   const buying = itemShop?.pending || request.isPending('shop-buy');
   let visitBlocked: string | undefined;
   if (buying) visitBlocked = '아이템 구매 처리가 끝난 뒤 방문할 수 있습니다.';
@@ -816,7 +822,7 @@ function AppContent() {
           </div>
         ) : viewMode === 'my_info' ? (
           <div className={viewWrap}>
-            <MyInfoScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} />
+            <MyInfoScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} library={campusClicks.library} />
           </div>
         ) : viewMode === 'nickname' ? (
           <div className={viewWrap}><NicknameScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} /></div>
@@ -876,7 +882,6 @@ function AppContent() {
                 />
               }
               previewBar={<>
-                {centerTab === 'campus' && campusClicks.library && <LibraryBonusControl control={campusClicks.library} />}
                 {!wideCampus && centerTab === 'campus' && <ClickerSummaryBar
                   level={clicker.level} power={clicker.power} contribution={myContribution}
                   canUpgrade={clicker.api?.canUpgrade ?? false}
