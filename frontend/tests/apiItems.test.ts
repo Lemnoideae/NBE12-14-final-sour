@@ -482,7 +482,8 @@ for (const failure of ['network', '500', 'invalid-response'] as const) {
     f.setProfile({ ...ME, totalContribScore: 10 }); f.setEffect({ ...EFFECT, expiredAt: '2030-01-01T12:01:00+09:00' });
     await act(async () => latest.reconcile!());
     await waitFor(() => assert.equal(latest.reconcile, null)); assert.equal(game().contribution, 10); assert.equal(f.buys().length, 1);
-    fireEvent.click(screen.getByRole('button', { name: '클릭' })); assert.equal(game().contribution, 17);
+    // 확인된 새 효과(×1.5)가 적용 중이라 탭 하나가 floor(7 × 1.5) = 10점
+    fireEvent.click(screen.getByRole('button', { name: '클릭' })); assert.equal(game().contribution, 20);
   });
 }
 
@@ -492,10 +493,11 @@ test('효과 조회 실패 중에는 교체 기준이 없으므로 새 구매를
   await act(async () => latest.purchase(COFFEE.id)); assert.equal(f.buys().length, 0);
 });
 
-test('구매 후 배율을 클라이언트에서 중복 곱하지 않고 배치 전체 floor 결과로 보정한다', async () => {
+test('구매 후 탭마다 서버 배율을 곱해 낙관 반영하고, 응답이 오면 배치 전체 floor 결과로 보정한다', async () => {
   const f = mount(); await ready(); buy(); await waitFor(() => assert.equal(latest.effect?.effect?.multiplier, 1.5));
   fireEvent.click(screen.getByRole('button', { name: '클릭' })); fireEvent.click(screen.getByRole('button', { name: '클릭' }));
-  assert.equal(game().contribution, 24, '낙관 값은 실제 기본 세기 7점만 2회 더한다');
+  // 탭마다 floor(7 × 1.5) = 10점. 서버는 배치 합계를 내림하므로 floor(14 × 1.5) = 21점으로 1점 더 많다
+  assert.equal(game().contribution, 30, '낙관 값은 기본 세기 7점에 배율 1.5를 곱해 탭마다 내림한다');
   await waitFor(() => assert.equal(game().contribution, 31), { timeout: 2500 });
   assert.equal(f.buys().length, 1); assert.equal(game().schoolScore, 121); assert.equal(game().departmentScore, 41);
 });
