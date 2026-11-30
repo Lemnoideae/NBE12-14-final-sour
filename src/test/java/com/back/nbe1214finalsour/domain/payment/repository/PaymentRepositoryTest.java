@@ -15,6 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -410,5 +411,25 @@ class PaymentRepositoryTest {
     // 주문 생성 시각을 바꾼다. created_at은 DB가 now()로 채우므로 오래된 주문을 만들 때 쓴다
     private void setCreatedAt(Long paymentId, OffsetDateTime createdAt) {
         jdbcTemplate.update("UPDATE payment SET created_at = ? WHERE id = ?", createdAt, paymentId);
+    }
+
+    @Test
+    @DisplayName("IN_PROGRESS가 된 시각이 기준 시각보다 이전인 주문을 찾는다")
+    void findInProgressUpdatedBeforeFindsOldInProgress() {
+        // given
+        Payment payment = paymentRepository.saveAndFlush(Payment.ready(userId, ChargeAmount.KRW_5000));
+        paymentRepository.startIfReady(payment.getOrderId(), userId, 5_000L, PAYMENT_KEY); // 트리거가 updated_at을 채움
+        OffsetDateTime updatedAt = updatedAtOf(payment.getId());
+
+        // when
+        List<Payment> found = paymentRepository.findInProgressUpdatedBefore(updatedAt.plusSeconds(1));
+
+        // then
+        assertThat(found).extracting(Payment::getOrderId).containsExactly(payment.getOrderId());
+    }
+
+    // 트리거가 채운 updated_at을 읽는다. UPDATE로 바꾸면 트리거가 now()로 덮어써서, 시각을 바꾸지 않고 읽은 값으로 기준을 정한다
+    private OffsetDateTime updatedAtOf(Long paymentId) {
+        return jdbcTemplate.queryForObject("SELECT updated_at FROM payment WHERE id = ?", OffsetDateTime.class, paymentId);
     }
 }

@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
@@ -96,4 +97,7 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
                AND created_at < :before
             """, nativeQuery = true)
     int expireReadyBefore(@Param("before") OffsetDateTime before);
+
+    @Query(value = "SELECT * FROM payment WHERE false", nativeQuery = true)
+    List<Payment> findInProgressUpdatedBefore(@Param("before") OffsetDateTime before);
 }
