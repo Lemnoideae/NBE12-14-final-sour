@@ -10,6 +10,8 @@ import { soundManager } from '../utils/sound';
 import { SharedImage } from './SharedImage.tsx';
 import type { SchoolView } from '../data/schoolDirectory.ts';
 import { MarqueeText } from './MarqueeText.tsx';
+import { CampusProgressBar } from './CampusProgressBar';
+import { CAMPUS_STAGES } from '../data/gameRules';
 
 interface TopHUDProps {
   /** 표시할 학교명. 칸보다 길면 MarqueeText로 왕복 표시한다. */
@@ -27,6 +29,8 @@ interface TopHUDProps {
   /** Null hides the change badge (signed out, not loaded, or nothing to compare against 00:00 KST). */
   rankDelta: string | null;
   campusLevel: number;
+  /** Only the actual my-campus screen opts into the experience bar. */
+  showCampusProgress?: boolean;
   soundEnabled?: boolean;
   onToggleSound?: () => void;
   onOpenRankings?: () => void;
@@ -115,6 +119,7 @@ export const TopHUD: React.FC<TopHUDProps> = ({
   rank,
   rankDelta,
   campusLevel,
+  showCampusProgress = false,
   soundEnabled,
   onToggleSound,
   onOpenRankings,
@@ -132,6 +137,13 @@ export const TopHUD: React.FC<TopHUDProps> = ({
   const enabled = sound ? isAudible(sound.settings.bgm) || isAudible(sound.settings.sfx) : soundEnabled ?? localSound;
   const formattedScore = schoolScore.toLocaleString('ko-KR');
   const visiting = mode === 'visit';
+  const showProgress = showCampusProgress && !visiting;
+  // Reserve enough room for every score in this stage. The final stage has no upper cap.
+  const nextStage = CAMPUS_STAGES.find((stage) => stage.level === campusLevel + 1);
+  const reserveScore = Math.max(schoolScore, nextStage
+    ? nextStage.requiredScore - 1
+    : CAMPUS_STAGES[CAMPUS_STAGES.length - 1].requiredScore);
+  const reserveFormat = reserveScore.toLocaleString('ko-KR');
 
   return (
     <header className="game-campus-hud rpg-box px-2.5 py-2 relative z-30 select-none">
@@ -249,17 +261,28 @@ export const TopHUD: React.FC<TopHUDProps> = ({
       </div>
 
       {/* Bottom row: School Score ("학교 점수 1,333,872점") & Rank Badge ("전국 7위 ▲2") */}
-      <div className="flex items-center justify-between gap-2">
+      <div className={showProgress ? "campus-progress-row" : "flex items-center justify-between gap-2"}>
         {/* School Score with Sunflower Yellow Accent */}
         <div className="flex items-baseline gap-1.5 min-w-0">
           <span className="game-campus-score-label text-[11px] text-[#8b5327] font-bold font-pixel shrink-0">
             학교 점수
           </span>
-          <div data-testid={visiting ? 'visit-score' : undefined} className="game-campus-score font-press-start text-xs sm:text-sm text-[#261608] font-black tracking-tight truncate bg-[#fef08a] border-2 border-[#261608] px-1.5 py-0.5 shadow-[1px_1px_0px_#261608]">
-            {formattedScore}
-            <span className="text-[10px] font-pixel font-bold ml-1 text-[#8b5327]">점</span>
+          <div data-testid={visiting ? 'visit-score' : undefined} title={showProgress ? `${formattedScore}점` : undefined} className={`game-campus-score font-press-start text-xs sm:text-sm text-[#261608] font-black tracking-tight ${showProgress ? "whitespace-nowrap shrink-0" : "truncate"} bg-[#fef08a] border-2 border-[#261608] px-1.5 py-0.5 shadow-[1px_1px_0px_#261608]`}>
+            {showProgress ? (
+              <>
+                <span className="campus-score-value">{formattedScore}<span className="text-[10px] font-pixel font-bold ml-1 text-[#8b5327]">점</span></span>
+                {/* Measure the widest digit pattern in the actual font, without duplicating accessible text. */}
+                {Array.from('0123456789', (digit) => (
+                  <span key={digit} aria-hidden="true" className="campus-score-reserve" data-score-sample={reserveFormat.replace(/\d/g, digit)} />
+                ))}
+              </>
+            ) : (
+              <>{formattedScore}<span className="text-[10px] font-pixel font-bold ml-1 text-[#8b5327]">점</span></>
+            )}
           </div>
         </div>
+
+        {showProgress && <CampusProgressBar score={schoolScore} />}
 
         {/* Rank Badge: "전국 7위 ▲2" */}
         <button
