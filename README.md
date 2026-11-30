@@ -23,6 +23,8 @@
 | [박현호](https://github.com/PHH1123) (팀장) | [김재철](https://github.com/Lemnoideae) | [나희원](https://github.com/lion1230) | [최훈희](https://github.com/hunhee99) |
 | 클릭·점수 엔진,<br/>모니터링·부하 테스트,<br/>CD·AWS 배포 | 회원·인증·채팅·문의 | 학교·랭킹·연합 | 클리커·상점·결제,<br/>CI |
 
+#### [Terraform Link(Private)](https://github.com/PHH1123/NBE12-14-final-sour-terraform)
+
 ## 기술 스택
 
 | 분야 | 기술                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
