@@ -99,6 +99,25 @@ class TossPaymentsClientTest {
     }
 
     @Test
+    @DisplayName("결제 키 조회 결과가 ABORTED면 토스 실패 코드·메시지를 담은 REJECTED를 돌려준다")
+    void lookupReturnsRejectedWhenStatusAborted() {
+        // given
+        String body = """
+            {"status":"ABORTED","failure":{"code":"REJECT_CARD_COMPANY","message":"카드사에서 거절했습니다"}}
+            """;
+        server.expect(once(), requestTo(LOOKUP_REQUEST_URL))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        // when
+        TossConfirmResult result = client.lookup(PAYMENT_KEY);
+
+        // then
+        assertThat(result.type()).isEqualTo(TossConfirmResult.Type.REJECTED);
+        assertThat(result.code()).isEqualTo("REJECT_CARD_COMPANY");
+        assertThat(result.message()).isEqualTo("카드사에서 거절했습니다");
+    }
+
+    @Test
     @DisplayName("승인 요청에 시크릿 키 Basic 인증 헤더와 paymentKey·orderId·amount 본문을 보낸다")
     void sendsBasicAuthHeaderAndJsonBody() {
         // given
