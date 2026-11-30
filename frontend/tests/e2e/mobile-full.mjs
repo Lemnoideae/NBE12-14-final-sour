@@ -95,8 +95,14 @@ async function measureMain(width, height) {
     const stats = document.querySelector('[data-testid="clicker-summary-bar"]');
     const chat = document.querySelector('[title="채팅창 열기"]');
     const s = stats.getBoundingClientRect(), c = chat.getBoundingClientRect();
+    const hit = (button, box, dy) => {
+      const target = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2 + dy);
+      return !!target && button.contains(target);
+    };
     const summary = { clipped: stats.scrollWidth > stats.clientWidth, aboveChat: s.bottom <= c.top + 1,
-      height: s.height, signAbsent: !document.querySelector('[data-testid="campus-stats-button"]') };
+      height: s.height, signAbsent: !document.querySelector('[data-testid="campus-stats-button"]'),
+      summaryHits: [-21, 0, 21].map(dy => hit(stats, s, dy)),
+      chatHits: [-21, 0, 21].map(dy => hit(chat, c, dy)) };
     return { shell: document.querySelector('[data-phone-shell]').dataset.phoneShell, navBottom: Math.round(nb.bottom), vh: innerHeight,
       buttons, pageScroll: document.documentElement.scrollHeight - innerHeight, mainOverflow: main.scrollHeight - main.clientHeight,
       campus: [Math.round(campus.width), Math.round(campus.height)], summary };
@@ -110,6 +116,7 @@ async function measureMain(width, height) {
   await check(`${name} no main overflow`, () => assert.ok(r.mainOverflow <= 0, `${r.mainOverflow}`));
   await check(`${name} campus >= 220px`, () => assert.ok(r.campus[1] >= 220, `${r.campus}`));
   await check(`${name} summary fits above chat and sign is absent`, () => assert.ok(!r.summary.clipped && r.summary.aboveChat && r.summary.height >= 44 && r.summary.signAbsent, JSON.stringify(r.summary)));
+  await check(`${name} summary and chat have unobstructed 44px targets`, () => assert.ok(r.summary.summaryHits.every(Boolean) && r.summary.chatHits.every(Boolean), JSON.stringify(r.summary)));
   results.push({ size: name, ...r, buttons: r.buttons.length });
   await capture(`main-${name}`);
 }
