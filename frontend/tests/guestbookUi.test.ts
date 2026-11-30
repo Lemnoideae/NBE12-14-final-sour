@@ -80,23 +80,33 @@ test('공개 빈 목록·비회원 작성 안내·로그인/닫기, 가짜 샘�
   assert.deepEqual(f.navigation, ['login', 'close']); assert.equal(f.posts().length, 0);
 });
 
-test('방명록 새로고침은 장식 아이콘을 숨기고, 재조회 중에는 버튼을 비활성화한다', async () => {
-  let finish!: (response: Response) => void;
-  const f = mount({ list: () => new Promise((resolve) => { finish = resolve; }) });
-  await screen.findByText('방명록을 불러오고 있습니다.');
-  await act(async () => finish(ok(page())));
-  await screen.findByText('아직 남겨진 방명록이 없습니다.');
+test('방명록은 글 수를 유지하고 새로고침과 안내 문구를 표시하지 않는다', async () => {
+  mount({ initial: [item(31)] });
+  await screen.findByText('응원 31');
+  screen.getByText('불러온 글 1개');
+  assertAbsent(screen.queryByRole('button', { name: '방명록 새로고침' }));
+  assertAbsent(screen.queryByText(/좋아요는 로그인 후 이용할 수 있습니다/));
+  assertAbsent(screen.queryByText('마지막 방명록입니다.'));
+  assert.doesNotMatch(document.querySelector('time')?.textContent ?? '', /KST/);
+});
 
-  const refresh = screen.getByRole<HTMLButtonElement>('button', { name: '방명록 새로고침' });
-  assert.ok(refresh.querySelector('svg[aria-hidden="true"]'));
+test('등록 불확실 경고의 목록 재조회는 대기 중 비활성화되고 글을 다시 불러온다', async () => {
+  let finish!: (response: Response) => void;
+  let reads = 0;
+  const f = mount({ list: async () => ++reads === 1 ? ok(page()) : new Promise((resolve) => { finish = resolve; }),
+    create: async () => { throw new TypeError('lost response'); } });
+  await screen.findByText('아직 남겨진 방명록이 없습니다.');
+  fill('불확실한 글'); submit();
+  await screen.findByText('등록 여부를 확인할 수 없습니다. 목록을 다시 조회해 확인한 뒤 다시 보내 주세요. 자동 재전송하지 않습니다.');
+  const refresh = screen.getByRole<HTMLButtonElement>('button', { name: '목록 다시 조회' });
   fireEvent.click(refresh);
-  await waitFor(() => assert.ok(refresh.disabled));
+  await waitFor(() => assert.equal(refresh.disabled, true));
   fireEvent.click(refresh);
-  assert.equal(f.calls.length, 2);
+  assert.equal(reads, 2);
   await act(async () => finish(ok(page([item(31)]))));
   await screen.findByText('응원 31');
-  assert.equal(refresh.disabled, false);
-  assert.equal(f.posts().length, 0);
+  await waitFor(() => assert.equal(refresh.disabled, false));
+  assert.equal(f.posts().length, 1);
 });
 
 test('우리 학교는 DB 프로필의 학교 ID를 사용하며 작성 불가·지도 이동, 비회원은 조회도 하지 않는다', async () => {
@@ -128,7 +138,7 @@ test('내 소속 확인 loading/error/retry 전에는 잘못된 열람자 캐시
   await act(async () => finish(ok(ME))); await screen.findByRole('form', { name: '방명록 작성' });
 });
 
-test('목록 loading/실패/재시도와 HTML 리터럴·KST·좋아요 조회값을 표시한다', async () => {
+test('목록 loading/실패/재시도와 HTML 리터럴·한국 시간·좋아요 조회값을 표시한다', async () => {
   let finish!: (response: Response) => void;
   const f = mount({ list: () => new Promise((resolve) => { finish = resolve; }) });
   await screen.findByText('방명록을 불러오고 있습니다.'); assertAbsent(screen.queryByText('아직 남겨진 방명록이 없습니다.'));
@@ -138,7 +148,7 @@ test('목록 loading/실패/재시도와 HTML 리터럴·KST·좋아요 조회�
   const content = '<img src=x onerror="alert(1)">\n둘째 줄';
   await act(async () => finish(ok(page([item(31, content)])))); await screen.findByTestId('guestbook-content');
   assert.equal(ids()[0], content); assertAbsent(document.querySelector('img')); assert.equal(screen.getByRole('button', { name: '방명록 31 좋아요' }).getAttribute('aria-pressed'), 'true');
-  assert.match(document.querySelector('time')?.textContent ?? '', /30\. 1\. 2\. 오전 8:59 KST/); assert.equal(f.posts().length, 0);
+  assert.match(document.querySelector('time')?.textContent ?? '', /30\. 1\. 2\. 오전 8:59$/); assert.equal(f.posts().length, 0);
 });
 
 test('커서 더 보기 실패는 기존 글을 유지하며 명시적 재시도로 복구하고 중복·반복 커서에서 종료한다', async () => {
@@ -195,6 +205,10 @@ for (const failure of ['network', '500', 'invalid-response'] as const) {
     } }); await screen.findByRole('textbox'); fill('전송 불명확'); submit();
     await screen.findByText(/등록 여부를 확인할 수 없습니다/); assert.equal(screen.getByRole('button', { name: '방명록 등록' }).hasAttribute('disabled'), true);
     submit(); assert.equal(f.posts().length, 1);
+    const reads = f.calls.filter((call) => !call.body).length;
+    fireEvent.click(screen.getByRole('button', { name: '목록 다시 조회' }));
+    await waitFor(() => assert.equal(f.calls.filter((call) => !call.body).length, reads + 1));
+    assert.equal(f.posts().length, 1);
     fireEvent.click(screen.getByRole('button', { name: '목록에서 확인했고 다시 보내기 준비' })); assert.equal(f.posts().length, 1);
     assert.equal(screen.getByRole('button', { name: '방명록 등록' }).hasAttribute('disabled'), false);
   });

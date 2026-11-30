@@ -47,7 +47,7 @@ def run(browser, url, width, out):
         dialog = page.get_by_role('dialog', name='구매 확인 · 아메리카노')
         button = dialog.get_by_role('button', name='250점 구매 및 사용')
         expect(button).to_be_enabled()
-        expect(panel.get_by_text('구매 확인 중 갱신 멈춤')).to_have_count(1)
+        expect(panel.get_by_text('구매 확인 중 갱신 멈춤')).to_have_count(0)
         page.screenshot(path=str(out / f'pi-{width}-confirm.png'))
         measurements = dialog.evaluate('''async dialog => {
           const before = window.effectReads, start = performance.now(), samples = [];

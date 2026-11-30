@@ -193,7 +193,7 @@ def verify_purchase_after_upgrade(page, url, desktop):
     expect(purchase.get_by_text('구매 후 550점.', exact=False)).to_be_visible()
     buy.click()
     expect(purchase).to_be_hidden()
-    expect(shop.get_by_text('아메리카노 구매 완료. 적용 효과는 서버 조회 기준입니다.')).to_be_visible()
+    expect(shop.get_by_text('아메리카노 구매 완료. 적용 효과는 서버 조회 기준입니다.')).to_have_count(0)
     expect(shop.get_by_role('region', name='활성 효과 상세').get_by_text('아메리카노 · 서버 배율 ×1.5', exact=False)).to_be_visible()
     expect(shop.get_by_text('보유 기여도 550점')).to_be_visible()
     page.keyboard.press('Escape')
