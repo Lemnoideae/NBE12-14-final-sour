@@ -1,6 +1,7 @@
 package com.back.nbe1214finalsour.domain.payment.client;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
@@ -14,6 +15,7 @@ import java.time.OffsetDateTime;
 import java.util.Base64;
 
 // 토스페이먼츠 승인 API를 부르고 응답을 TossConfirmResult로 분류한다. 분류 기준은 토스 공식 에러 코드 목록(결제 승인)이다
+@Slf4j
 public class TossPaymentsClient {
 
     static final String CONFIRM_URL = "https://api.tosspayments.com/v1/payments/confirm";
@@ -79,6 +81,12 @@ public class TossPaymentsClient {
         if (body == null || body.status() == null) {
             return unknown(null, "조회 본문에 status 없음");
         }
+
+        if (body.status().equals("IN_PROGRESS")) {
+            // 토스가 아직 결과를 내지 않았다. 10분 안에 승인되지 않으면 토스가 EXPIRED로 바꾸므로 그때 닫힌다
+            return unknown(null, "조회 상태: IN_PROGRESS");
+        }
+
         if (body.status().equals("DONE")) {
             return classifySuccess(body); // DONE 처리는 승인과 같다 (approvedAt이 없으면 결과 모름)
         }
@@ -101,6 +109,8 @@ public class TossPaymentsClient {
             return rejected("CANCELED", "토스 결제 취소");
         }
 
+        // 여기까지 왔으면 매핑에 없는 상태다. 정상 흐름에서 오지 않으니 사람이 보게 남긴다
+        log.error("매핑에 없는 토스 결제 상태, 정리하지 않고 둔다: status={}", body.status());
         return unknown(null, "조회 상태: " + body.status());
     }
 
