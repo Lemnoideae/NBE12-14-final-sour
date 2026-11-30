@@ -134,6 +134,25 @@ class TossPaymentsClientTest {
         assertThat(result.message()).isEqualTo(message);
     }
 
+    // 토스 상태 하나씩 넣어 세 번 실행한다. IN_PROGRESS는 정상적인 기다림, 나머지는 정상 흐름에선 안 오는 상태
+    @ParameterizedTest(name = "{0}이면 UNKNOWN")
+    @ValueSource(strings = {"IN_PROGRESS", "READY", "WAITING_FOR_DEPOSIT"})
+    @DisplayName("결제 키 조회 결과가 IN_PROGRESS·READY·WAITING_FOR_DEPOSIT이면 UNKNOWN을 돌려준다")
+    void lookupReturnsUnknownWhenNotFinished(String status) {
+        // given
+        String body = """
+            {"status":"%s","failure":null}
+            """.formatted(status);
+        server.expect(once(), requestTo(LOOKUP_REQUEST_URL))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        // when
+        TossConfirmResult result = client.lookup(PAYMENT_KEY);
+
+        // then
+        assertThat(result.type()).isEqualTo(TossConfirmResult.Type.UNKNOWN);
+    }
+
     @Test
     @DisplayName("승인 요청에 시크릿 키 Basic 인증 헤더와 paymentKey·orderId·amount 본문을 보낸다")
     void sendsBasicAuthHeaderAndJsonBody() {
