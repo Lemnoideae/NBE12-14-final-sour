@@ -24,7 +24,7 @@ installDialogStub(dom.window);
 for (const [key, value] of Object.entries({ window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
   HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true,
 })) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
-const { render, screen, cleanup, waitFor, fireEvent, act } = await import('@testing-library/react');
+const { render, screen, cleanup, waitFor, fireEvent, act, within } = await import('@testing-library/react');
 const { ApiProvider } = await import('../src/api/ApiProvider');
 const { createApiClient } = await import('../src/api/client');
 const { createQueryClient } = await import('../src/api/queryClient');
@@ -57,8 +57,8 @@ const ASSIST: AssistResponse = { acceptedClicks: 4, assistScore: 12, targetUnive
 const ok = (data: unknown) => new Response(JSON.stringify({ code: 'SUCCESS', message: '성공', data }), { status: 200 });
 const fail = (status: number, code: string) => new Response(JSON.stringify({ code, message: code, data: null }), { status });
 let attacks: ReturnType<typeof useApiCampusAttacks>;
-function mount({ signedIn = true, respond, busy = false, beforeRead, allies = [], activity }: {
-  signedIn?: boolean; busy?: boolean; respond?: (body: AttackRequest, n: number) => Response | Promise<Response>;
+function mount({ signedIn = true, respond, busy = false, beforeRead, allies = [], activity, onBackToMap, onBackToMySchool }: {
+  signedIn?: boolean; busy?: boolean; onBackToMap?: () => void; onBackToMySchool?: () => void; respond?: (body: AttackRequest, n: number) => Response | Promise<Response>;
   /** The public activity poll; by default an answer without `second`, which the hub ignores. */
   activity?: (universityId: number) => Response;
   beforeRead?: (path: string) => Response | Promise<Response> | undefined;
@@ -108,7 +108,7 @@ function mount({ signedIn = true, respond, busy = false, beforeRead, allies = []
     const activitySource = useApiUniversityActivitySource(attacks.myUniversityId);
     return React.createElement(UniversityActivityContext.Provider, { value: activitySource },
       React.createElement(AttackNotice, { attacks }),
-      visible ? React.createElement(VisitingScreen1Phone, { schoolId: targetId, attacks }) : null);
+      visible ? React.createElement(VisitingScreen1Phone, { schoolId: targetId, attacks, onBackToMap, onBackToMySchool }) : null);
   }
   const tree = (targetId: SchoolId, visible: boolean) => React.createElement(MockGameProvider, null,
     React.createElement(ApiProvider, { client, queryClient, children: React.createElement(Root, { targetId, visible }) }));
@@ -137,9 +137,36 @@ test('캠퍼스 클릭은 1초 배치·대상 ID·Bearer를 보내고, 확정 �
   assert.equal(screen.getByTestId('visit-rank').textContent, '3위');
   assert.deepEqual(f.queryClient.getQueryData<MyInfo>(userKeys.me), { ...ME, totalAttackScore: 12 }, '기여도·클리커·프로필은 보존');
   assert.equal(f.locked(), false);
-  fireEvent.click(screen.getByTestId('visit-info-button'));
+  fireEvent.click(screen.getByRole('button', { name: '부산대학교 학교 정보 보기' }));
   assert.match(screen.getByTestId('visit-info-score').textContent ?? '', /988/);
   assert.equal(f.calls.length, 1, '정보 버튼은 공격으로 전파되지 않는다');
+});
+
+test('서비스 방문 버튼은 공격을 발생시키지 않고 HUD 정보와 간결한 상태를 제공한다', async () => {
+  let maps = 0, homes = 0;
+  const f = mount({ onBackToMap: () => { maps++; }, onBackToMySchool: () => { homes++; } });
+  await waitFor(() => assert.ok(attackButton()));
+  const frame = document.querySelector<HTMLElement>('[data-campus-stage]')!;
+  assert.ok(frame.hasAttribute('data-campus-ui'));
+  const nav = screen.getByTestId('visit-nav-buttons');
+  assert.deepEqual(within(nav).getAllByRole('button').map((button) => button.getAttribute('aria-label')),
+    ['지도로 돌아가기', '내 학교로 돌아가기']);
+  const header = document.querySelector('header')!;
+  assertAbsent(within(header).queryByRole('button', { name: '지도로 돌아가기' }));
+  const bar = screen.getByTestId('visit-attack-bar');
+  assertAbsent(within(bar).queryByRole('button', { name: '내 학교로 돌아가기' }));
+  assert.match(bar.textContent ?? '', /캠퍼스를 누르면 공격 · 1초 단위 전송/);
+  assertAbsent(within(bar).queryByText(/기여도는 오르지 않아요|공격 결과를 받으면/));
+  assert.equal(screen.getByTestId('attack-result').textContent, '');
+  fireEvent.click(within(nav).getByRole('button', { name: '지도로 돌아가기' }));
+  fireEvent.click(within(nav).getByRole('button', { name: '내 학교로 돌아가기' }));
+  assert.equal(maps, 1);
+  assert.equal(homes, 1);
+  assert.equal(attacks.pendingClicks, 0);
+  assert.equal(f.calls.length, 0);
+  fireEvent.click(attackButton());
+  assert.match(bar.textContent ?? '', /미확정 공격 1회.*새로고침하지 마세요/);
+  await settle();
 });
 
 test('20회 넘는 공격은 같은 대상으로 20/5로 직렬 전송하고 서로 다른 제출 ID를 쓴다', async () => {

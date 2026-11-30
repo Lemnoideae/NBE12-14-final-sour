@@ -44,8 +44,7 @@ def open_route(page, name):
         page.get_by_role('tab', name=name.removeprefix('연합 '), exact=True).tap()
     elif name in ('방문', '방문 순위', '전국 지도'):
         tab(page, '지도')
-        page.get_by_role('button', name='전국 지도', exact=True).tap()
-        expect(page.get_by_test_id('map-area')).to_be_visible()
+        expect(page.get_by_test_id('map-area')).to_have_attribute('data-region', '전체')
         if name != '전국 지도':
             page.get_by_role('textbox', name='학교 검색').fill('서울대학교')
             page.get_by_role('list', name='학교 목록').get_by_text('서울대학교', exact=True).tap()

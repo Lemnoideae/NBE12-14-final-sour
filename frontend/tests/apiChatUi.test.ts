@@ -7,7 +7,7 @@ import type { ChatCallbacks, ChatConnectionFactory } from '../src/api/chatConnec
 import type { MyInfo } from '../src/api/users';
 import type { AllianceEntry } from '../src/components/ApiAllianceScreenPhone';
 import { flush, message, page, success } from './helpers/chat';
-import { assertAbsent, assertSameNode } from './helpers/domAssert';
+import { assertAbsent } from './helpers/domAssert';
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost', pretendToBeVisual: true });
 for (const [key, value] of Object.entries({ window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
@@ -69,7 +69,7 @@ test('로그인 전에는 REST/소켓을 열지 않고 로그인으로 안내한
   fireEvent.click(screen.getByRole('button', { name: /연합 채널로 전환/ }));
   screen.getByRole('heading', { name: '연합 채팅' });
   assertNoAllianceActions();
-  assert.equal((screen.getByRole('button', { name: '금칙어' }) as HTMLButtonElement).disabled, true);
+  assertAbsent(screen.queryByRole('button', { name: '금칙어' }));
   fireEvent.click(screen.getByRole('button', { name: '로그인' }));
   assert.equal(f.counts().login, 1);
   assert.deepEqual(f.calls, []);
@@ -86,6 +86,10 @@ test('빈 학교 대화·서버 메시지만 표시하며 HTML과 금칙어 원�
   assert.equal(screen.queryAllByTestId('chat-message').length, 0);
   act(() => f.callbacks[0].onMessage(message(1, { content: '** <script>문자열</script>' })));
   const bubble = screen.getByTestId('chat-message');
+  assert.doesNotMatch(bubble.textContent ?? '', /KST|한양대학교/);
+  assert.equal(screen.getByTestId('chat-connection').textContent, '');
+  assert.equal(screen.getByTestId('chat-connection').getAttribute('role'), 'status');
+  assertAbsent(screen.queryByText(/끊긴 연결은 최대 30초/));
   assert.match(bubble.textContent ?? '', /\*\* <script>문자열<\/script>/);
   assertAbsent(bubble.querySelector('script'));
   assert.equal(screen.queryAllByText('badword').length, 0);
@@ -120,6 +124,11 @@ test('오류 큐는 메시지를 알리고 연결 중단은 전송을 막는다'
   act(() => f.callbacks[0].onError(new ApiError({ kind: 'http', status: 429, code: 'CHAT_TOO_FREQUENT', serverMessage: '천천히 보내세요' })));
   assert.match(screen.getByRole('alert').textContent ?? '', /천천히 보내세요/);
   act(() => f.callbacks[0].onStatus('reconnecting'));
+  assert.match(screen.getByTestId('chat-connection').textContent ?? '', /다시 연결하는 중/);
+  screen.getByRole('button', { name: '다시 연결' });
+  act(() => f.callbacks[0].onStatus('blocked'));
+  assert.match(screen.getByTestId('chat-connection').textContent ?? '', /자동 연결을 멈췄어요/);
+  screen.getByRole('button', { name: '다시 연결' });
   assert.equal((screen.getByLabelText('채팅 메시지') as HTMLTextAreaElement).disabled, true);
   assert.deepEqual(f.sends, []);
 });
@@ -179,7 +188,7 @@ test('연합 탭은 연합 방 소켓·이력을 따로 열고, 탭을 오가도
   assert.equal(toUnion.textContent, '연합 채널');
   assert.ok(toUnion.classList.contains('plaque-yellow'));
   assert.ok(toUnion.querySelector('svg[aria-hidden="true"]'));
-  assert.ok(screen.getByRole('button', { name: '금칙어' }).classList.contains('plaque-red'));
+  assertAbsent(screen.queryByRole('button', { name: '금칙어' }));
   act(() => f.callbacks[0].onMessage(message(1, { content: '교내 인사' })));
   fireEvent.change(screen.getByRole('textbox', { name: '채팅 메시지' }), { target: { value: '교내에게' } });
   fireEvent.click(screen.getByRole('button', { name: /연합 채널로 전환/ }));
@@ -195,20 +204,14 @@ test('연합 탭은 연합 방 소켓·이력을 따로 열고, 탭을 오가도
   const allianceLog = screen.getByRole('log', { name: '연합 메시지' });
   act(() => f.callbacks[1].onMessage(message(2, { roomId: 'ALLIANCE#9', universityName: '연세대학교', content: '연합 인사' })));
   within(allianceLog).getByText('연합 인사');
+  const allianceMessage = within(allianceLog).getByTestId('chat-message');
+  assert.match(allianceMessage.textContent ?? '', /\(연세대학교\)/);
+  assert.doesNotMatch(allianceMessage.textContent ?? '', /KST/);
   assert.equal(within(allianceLog).queryAllByText('교내 인사').length, 0);
   // getByRole skips the hidden school panel; both panels stay mounted so their sockets survive tab switches.
   const input = screen.getByRole('textbox', { name: '채팅 메시지' }) as HTMLTextAreaElement;
   await waitFor(() => assert.equal(input.disabled, false));
   fireEvent.change(input, { target: { value: '연합에게' } });
-  fireEvent.click(screen.getByRole('button', { name: '금칙어' }));
-  assertSameNode(document.activeElement, screen.getByRole('heading', { name: '공통 금칙어 목록' }));
-  assertAbsent(screen.queryByRole('textbox', { name: '채팅 메시지' }));
-  assertAbsent(screen.queryByRole('button', { name: '교내 채널로 전환' }));
-  assertAbsent(screen.queryByRole('button', { name: '연합 채널로 전환' }));
-  fireEvent.click(screen.getByRole('button', { name: '채팅으로 돌아가기' }));
-  assertSameNode(document.activeElement, screen.getByRole('button', { name: '금칙어' }));
-  screen.getByRole('heading', { name: '연합 채팅' });
-  assertSameNode(screen.getByRole('textbox', { name: '채팅 메시지' }), input);
   assert.equal(input.value, '연합에게');
   fireEvent.click(screen.getByRole('button', { name: '전송' }));
   fireEvent.click(screen.getByRole('button', { name: /교내 채널로 전환/ }));
@@ -242,21 +245,6 @@ test('숨긴 연합 채팅은 폴링하지 않고, 다시 열면 바뀐 소속�
   await waitFor(() => assert.deepEqual(f.rooms, [{ kind: 'university', id: 1 }, { kind: 'alliance', id: 9 }, { kind: 'alliance', id: 10 }]));
   assert.equal(reads(), 2);
   assert.equal(f.counts().stopped, 1, '기존 연합 소켓만 닫는다');
-});
-
-test('공통 금칙어 목록의 로딩·오류·재시도·빈 목록과 복귀를 제공한다', async () => {
-  let failure = true;
-  const f = await mount({ words: () => failure ? new Response(JSON.stringify({ code: 'COMMON_INTERNAL_ERROR', message: '목록 실패' }), { status: 500 }) : success({ words: [] }) });
-  fireEvent.click(screen.getByRole('button', { name: '금칙어' }));
-  await screen.findByRole('heading', { name: '공통 금칙어 목록' });
-  await waitFor(() => assert.match(screen.getByRole('alert').textContent ?? '', /목록 실패/));
-  failure = false;
-  fireEvent.click(screen.getByRole('button', { name: '금칙어 다시 불러오기' }));
-  await screen.findByText('등록된 금칙어가 없어요.');
-  fireEvent.click(screen.getByRole('button', { name: '채팅으로 돌아가기' }));
-  assert.equal(document.activeElement?.textContent, '금칙어');
-  assert.equal(f.callbacks.length, 1, '목록을 열어도 중복 소켓을 만들지 않는다');
-  assert.ok(f.calls.includes('/api/v1/forbidden-words'));
 });
 
 test('과거 prepend와 동시 live append가 있어도 보고 있던 메시지의 위치를 지킨다', async (t) => {

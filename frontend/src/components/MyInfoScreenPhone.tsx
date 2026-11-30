@@ -1,10 +1,12 @@
 import type { MyInfo } from '../api/users';
 import { AccountScreenShell, type AccountScreenProps } from './AccountScreenShell';
 import { ImageFallback } from './SharedImage';
+import { LibraryBonusControl } from './LibraryBonusControl';
+import type { LibraryClickControl } from '../hooks/useCampusClicks';
 
-export function MyInfoScreenPhone(props: AccountScreenProps) {
+export function MyInfoScreenPhone({ library, ...props }: AccountScreenProps & { library?: LibraryClickControl | null }) {
   return <AccountScreenShell {...props} title="내 정보" signedOutText="로그인하면 내 정보를 볼 수 있어요">{(info) =>
-    <ProfileCard info={info} />}</AccountScreenShell>;
+    <><ProfileCard info={info} />{library && <LibraryBonusControl control={library} />}</>}</AccountScreenShell>;
 }
 
 function ProfileCard({ info }: { info: MyInfo }) {

@@ -1,7 +1,7 @@
 // School map (SCRUM-162): GET /api/v1/map/universities (UniversityMapController.java). Public.
 // Only schools in the Redis ranking appear, ranked like the rankings (ties share a rank). The server caches the list
-// for 5 seconds. latitude/longitude are the library coordinates, null in the seed (V2__seed_universities.sql), so the
-// map keeps its own marker layout by school ID.
+// for 5 seconds. latitude/longitude are library coordinates seeded by V12; schools without coordinates return null.
+// The map keeps its own marker layout by school ID.
 
 import { useQuery } from '@tanstack/react-query';
 import { useApiClient } from './ApiProvider';
@@ -30,8 +30,9 @@ export const mapKeys = {
   universities: ['map', 'universities'] as const,
 };
 
-export function useMapUniversities() {
+export function useMapUniversities({ enabled = true, poll = true }: { enabled?: boolean; poll?: boolean } = {}) {
   const client = useApiClient();
-  // Match the ranking refresh and the server's five-second cache.
-  return useQuery({ queryKey: mapKeys.universities, queryFn: ({ signal }) => getMapUniversities(client, { signal }), refetchInterval: RANKING_REFRESH_MS });
+  // The map follows ranks every five seconds; a location estimate only needs infrequently changing coordinates.
+  return useQuery({ queryKey: mapKeys.universities, queryFn: ({ signal }) => getMapUniversities(client, { signal }), enabled,
+    refetchInterval: poll ? RANKING_REFRESH_MS : false, ...(poll ? {} : { staleTime: 10 * 60_000 }) });
 }

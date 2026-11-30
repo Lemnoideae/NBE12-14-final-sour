@@ -3,6 +3,7 @@ import { Hand } from 'lucide-react';
 import { soundManager } from '../utils/sound';
 import { MapArt } from './MapArt.tsx';
 import { WorkspaceMapPins } from './WorkspaceMapPins';
+import { MapTopThreeCard, MapTopThreeDots } from './MapTopThree';
 import { mapFramePercent } from '../utils/workspaceMapPins';
 import { MapLayer, SchoolMarker, SchoolBadge, RankRibbon, type MapSceneProps } from './MapParts.tsx';
 import { countByRegion, getTopSchools, type SchoolView } from '../data/schoolDirectory.ts';
@@ -28,7 +29,7 @@ interface Screen1NationalMapProps extends MapSceneProps {
 }
 
 export const Screen1NationalMap: React.FC<Screen1NationalMapProps> = ({
-  schools, region, regionSchools, selectedSchoolId, onClusterSelect, onSelectSchool, embedded: workspace, serviceLayout,
+  schools, region, regionSchools, selectedSchoolId, onClusterSelect, onSelectSchool, onVisitSchool, embedded: workspace, serviceLayout,
 }) => {
   const isNational = region === '전체';
   const hint = isNational ? '지역을 눌러 대학을 확인하세요' : '학교를 눌러 선택하세요';
@@ -37,8 +38,12 @@ export const Screen1NationalMap: React.FC<Screen1NationalMapProps> = ({
   const viewport = isNational ? undefined : regionViewport(region as SchoolFilterRegion);
   // Choose only drawable candidates, in the same rank/tie order as the list. Search never changes highlights.
   const topSchools = isNational ? getTopSchools(schools.filter((school) => school.isTop3 && nationalRibbonPoint(school.id)), 3) : [];
+  // Service national map (plan §5-2): the TOP 3 go to a fixed card with medal dots on the map, so no ribbon or pin
+  // competes with the region bubbles and the own-school tag.
+  const topCard = serviceLayout && isNational;
+  const cardSchools = topCard ? getTopSchools(schools.filter((school) => school.isTop3), 3) : [];
   const highlighted = new Set((isNational ? topSchools : regionSchools.filter((school) => school.isTop3 && NATIONAL_PLACEMENTS[school.id]).slice(0, 3)).map((school) => school.id));
-  const pins = workspace ? (viewport ? regionSchools : topSchools).flatMap(school => {
+  const pins = workspace ? (viewport ? regionSchools : topCard ? [] : topSchools).flatMap(school => {
     const ribbonPoint = viewport ? undefined : nationalRibbonPoint(school.id);
     const point = viewport ? regionMarkerPx(school.id, viewport) : ribbonPoint && mapFramePercent(ribbonPoint);
     return point ? [{ school, point, highlighted: highlighted.has(school.id) }] : [];
@@ -99,7 +104,9 @@ export const Screen1NationalMap: React.FC<Screen1NationalMapProps> = ({
               );
             })}
 
-          {!workspace && topSchools.map((school) => {
+          {topCard && <MapTopThreeDots schools={cardSchools} />}
+
+          {!workspace && !topCard && topSchools.map((school) => {
               const point = nationalRibbonPoint(school.id);
               if (!point) return null;
               return (
@@ -155,7 +162,8 @@ export const Screen1NationalMap: React.FC<Screen1NationalMapProps> = ({
         </div>
         </MapLayer>
         {workspace ? (
-          <WorkspaceMapPins key={region} pins={pins} hint={hint} selectedId={selectedSchoolId} onSelect={onSelectSchool} />
+          <WorkspaceMapPins key={region} pins={pins} hint={hint} selectedId={selectedSchoolId} onSelect={onSelectSchool}
+            onVisit={viewport ? onVisitSchool : undefined} />
         ) : (
           <div className={`absolute bottom-2 z-25 pointer-events-none ${
             serviceLayout && isNational ? 'game-map-national-hint right-2' : 'left-1/2 -translate-x-1/2'
@@ -166,6 +174,7 @@ export const Screen1NationalMap: React.FC<Screen1NationalMapProps> = ({
             </div>
           </div>
         )}
+        {topCard && <MapTopThreeCard schools={cardSchools} onSelect={onSelectSchool} />}
       </>
   );
 };

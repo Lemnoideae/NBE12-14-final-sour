@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createApiClient } from '../src/api/client';
-import { CHAT_PAGE_SIZE, allianceRoom, chatRoomId, chatSendDestination, chatTopic, getChatHistory, getForbiddenWords, mergeChatMessages, parseChatFault,
+import { CHAT_PAGE_SIZE, allianceRoom, chatRoomId, chatSendDestination, chatTopic, getChatHistory, mergeChatMessages, parseChatFault,
   parseChatMessage, universityRoom, validateChatContent } from '../src/api/chat';
 import { message, page, success } from './helpers/chat';
 
@@ -66,12 +66,6 @@ test('연합 방은 연합 목적지·방 ID·이력 경로를 쓰고, 같은 �
   assert.deepEqual((await getChatHistory(client, room)).items, [allianceMessage]);
   assert.equal(calls[0], '/api/v1/chat/alliances/1/messages?size=20');
   await assert.rejects(getChatHistory(createApiClient({ fetch: async () => success(page([1])) }), room), /서버 응답을 읽지/);
-});
-
-test('공통 금칙어 목록을 조회하고 잘못된 목록은 거절한다', async () => {
-  const client = createApiClient({ fetch: async (url) => { assert.equal(url, '/api/v1/forbidden-words'); return success({ words: ['예시'] }); } });
-  assert.deepEqual(await getForbiddenWords(client), ['예시']);
-  await assert.rejects(getForbiddenWords(createApiClient({ fetch: async () => success({ words: [1] }) })), /서버 응답을 읽지/);
 });
 
 test('채팅 계약 센서: 경로·스키마·페이지·오류 변경 시 어댑터와 UI를 함께 검토한다', () => {

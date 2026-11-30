@@ -34,6 +34,7 @@ def campus_metrics(page):
         const feature = level.nextElementSibling;
         const guestbook = frame.querySelector('button[aria-label="우리 학교 방명록 보기"]');
         const stats = frame.querySelector('[data-testid="campus-stats-button"]');
+        if (stats) throw new Error('Main campus stats sign must be absent');
         const measure = (el) => {
             const r = el.getBoundingClientRect();
             const cs = getComputedStyle(el);
@@ -50,7 +51,6 @@ def campus_metrics(page):
         const lr = level.getBoundingClientRect();
         const tr = feature.getBoundingClientRect();
         const gr = guestbook.getBoundingClientRect();
-        const sr = stats.getBoundingClientRect();
         const hand = [...frame.querySelectorAll('div')].find(
             el => el.children.length === 0 && (el.textContent === '터치!' || el.textContent === '클릭!')
         );
@@ -60,13 +60,10 @@ def campus_metrics(page):
                 level: measure(level),
                 feature: measure(feature),
                 guestbook: measure(guestbook),
-                stats: measure(stats),
             },
             gaps: {
                 topHorizontal: Number((tr.left - lr.right).toFixed(2)),
-                bottomHorizontal: Number((sr.left - gr.right).toFixed(2)),
                 leftVertical: Number((gr.top - lr.bottom).toFixed(2)),
-                rightVertical: Number((sr.top - tr.bottom).toFixed(2)),
             },
             handText: hand ? hand.textContent.trim() : null,
         };

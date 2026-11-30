@@ -35,13 +35,11 @@ const ERROR_TEXT = 'text-[#7f1d1d]';
 const ALLIANCE_TABS = [
   { id: 'overview', label: '우리 연합', icon: 'alliance' },
   { id: 'applications', label: '가입 신청', icon: 'detail' },
-  { id: 'invitations', label: '연합 초대', icon: 'alliance' },
   { id: 'matches', label: '대결', icon: 'swords', tone: 'battle' },
   { id: 'search', label: '연합 찾기', icon: 'search' },
   { id: 'history', label: '대결 이력', icon: 'history' },
 ] as const;
 type AllianceTab = typeof ALLIANCE_TABS[number]['id'];
-const ALLIANCE_TABS_WITHOUT_INVITATIONS = ALLIANCE_TABS.filter((tab) => tab.id !== 'invitations');
 
 export function remainingTime(expiredAt: string, now: number): string {
   const diff = Date.parse(expiredAt) - now;
@@ -192,13 +190,13 @@ function AllianceHome({ userId, universityName, applications, matches, now, invi
         <h2 ref={overviewHeading} tabIndex={-1} className="text-sm font-black">우리 연합</h2>
         {notice && <p role="status" className={`${BOX} text-xs`}>{notice}</p>}
         {mineContent}
+        {invitationsEnabled && <AllianceInvitationPanel userId={userId} allianceId={mine?.id} visible={visible} />}
       </>;
       case 'applications': return <>
         <h2 className="text-sm font-black">가입 신청</h2>
         {mine && <ApplicationDecisionForm key={mine.id} userId={userId} allianceId={mine.id} visible={visible} />}
         <AllianceApplicationList userId={userId} visible={visible} />
       </>;
-      case 'invitations': return <AllianceInvitationPanel userId={userId} allianceId={mine?.id} visible={visible} />;
       case 'matches': return mine
         ? <AllianceMatches key={mine.id} userId={userId} alliance={mine} visible={visible} memory={matches} now={now} />
         : <MatchMembershipNotice unjoined={mine === null} openAndFocus={openAndFocus} />;
@@ -213,7 +211,7 @@ function AllianceHome({ userId, universityName, applications, matches, now, invi
   };
 
   return <div className="flex flex-1 min-h-0 min-w-0 flex-col font-pixel text-[#261608]">
-    <GamePanelTabs label="연합 메뉴" compact keepVisitedMounted tabs={invitationsEnabled ? ALLIANCE_TABS : ALLIANCE_TABS_WITHOUT_INVITATIONS} selected={tab} onSelect={setTab}>
+    <GamePanelTabs label="연합 메뉴" compact keepVisitedMounted tabs={ALLIANCE_TABS} selected={tab} onSelect={setTab}>
       {(panel, openAndFocus) => <div className="flex flex-col gap-3 p-3">{renderTab(panel, openAndFocus)}</div>}
     </GamePanelTabs>
   </div>;

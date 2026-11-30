@@ -1,6 +1,7 @@
 import type { SchoolId } from '../data/schoolIds.ts';
 import { useEffect, useState } from 'react';
-import { Trophy } from 'lucide-react';
+import { House, Map, Trophy } from 'lucide-react';
+import { API_MODE } from '../api/mode';
 import { soundManager } from '../utils/sound';
 import { formatContribution } from '../utils/formatContribution';
 import { BottomNav, NavTab } from './BottomNav';
@@ -81,6 +82,7 @@ export function VisitCampusScreen({
   const reducedMotion = useReducedMotion();
   const ambience = useCampusTimePhase();
   const { school, isMyUniversity } = visit;
+  const serviceVisit = API_MODE === 'api';
   // Clicks by this school's students and the attacks and assists it received (2026-11-28): polled while this screen
   // shows it, guests and spectators included; my own attack or assist answers stand in for the poll while I tap.
   // A mock visit has no source and so no particles.
@@ -157,6 +159,7 @@ export function VisitCampusScreen({
         <TopHUD
           mode="visit"
           onBack={onBackToMap}
+          onOpenSchoolInfo={serviceVisit ? (embedded ? onOpenDetails : () => setIsInfoOpen(true)) : undefined}
           {...schoolHudProps(school)}
           schoolScore={school.score}
           rank={school.rank}
@@ -168,8 +171,8 @@ export function VisitCampusScreen({
         />
       }
       previewBar={attackMode && attacks
-        ? <VisitAttackBar attacks={attacks} schoolId={school.id} onBackToMySchool={onBackToMySchool} kind={actionKind} />
-        : <SpectatorBar mySchoolShortName={visit.mySchoolShortName} onBackToMySchool={onBackToMySchool} />}
+        ? <VisitAttackBar attacks={attacks} schoolId={school.id} onBackToMySchool={onBackToMySchool} kind={actionKind} compact={serviceVisit} />
+        : <SpectatorBar mySchoolShortName={visit.mySchoolShortName} onBackToMySchool={onBackToMySchool} compact={serviceVisit} />}
       nav={embedded ? (
         <nav aria-label="캠퍼스 메뉴" className="game-center-nav">
           <WorkspaceShortcut icon="shop" onClick={() => onNavigateTab('shop')}>상점</WorkspaceShortcut>
@@ -207,7 +210,10 @@ export function VisitCampusScreen({
         bubble={attackMode ? <span>{CAMPUS_ACTION_LABEL[actionKind]} 모드 · 서버 응답으로 점수 반영</span> : <LiveClicksEmpty />}
         bubbleDot="#0284c7"
         sceneLabelPrefix={school.name}
-        frameProps={attackMode ? undefined : { role: 'button', 'aria-label': `${school.name} 캠퍼스 (관전 모드)`, onClick: handleCampusClick }}
+        frameProps={{
+          ...(serviceVisit ? { 'data-campus-ui': '' } : {}),
+          ...(!attackMode ? { role: 'button', 'aria-label': `${school.name} 캠퍼스 (관전 모드)`, onClick: handleCampusClick } : {}),
+        }}
       >
         {attackMode && attacks && (
           <button type="button" aria-label={`${school.name} 캠퍼스 ${CAMPUS_ACTION_LABEL[actionKind]}`} disabled={attackBlocked}
@@ -229,7 +235,18 @@ export function VisitCampusScreen({
         )}
 
         <GuestbookBoardButton ariaLabel={`${school.name} 방명록 보기`} onOpen={onOpenGuestbook} />
-        <CampusSignButton
+        {serviceVisit ? (
+          <div data-testid="visit-nav-buttons" className="absolute bottom-3 right-3 z-25 flex gap-1">
+            <button type="button" aria-label="지도로 돌아가기" onClick={(event) => { event.stopPropagation(); onBackToMap(); }}
+              className="pixel-plaque plaque-green min-h-11 px-2 font-pixel text-[13px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap">
+              <Map className="w-4 h-4 shrink-0" aria-hidden="true" />지도로 돌아가기
+            </button>
+            <button type="button" aria-label="내 학교로 돌아가기" onClick={(event) => { event.stopPropagation(); onBackToMySchool(); }}
+              className="pixel-plaque plaque-red min-h-11 px-2 font-pixel text-[13px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap">
+              <House className="w-4 h-4 shrink-0" aria-hidden="true" />내 학교로
+            </button>
+          </div>
+        ) : <CampusSignButton
           testId="visit-info-button"
           icon={<Trophy className="w-3 h-3" aria-hidden="true" />}
           title="학교 정보"
@@ -237,7 +254,7 @@ export function VisitCampusScreen({
           tooltip={`학교 정보 보기 · 학교 점수 ${formatScore(school.score)}`}
           ariaLabel={`학교 정보 보기, 학교 점수 ${formatScore(school.score)}`}
           onOpen={onOpenDetails ?? (() => setIsInfoOpen(true))}
-        />
+        />}
       </CampusStage>
     </GameScreenLayout>
   );

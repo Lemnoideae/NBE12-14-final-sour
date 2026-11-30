@@ -64,7 +64,6 @@ test('실제 경로: 캠퍼스 지도 탭 → 단일 지도 → 방문 → 지�
   mountApp();
   clickTestView('🎮 메인 게임 화면');
   click('지도');
-  click('전국 지도');
   assert.equal(screen.getAllByTestId('map-area').length, 1, '단일 지도로 들어간다(D1)');
 
   fireEvent.click(chip('영남'));

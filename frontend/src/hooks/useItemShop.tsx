@@ -143,7 +143,7 @@ export function useApiItemShopController(gate: ClickUpgradeGate): ItemShopView {
       await Promise.all([queryClient.cancelQueries({ queryKey: userKeys.me, exact: true }), queryClient.cancelQueries({ queryKey: activeKey, exact: true })]);
       if (!active(work)) return;
       queryClient.setQueryData<MyInfo>(userKeys.me, (current) => current?.id === work.userId ? { ...current, totalContribScore: result.myContribScore } : current);
-      setReceipt(result); setStatus(`${result.item.name} 구매 완료. 적용 효과는 서버 조회 기준입니다.`);
+      setReceipt(result);
       finish(work);
       // A failed GET must never turn a confirmed purchase into a retryable POST.
       void queryClient.invalidateQueries({ queryKey: activeKey, exact: true });

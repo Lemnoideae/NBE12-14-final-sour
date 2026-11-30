@@ -260,14 +260,11 @@ def campus_corner_flow(page):
     left = page.get_by_role('complementary', name='학교 패널')
     stage = page.locator('[data-campus-stage][data-my-campus]')
     expect(stage.get_by_text('클릭!', exact=True)).to_be_visible()
-    score = stage.get_by_test_id('campus-stats-contribution')
-    before = score.inner_text()
-    for control, target in ((stage.get_by_role('button', name='우리 학교 방명록 보기'), '방명록'),
-                            (stage.get_by_test_id('campus-stats-button'), '상세')):
-        control.click()
-        expect(left.get_by_role('tab', name=target, exact=True)).to_have_attribute('aria-selected', 'true')
-        expect(score).to_have_text(before)
-        expect(stage.get_by_text('클릭!', exact=True)).to_be_visible()
+    expect(stage.get_by_test_id('campus-stats-button')).to_have_count(0)
+    stage.get_by_role('button', name='우리 학교 방명록 보기').click()
+    expect(left.get_by_role('tab', name='방명록', exact=True)).to_have_attribute('aria-selected', 'true')
+    expect(stage.get_by_text('클릭!', exact=True)).to_be_visible()
+    left.get_by_role('tab', name='상세', exact=True).click()
     stats = left.get_by_role('tabpanel', name='상세')
     expect(stats.locator('.game-clicker-stat')).to_have_count(2)
     expect(stats.locator('.game-clicker-stat-num')).to_have_text(['30', '2'])
@@ -565,8 +562,8 @@ def compact_scope(browser, url):
                 return icon.height > 0 && icon.bottom <= label.getBoundingClientRect().top + 1;
             }''')
             nav.get_by_role('button', name='지도', exact=True).click()
-            page.get_by_role('button', name='전국 지도', exact=True).click()
             area = page.get_by_test_id('map-area')
+            expect(area).to_have_attribute('data-region', '전체')
             regions = page.get_by_role('group', name='권역 선택')
             expect(regions.get_by_role('button')).to_have_count(7)
             assert regions.evaluate('''group => {

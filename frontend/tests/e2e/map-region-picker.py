@@ -31,7 +31,7 @@ def map_scope(page, touch):
     if not touch:
         return page.get_by_role('complementary', name='전국 경쟁 패널')
     page.get_by_role('navigation', name='주요 메뉴').get_by_role('button', name='지도', exact=True).tap()
-    page.get_by_role('button', name='전국 지도', exact=True).tap()
+    expect(page.get_by_test_id('map-area')).to_have_attribute('data-region', '전체')
     return page
 
 

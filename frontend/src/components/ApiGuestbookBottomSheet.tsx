@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type SubmitEvent, type ReactNode } from 'react';
-import { BookOpen, ChevronDown, Heart, List, MapPin, RefreshCw } from 'lucide-react';
+import { BookOpen, ChevronDown, Heart, List, MapPin } from 'lucide-react';
 import { useAuthSession } from '../api/ApiProvider';
 import { errorMessage, isApiError } from '../api/errors';
 import { mergeGuestbookPages, useCreateGuestbook, useGuestbookPages, useSetGuestbookLike, validateGuestbookContent, type GuestbookItem, type GuestbookLike } from '../api/guestbooks';
@@ -105,13 +105,7 @@ function GuestbookContents({ universityId, title, member, onClose, onGoToMap, on
   const writeError = write.isError ? guestbookWriteError(write.error) : '';
   return <Frame title={title} onClose={onClose}>
     <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 flex flex-col gap-3 text-xs" aria-busy={list.isFetching}>
-      <div className="flex items-center justify-between gap-2"><span className="inline-flex items-center gap-1"><List aria-hidden="true" className="size-4 shrink-0" />불러온 글 {items.length}개</span>
-        <button type="button" className={`${buttonClass} flex items-center gap-1`} disabled={list.isFetching} onClick={() => void list.refetch()}>
-          <RefreshCw className="size-4 shrink-0" aria-hidden="true" />
-          방명록 새로고침
-        </button>
-      </div>
-      <p className="text-[#8b5327] text-[10px]">좋아요는 로그인 후 이용할 수 있습니다. 좋아요 수와 내 상태는 서버 조회값입니다.</p>
+      <div className="flex items-center justify-between gap-2"><span className="inline-flex items-center gap-1"><List aria-hidden="true" className="size-4 shrink-0" />불러온 글 {items.length}개</span></div>
       {list.isPending && <p role="status">방명록을 불러오고 있습니다.</p>}
       {list.isError && <div role="alert">{errorMessage(list.error)}
         {!list.isFetchNextPageError && <button type="button" className={buttonClass} onClick={() => void list.refetch()}>방명록 다시 조회</button>}
@@ -122,7 +116,7 @@ function GuestbookContents({ universityId, title, member, onClose, onGoToMap, on
           <p className="break-words"><strong>{item.author.nickname}</strong> <span className="text-[#8b5327]">({item.author.universityName})</span></p>
           <p data-testid="guestbook-content" className="whitespace-pre-wrap break-words py-2 select-text">{item.content}</p>
           <div className="flex justify-between gap-2 items-center text-[10px]">
-            <time dateTime={item.createdAt}>{dateFormat.format(new Date(item.createdAt))} KST</time>
+            <time dateTime={item.createdAt}>{dateFormat.format(new Date(item.createdAt))}</time>
             {member ? <GuestbookLikeControl key={`${item.id}:${member.id}`} item={item} universityId={universityId} viewerId={member.id}
               onChanged={(result) => setCreated((current) => current?.id === result.guestbookId
                 ? { ...current, likeCount: result.likeCount, likedByMe: result.liked } : current)} />
@@ -135,7 +129,6 @@ function GuestbookContents({ universityId, title, member, onClose, onGoToMap, on
       {list.hasNextPage && <button type="button" className={buttonClass} disabled={list.isFetching} onClick={() => void list.fetchNextPage()}>
         {list.isFetchingNextPage ? '이전 글 불러오는 중…' : '이전 방명록 더 보기'}
       </button>}
-      {list.isSuccess && !list.hasNextPage && items.length > 0 && <p>마지막 방명록입니다.</p>}
     </div>
     <div className="shrink-0 max-h-[50%] overflow-y-auto border-t-2 border-[#261608] bg-[#faecc7] p-3 text-xs">
       {!member && <div><p>방명록을 작성하려면 로그인해 주세요.</p>{onGoToLogin && <button type="button" className={buttonClass} onClick={onGoToLogin}>로그인</button>}</div>}
@@ -149,7 +142,8 @@ function GuestbookContents({ universityId, title, member, onClose, onGoToMap, on
               }} />
             <p id={`${id}-help`} className="text-[10px]">{[...draft.trim()].length}/500자 · 1분에 1개 · 금칙어는 서버에서 ***로 가립니다.</p>
             {problem || writeError ? <p role="alert" id={`${id}-error`}>{problem || writeError}</p> : null}
-            {uncertain && <div role="alert"><p>등록 여부를 확인할 수 없습니다. 새로고침으로 목록을 확인한 뒤 다시 보내 주세요. 자동 재전송하지 않습니다.</p>
+            {uncertain && <div role="alert"><p>등록 여부를 확인할 수 없습니다. 목록을 다시 조회해 확인한 뒤 다시 보내 주세요. 자동 재전송하지 않습니다.</p>
+              <button type="button" className={buttonClass} disabled={list.isFetching} onClick={() => void list.refetch()}>목록 다시 조회</button>
               <button type="button" className={buttonClass} onClick={() => { setUncertain(false); write.reset(); }}>목록에서 확인했고 다시 보내기 준비</button></div>}
             {write.isSuccess && <p role="status">방명록을 남겼습니다.</p>}
             <button type="submit" className={`${buttonClass} plaque-wood`} disabled={write.isPending || uncertain}>{write.isPending ? '등록 중…' : '방명록 등록'}</button>

@@ -111,7 +111,7 @@ test('기준 6: KAIST 메일로 가입하면 HUD·지도·순위·채팅이 같�
   assert.ok(kaist.isMySchool, '공통 순위에서 KAIST가 내 학교');
 
   click('지도');
-  click('전국 지도');
+  assert.ok(screen.getByTestId('map-area'));
   click('KAIST 방문');
   assert.ok(screen.getByRole('button', { name: '캠퍼스 클릭 영역' }), '내 학교(KAIST)는 방문이 아니라 내 캠퍼스');
   clickTestView('🗺️ 단일 폰 지도');

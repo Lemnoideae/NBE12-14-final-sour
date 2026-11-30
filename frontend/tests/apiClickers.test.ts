@@ -18,7 +18,7 @@ const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http:
 for (const [key, value] of Object.entries({ window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
   HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true,
 })) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
-const { render, screen, fireEvent, act, cleanup, waitFor } = await import('@testing-library/react');
+const { render, screen, fireEvent, act, cleanup, waitFor, within } = await import('@testing-library/react');
 const { ApiProvider } = await import('../src/api/ApiProvider');
 const { createApiClient } = await import('../src/api/client');
 const { createQueryClient } = await import('../src/api/queryClient');
@@ -129,6 +129,15 @@ test('상세 스탯 API 순서, 접힘 기여도, 레벨표 토글과 강화 후
   const campus = screen.getByRole('region', { name: '캠퍼스' });
   const altar = screen.getByRole('region', { name: '내 클리커 & 기여도' });
   const effect = screen.getByRole('region', { name: '활성 효과 상세' });
+  const roadmap = within(campus).getByRole('button', { name: '성장 로드맵 보기' });
+  assert.equal(roadmap.getAttribute('aria-expanded'), 'false');
+  assert.equal(within(campus).queryAllByRole('group', { name: /^캠퍼스 Lv\./ }).length, 0);
+  fireEvent.click(roadmap);
+  assert.equal(roadmap.getAttribute('aria-expanded'), 'true');
+  assert.equal(within(campus).getAllByRole('group', { name: /^캠퍼스 Lv\./ }).length, 10);
+  within(campus).getByRole('progressbar', { name: '다음 캠퍼스 레벨까지 진행률' });
+  fireEvent.click(roadmap);
+  assert.equal(roadmap.getAttribute('aria-expanded'), 'false');
   assert.ok(campus.compareDocumentPosition(altar) & Node.DOCUMENT_POSITION_FOLLOWING);
   assert.ok(altar.compareDocumentPosition(effect) & Node.DOCUMENT_POSITION_FOLLOWING);
   assert.ok(screen.getByRole('heading', { name: '상세 스탯' }).querySelector('svg[aria-hidden="true"]'));
@@ -160,6 +169,35 @@ test('상세 스탯 API 순서, 접힘 기여도, 레벨표 토글과 강화 후
   fireEvent.click(button); await waitForUpgradeSync(12, 30);
   assert.equal(f.upgrades().length, 1);
   assert.equal(line.textContent, '보유 기여도 30점');
+});
+
+test('레벨표는 장식 스프라이트와 범위 밖 대체 아이콘을 보이며 행 제목은 레벨만 읽는다', async () => {
+  const levels = Array.from({ length: 11 }, (_, i) => ({ level: i + 1, clickPower: i + 1, requiredScore: i * 50 }));
+  mount({ stats: true, desktop: true, profile: { ...ME, clicker: { level: 1, clickPower: 1, nextLevelRequiredScore: 50 } }, levels: async () => ok(levels) });
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: '클리커 레벨표 보기' }));
+  const table = screen.getByRole('table', { name: '서버 클리커 레벨표 · 해당 레벨 도달 비용' });
+  const scroller = screen.getByRole('region', { name: '클리커 레벨표 스크롤' });
+  assert.ok(scroller.classList.contains('overflow-auto'));
+  assert.ok(scroller.classList.contains('max-h-52'));
+  assert.ok(table.querySelector('thead')?.classList.contains('sticky'));
+  for (let level = 1; level <= 11; level++) {
+    const header = within(table).getByRole('rowheader', { name: `Lv.${level}` });
+    assert.equal(header.textContent, `Lv.${level}`);
+    assert.ok(header.classList.contains('sticky'));
+    assert.ok(header.classList.contains('left-0'));
+    const image = header.querySelector('img');
+    if (level <= 10) {
+      assert.ok(image);
+      assert.equal(image.getAttribute('alt'), '');
+      assert.equal(image.getAttribute('width'), '24');
+      assert.equal(image.getAttribute('height'), '24');
+      assertAbsent(header.querySelector('svg'));
+    } else {
+      assertAbsent(image);
+      assert.ok(header.querySelector('svg.lucide-mouse[aria-hidden="true"]'));
+    }
+  }
 });
 
 test('최고 레벨도 접힌 카드에 기여도를 항상 표시한다', async () => {
