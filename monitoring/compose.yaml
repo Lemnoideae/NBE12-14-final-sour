@@ -1,5 +1,4 @@
 # 로컬 모니터링: Prometheus가 호스트에서 실행 중인 앱의 관리 포트(8081)를 긁고, Grafana가 그 값을 보여 준다.
-# 앱의 compose.yaml(spring-boot-docker-compose가 자동으로 띄움)과 분리했다. 필요할 때만 직접 띄운다
 #
 #   docker compose -f monitoring/compose.yaml up -d     # Grafana http://localhost:3000, Prometheus http://localhost:9090
 #   docker compose -f monitoring/compose.yaml down      # 수집한 데이터까지 지우려면 down -v
