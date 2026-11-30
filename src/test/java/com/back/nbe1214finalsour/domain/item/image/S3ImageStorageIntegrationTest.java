@@ -43,7 +43,7 @@ class S3ImageStorageIntegrationTest {
     void upload_storesFileAndReturnsPublicUrl() throws IOException {
         String key = newKey();
 
-        String url = this.imageStorage.upload(key, new MockMultipartFile("logoImage", "logo.png", "image/png", PNG_BYTES), ImageType.PNG);
+        String url = this.imageStorage.upload(key, new MockMultipartFile("logoImage", "logo.png", "image/png", PNG_BYTES).getBytes(), ImageType.PNG);
 
         assertThat(url).isEqualTo(this.publicBaseUrl + "/" + key);
         assertThat(this.s3Template.objectExists(this.bucket, key)).isTrue();
@@ -52,11 +52,11 @@ class S3ImageStorageIntegrationTest {
 
     @Test
     @DisplayName("Content-Type은 클라이언트가 보낸 값이 아니라 판별한 형식으로 저장한다")
-    void upload_usesDetectedContentType() {
+    void upload_usesDetectedContentType() throws IOException {
         String key = newKey();
 
         // 클라이언트는 image/gif라고 보냈지만 실제 내용은 PNG
-        this.imageStorage.upload(key, new MockMultipartFile("logoImage", "logo.gif", "image/gif", PNG_BYTES), ImageType.PNG);
+        this.imageStorage.upload(key, new MockMultipartFile("logoImage", "logo.gif", "image/gif", PNG_BYTES).getBytes(), ImageType.PNG);
 
         assertThat(this.s3Template.download(this.bucket, key).contentType()).isEqualTo("image/png");
     }

@@ -3,9 +3,7 @@ package com.back.nbe1214finalsour.domain.item.service;
 import com.back.nbe1214finalsour.domain.item.entity.Item;
 import com.back.nbe1214finalsour.domain.item.entity.ItemType;
 import com.back.nbe1214finalsour.domain.item.entity.PayType;
-import com.back.nbe1214finalsour.domain.item.image.ImageStorage;
-import com.back.nbe1214finalsour.domain.item.image.ImageType;
-import com.back.nbe1214finalsour.domain.item.image.LogoImageValidator;
+import com.back.nbe1214finalsour.domain.item.image.*;
 import com.back.nbe1214finalsour.global.exception.BusinessException;
 import com.back.nbe1214finalsour.global.exception.ErrorCode;
 import org.junit.jupiter.api.DisplayName;
@@ -51,6 +49,9 @@ public class ItemPurchaseServiceTest {
     @Mock
     private ImageStorage imageStorage;
 
+    @Mock
+    private LogoImageCompressor logoImageCompressor;
+
     @InjectMocks
     private ItemPurchaseService itemPurchaseService;
 
@@ -70,10 +71,12 @@ public class ItemPurchaseServiceTest {
             new Item(5L, "개인 로고 변경권", "내 프로필 로고 변경", ItemType.LOGO_PROFILE, PayType.CREDIT, 1900L, null, null)
     );
 
+    private static final byte[] PNG_BYTES = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0, 1, 2};
+
     // 검증 통과(PNG) + 업로드 성공 시 LOGO_URL을 돌려줌
     private void givenLogoUploaded() {
         given(this.logoImageValidator.validate(LOGO_IMAGE)).willReturn(ImageType.PNG);
-        given(this.imageStorage.upload(anyString(), eq(LOGO_IMAGE), eq(ImageType.PNG))).willReturn(LOGO_URL);
+        given(this.imageStorage.upload(anyString(), any(byte[].class), eq(ImageType.PNG))).willReturn(LOGO_URL);
     }
 
     // 업로드할 때 쓴 파일 경로
@@ -117,6 +120,8 @@ public class ItemPurchaseServiceTest {
         givenLogoUploaded();
         ItemPurchaseResult expected = new ItemPurchaseResult(7001L, ITEMS.get(2), 3900L, null, 12888L, 1100L);
         given(this.creditPurchaseService.purchase(eq(USER_ID), eq(UNIVERSITY_ID), eq(DEPARTMENT_ID), eq(ITEMS.get(2)), eq(LOGO_URL), any())).willReturn(expected);
+        given(this.logoImageCompressor.compress(LOGO_IMAGE, ImageType.PNG))
+                .willReturn(new LogoImage(PNG_BYTES, ImageType.PNG));
 
         ItemPurchaseResult result = this.itemPurchaseService.purchase(USER_ID, UNIVERSITY_ID, DEPARTMENT_ID, 3L, LOGO_IMAGE, UUID.randomUUID());
 
@@ -134,6 +139,8 @@ public class ItemPurchaseServiceTest {
         givenLogoUploaded();
         ItemPurchaseResult expected = new ItemPurchaseResult(7001L, ITEMS.get(2), 3900L, null, 12888L, 1100L);
         given(this.creditPurchaseService.purchase(eq(USER_ID), eq(UNIVERSITY_ID), eq(DEPARTMENT_ID), eq(ITEMS.get(2)), eq(LOGO_URL), any())).willReturn(expected);
+        given(this.logoImageCompressor.compress(LOGO_IMAGE, ImageType.PNG))
+                .willReturn(new LogoImage(PNG_BYTES, ImageType.PNG));
 
         // when
         ItemPurchaseResult result = this.itemPurchaseService.purchase(USER_ID, UNIVERSITY_ID, DEPARTMENT_ID, 3L, LOGO_IMAGE, KEY);
@@ -164,7 +171,9 @@ public class ItemPurchaseServiceTest {
         given(this.itemService.getItems()).willReturn(ITEMS);
         given(this.logoImageValidator.validate(LOGO_IMAGE)).willReturn(ImageType.PNG);
         RuntimeException s3Failure = new RuntimeException("S3 장애");
-        given(this.imageStorage.upload(anyString(), eq(LOGO_IMAGE), eq(ImageType.PNG))).willThrow(s3Failure);
+        given(this.imageStorage.upload(anyString(), any(byte[].class), eq(ImageType.PNG))).willThrow(s3Failure);
+        given(this.logoImageCompressor.compress(LOGO_IMAGE, ImageType.PNG))
+                .willReturn(new LogoImage(PNG_BYTES, ImageType.PNG));
 
         assertThatThrownBy(() -> this.itemPurchaseService.purchase(USER_ID, UNIVERSITY_ID, DEPARTMENT_ID, 3L, LOGO_IMAGE, UUID.randomUUID()))
                 .isSameAs(s3Failure);
@@ -180,6 +189,8 @@ public class ItemPurchaseServiceTest {
         givenLogoUploaded();
         given(this.creditPurchaseService.purchase(eq(USER_ID), eq(UNIVERSITY_ID), eq(DEPARTMENT_ID), eq(ITEMS.get(2)), eq(LOGO_URL), any()))
                 .willThrow(new BusinessException(ErrorCode.ITEM_NOT_ENOUGH_CREDIT));
+        given(this.logoImageCompressor.compress(LOGO_IMAGE, ImageType.PNG))
+                .willReturn(new LogoImage(PNG_BYTES, ImageType.PNG));
 
         assertThatThrownBy(() -> this.itemPurchaseService.purchase(USER_ID, UNIVERSITY_ID, DEPARTMENT_ID, 3L, LOGO_IMAGE, UUID.randomUUID()))
                 .isInstanceOf(BusinessException.class)
@@ -200,6 +211,8 @@ public class ItemPurchaseServiceTest {
         DataIntegrityViolationException violation = new DataIntegrityViolationException("uk_credit_history_user_idempotency_key");
         given(this.creditPurchaseService.purchase(eq(USER_ID), eq(UNIVERSITY_ID), eq(DEPARTMENT_ID), eq(ITEMS.get(2)), eq(LOGO_URL), eq(KEY)))
                 .willThrow(violation);
+        given(this.logoImageCompressor.compress(LOGO_IMAGE, ImageType.PNG))
+                .willReturn(new LogoImage(PNG_BYTES, ImageType.PNG));
 
         // when & then
         assertThatThrownBy(() -> this.itemPurchaseService.purchase(USER_ID, UNIVERSITY_ID, DEPARTMENT_ID, 3L, LOGO_IMAGE, KEY))
@@ -216,6 +229,8 @@ public class ItemPurchaseServiceTest {
         givenLogoUploaded();
         given(this.creditPurchaseService.purchase(eq(USER_ID), eq(UNIVERSITY_ID), eq(DEPARTMENT_ID), eq(ITEMS.get(2)), eq(LOGO_URL), any()))
                 .willThrow(new BusinessException(ErrorCode.ITEM_NOT_ENOUGH_CREDIT));
+        given(this.logoImageCompressor.compress(LOGO_IMAGE, ImageType.PNG))
+                .willReturn(new LogoImage(PNG_BYTES, ImageType.PNG));
         willThrow(new RuntimeException("S3 삭제 실패")).given(this.imageStorage).delete(anyString());
 
         assertThatThrownBy(() -> this.itemPurchaseService.purchase(USER_ID, UNIVERSITY_ID, DEPARTMENT_ID, 3L, LOGO_IMAGE, UUID.randomUUID()))
