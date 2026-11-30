@@ -376,8 +376,7 @@ test('성장 시연 선택을 학교 점수·HUD·메인 캠퍼스 이미지에 
   assert.ok(screen.getByRole('button', { name: 'Lv.1' }));
   assert.ok(screen.getByRole('button', { name: /^상세 스탯 열기/ }));
   clickButton('Lv.1');
-  assert.ok(screen.getByRole('group', { name: '캠퍼스 Lv.1 · 현재' }));
-  assert.equal(screen.getAllByRole('group', { name: /미해금$/ }).length, 9);
+  assert.equal(screen.getByTestId('map-area').getAttribute('data-region'), '전체');
 });
 
 test('메인 화면은 헤더·main·푸터로 나뉘고 연합·대결 진입은 하단 내비의 캠퍼스와 지도 사이에 있다 (T3, 2-1-2)', () => {

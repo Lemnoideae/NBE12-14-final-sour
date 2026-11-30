@@ -31,7 +31,7 @@ const { clickTestView } = await import('./helpers/mockTools');
 const { default: App } = await import('../src/App');
 const { MockGameProvider, useMockGame } = await import('../src/hooks/useMockGame');
 const { INITIAL_GAME_STATE } = await import('../src/utils/gameModel');
-const { CampusMapView } = await import('../src/components/CampusMapView');
+const { CampusRoadmap } = await import('../src/components/CampusRoadmap');
 const { ClickerSummaryBar } = await import('../src/components/ClickerSummaryBar');
 let game: ReturnType<typeof useMockGame>;
 function Probe() { game = useMockGame(); return null; }
@@ -109,16 +109,11 @@ test('상세 스탯의 성장 로드맵은 접힌 상태에서 열고 다시 닫
   assert.equal(within(campus).queryAllByRole('group', { name: /^캠퍼스 Lv\./ }).length, 0);
 });
 
-test('기존 캠퍼스 지도도 로드맵과 전국 지도·돌아가기 버튼을 유지한다', () => {
-  const calls: string[] = [];
-  render(React.createElement(CampusMapView, { currentLevel: 3, currentScore: 5000,
-    onBackToCampus: () => calls.push('back'), onOpenKoreaMap: () => calls.push('map') }));
+test('공유 로드맵은 열 단계와 현재 단계·진행률을 유지한다', () => {
+  render(React.createElement(CampusRoadmap, { currentLevel: 3, currentScore: 5000 }));
   assert.equal(screen.getAllByRole('group', { name: /^캠퍼스 Lv\./ }).length, 10);
   screen.getByRole('group', { name: '캠퍼스 Lv.3 · 현재' });
   screen.getByRole('progressbar', { name: '다음 캠퍼스 레벨까지 진행률' });
-  fireEvent.click(screen.getByRole('button', { name: '전국 지도' }));
-  fireEvent.click(screen.getByRole('button', { name: '돌아가기' }));
-  assert.deepEqual(calls, ['map', 'back']);
 });
 
 test('요약 바는 강화 가능 상태와 로딩 상태를 표시한다', () => {
@@ -145,6 +140,15 @@ test('PC에는 표지판과 요약 바가 없고 HUD 지도는 경쟁 패널 지
     cleanup();
     dom.window.matchMedia = previous;
   }
+});
+
+test('모바일 방명록의 지도 찾기는 바로 전국 지도로 이동한다', () => {
+  mountGame();
+  fireEvent.click(screen.getByRole('button', { name: '우리 학교 방명록 보기' }));
+  const dialog = screen.getByRole('dialog', { name: '우리 학교 방명록' });
+  fireEvent.click(within(dialog).getByRole('button', { name: '지도에서 학교 찾기 >' }));
+  assertAbsent(screen.queryByRole('dialog', { name: '우리 학교 방명록' }));
+  assert.equal(screen.getByTestId('map-area').getAttribute('data-region'), '전체');
 });
 
 test('T5: 시트의 “상점에서 강화하기”는 시트를 닫고 상점 탭으로 간다', () => {

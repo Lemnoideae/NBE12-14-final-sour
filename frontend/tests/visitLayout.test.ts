@@ -67,7 +67,7 @@ function skeleton(kind: 'my-campus' | 'visit') {
 /** Opens the Pusan visit from the map tab of the main game. */
 function visitPusan() {
   click('지도');
-  click('전국 지도');
+  assert.ok(screen.getByTestId('map-area'));
   click(`${pusan.name} 방문`);
 }
 

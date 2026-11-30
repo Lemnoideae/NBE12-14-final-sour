@@ -182,13 +182,9 @@ try {
     await checkSheet('[title="채팅창 열기"]', '채팅', width, height);
     await checkSheet('[title="우리 학교 방명록 보기"]', '우리 학교 방명록', width, height);
     await button('지도');
-    const header = await evaluate(`[...document.querySelectorAll('[data-game-main] button')].map(b => {
-      const s = getComputedStyle(b), r = b.getBoundingClientRect();
-      return { text:b.textContent.trim(), height:r.height, singleLine:parseFloat(s.lineHeight)+parseFloat(s.paddingTop)+parseFloat(s.paddingBottom)+parseFloat(s.borderTopWidth)+parseFloat(s.borderBottomWidth) };
-    })`);
-    assert.deepEqual(header.map(b => b.text), ['전국 지도', '돌아가기']);
-    for (const b of header) assert.ok(b.height <= b.singleLine + 1, `Header wrapping: ${JSON.stringify(b)}`);
-    results.push({ width, height, screens: 9, sheets: 'native keyboard / focus / bounds passed', header });
+    const region = await evaluate(`document.querySelector('[data-testid="map-area"]').dataset.region`);
+    assert.equal(region, '전체');
+    results.push({ width, height, screens: 9, sheets: 'native keyboard / focus / bounds passed', region });
   }
 
   await viewport(390, 844);

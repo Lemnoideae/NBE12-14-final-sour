@@ -562,8 +562,8 @@ def compact_scope(browser, url):
                 return icon.height > 0 && icon.bottom <= label.getBoundingClientRect().top + 1;
             }''')
             nav.get_by_role('button', name='지도', exact=True).click()
-            page.get_by_role('button', name='전국 지도', exact=True).click()
             area = page.get_by_test_id('map-area')
+            expect(area).to_have_attribute('data-region', '전체')
             regions = page.get_by_role('group', name='권역 선택')
             expect(regions.get_by_role('button')).to_have_count(7)
             assert regions.evaluate('''group => {

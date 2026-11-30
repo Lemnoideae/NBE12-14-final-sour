@@ -18,7 +18,6 @@ import { AllianceNavProvider, BottomNav, NavTab, type AllianceNavValue } from '.
 import { RankingsView } from './components/RankingsView';
 import { ShopView } from './components/ShopView';
 import { ShopScreenPhone } from './components/ShopScreenPhone';
-import { CampusMapView } from './components/CampusMapView';
 import { ClickerSummaryBar } from './components/ClickerSummaryBar';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { SpriteSheetViewer } from './components/SpriteSheetViewer';
@@ -149,7 +148,7 @@ function AppContent() {
   const campusLevel = game.campus.level;
   const myContribution = game.state.contribution;
   const [activeStudents, setActiveStudents] = useState<number>(37);
-  const [activeTab, setActiveTab] = useState<Exclude<NavTab, 'shop'>>('campus');
+  const [activeTab, setActiveTab] = useState<Exclude<NavTab, 'shop' | 'map'>>('campus');
   const centerTab = wideCampus ? 'campus' : activeTab;
   const buying = itemShop?.pending || request.isPending('shop-buy');
   let visitBlocked: string | undefined;
@@ -209,6 +208,7 @@ function AppContent() {
   };
   const openGameTab = (tab: NavTab) => {
     if (tab === 'shop') openShop();
+    else if (tab === 'map') goToMap();
     else if (wideCampus && tab !== 'campus') setCompetitionTab(tab);
     else setActiveTab(tab);
   };
@@ -953,13 +953,13 @@ function AppContent() {
                         soundManager.playTabSound();
                       }} onGoToMap={() => {
                         setIsOurGuestbookSheetOpen(false);
-                        setActiveTab('map');
+                        goToMap();
                       }} onGoToLogin={() => { setIsOurGuestbookSheetOpen(false); setViewMode('login'); }} /> : <OurSchoolGuestbookBottomSheet onClose={() => {
                         setIsOurGuestbookSheetOpen(false);
                         soundManager.playTabSound();
                       }} onGoToMap={() => {
                         setIsOurGuestbookSheetOpen(false);
-                        setActiveTab('map');
+                        goToMap();
                       }} mySchoolId={mySchool.id} schoolName={mySchool.name} />}
                     </BottomSheetDialog>
                   )}
@@ -999,14 +999,6 @@ function AppContent() {
                 </MockLoadGate>
               )}
 
-              {centerTab === 'map' && (
-                <CampusMapView
-                  currentLevel={campusLevel}
-                  currentScore={schoolScore}
-                  onBackToCampus={() => setActiveTab('campus')}
-                  onOpenKoreaMap={goToMap}
-                />
-              )}
             </GameScreenLayout>
           </div>
         )}

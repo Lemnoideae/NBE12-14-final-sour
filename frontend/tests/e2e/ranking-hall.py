@@ -91,7 +91,7 @@ def verify(page, url, touch, standalone, snapshot):
         nav = page.get_by_role('navigation', name='주요 메뉴')
         if standalone:
             nav.get_by_role('button', name='지도', exact=True).tap()
-            page.get_by_role('button', name='전국 지도', exact=True).tap()
+            expect(page.get_by_test_id('map-area')).to_have_attribute('data-region', '전체')
         nav.get_by_role('button', name='순위', exact=True).tap()
         ranking = page
         if standalone:
