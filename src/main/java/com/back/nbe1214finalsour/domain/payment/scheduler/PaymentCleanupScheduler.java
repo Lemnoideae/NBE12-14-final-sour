@@ -33,5 +33,7 @@ public class PaymentCleanupScheduler {
         }
     }
 
+    public void resolveInProgressOrders() {
+    }
 
 }
