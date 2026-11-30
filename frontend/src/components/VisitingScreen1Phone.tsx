@@ -1,6 +1,7 @@
 import type { SchoolId } from '../data/schoolIds.ts';
 import { useEffect, useState } from 'react';
 import { Trophy } from 'lucide-react';
+import { API_MODE } from '../api/mode';
 import { soundManager } from '../utils/sound';
 import { formatContribution } from '../utils/formatContribution';
 import { BottomNav, NavTab } from './BottomNav';
@@ -81,6 +82,7 @@ export function VisitCampusScreen({
   const reducedMotion = useReducedMotion();
   const ambience = useCampusTimePhase();
   const { school, isMyUniversity } = visit;
+  const serviceVisit = API_MODE === 'api';
   // Clicks by this school's students and the attacks and assists it received (2026-11-28): polled while this screen
   // shows it, guests and spectators included; my own attack or assist answers stand in for the poll while I tap.
   // A mock visit has no source and so no particles.
@@ -207,7 +209,10 @@ export function VisitCampusScreen({
         bubble={attackMode ? <span>{CAMPUS_ACTION_LABEL[actionKind]} 모드 · 서버 응답으로 점수 반영</span> : <LiveClicksEmpty />}
         bubbleDot="#0284c7"
         sceneLabelPrefix={school.name}
-        frameProps={attackMode ? undefined : { role: 'button', 'aria-label': `${school.name} 캠퍼스 (관전 모드)`, onClick: handleCampusClick }}
+        frameProps={{
+          ...(serviceVisit ? { 'data-campus-ui': '' } : {}),
+          ...(!attackMode ? { role: 'button', 'aria-label': `${school.name} 캠퍼스 (관전 모드)`, onClick: handleCampusClick } : {}),
+        }}
       >
         {attackMode && attacks && (
           <button type="button" aria-label={`${school.name} 캠퍼스 ${CAMPUS_ACTION_LABEL[actionKind]}`} disabled={attackBlocked}
