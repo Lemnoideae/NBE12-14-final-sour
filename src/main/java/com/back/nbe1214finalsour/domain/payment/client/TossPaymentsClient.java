@@ -17,6 +17,7 @@ import java.util.Base64;
 public class TossPaymentsClient {
 
     static final String CONFIRM_URL = "https://api.tosspayments.com/v1/payments/confirm";
+    static final String LOOKUP_URL = "https://api.tosspayments.com/v1/payments/{paymentKey}";
 
     private final RestClient restClient;
     private final String authorization;
@@ -47,8 +48,41 @@ public class TossPaymentsClient {
         }
     }
 
+    // 결제 키로 결제를 조회해 승인 결과와 같은 종류로 분류한다. 위젯 시크릿 키(gsk)로는 orderId 조회를 부를 수 없어서 결제 키로 조회한다
     public TossConfirmResult lookup(String paymentKey) {
-        return null;
+        try {
+            return restClient.get()
+                    .uri(LOOKUP_URL, paymentKey)
+                    .header(HttpHeaders.AUTHORIZATION, authorization)
+                    .exchange((request, response) -> classifyLookup(response));
+        } catch (RestClientException e) {
+            // 연결 실패·응답 시간 초과 등. 결과를 모르니 다음 회차에 다시 조회한다
+            return unknown(null, e.getClass().getSimpleName());
+        }
+    }
+
+    // 상태 코드로 먼저 나눈다. 4xx·5xx는 승인과 같게 분류한다
+    private TossConfirmResult classifyLookup(RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse response)
+            throws IOException {
+        HttpStatusCode status = response.getStatusCode();
+        if (status.is2xxSuccessful()) {
+            return classifyLookupSuccess(response.bodyTo(PaymentBody.class));
+        }
+        if (status.is4xxClientError()) {
+            return classifyError(response.bodyTo(ErrorBody.class), status);
+        }
+        return unknown(null, "HTTP " + status.value());
+    }
+
+    // 조회는 승인과 달리 200에 실패 상태(ABORTED·EXPIRED·CANCELED)도 담겨 온다
+    private TossConfirmResult classifyLookupSuccess(@Nullable PaymentBody body) {
+        if (body == null || body.status() == null) {
+            return unknown(null, "조회 본문에 status 없음");
+        }
+        if (body.status().equals("DONE")) {
+            return classifySuccess(body); // DONE 처리는 승인과 같다 (approvedAt이 없으면 결과 모름)
+        }
+        return unknown(null, "조회 상태: " + body.status());
     }
 
     // 상태 코드로 먼저 나누고, 본문을 읽어 세부 분류한다
