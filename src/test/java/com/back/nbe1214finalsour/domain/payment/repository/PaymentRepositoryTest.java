@@ -428,6 +428,22 @@ class PaymentRepositoryTest {
         assertThat(found).extracting(Payment::getOrderId).containsExactly(payment.getOrderId());
     }
 
+    @Test
+    @DisplayName("IN_PROGRESS가 된 시각이 기준 시각과 같은 주문은 찾지 않는다")
+    void findInProgressUpdatedBeforeExcludesBoundary() {
+        // given
+        Payment payment = paymentRepository.saveAndFlush(Payment.ready(userId, ChargeAmount.KRW_5000));
+        paymentRepository.startIfReady(payment.getOrderId(), userId, 5_000L, PAYMENT_KEY); // 트리거가 updated_at을 채움
+        OffsetDateTime updatedAt = updatedAtOf(payment.getId());
+
+        // when
+        List<Payment> found = paymentRepository.findInProgressUpdatedBefore(updatedAt);
+
+        // then
+        assertThat(found).isEmpty();
+    }
+
+
     // 트리거가 채운 updated_at을 읽는다. UPDATE로 바꾸면 트리거가 now()로 덮어써서, 시각을 바꾸지 않고 읽은 값으로 기준을 정한다
     private OffsetDateTime updatedAtOf(Long paymentId) {
         return jdbcTemplate.queryForObject("SELECT updated_at FROM payment WHERE id = ?", OffsetDateTime.class, paymentId);
