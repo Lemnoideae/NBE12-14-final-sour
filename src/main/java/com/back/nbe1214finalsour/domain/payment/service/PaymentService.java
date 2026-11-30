@@ -150,7 +150,13 @@ public class PaymentService {
         int resolved = 0;
         for (int i = 0; i < payments.size(); i++) {
             String orderId = payments.get(i).getOrderId();
-            TossConfirmResult result = lookups.get(i).resultNow();
+            Future<TossConfirmResult> lookup = lookups.get(i);
+            if (lookup.state() != Future.State.SUCCESS) {
+                // lookup이 잡지 않은 예외로 조회가 끝났다. 결과를 모르니 손대지 않고 다음 회차에 다시 묻는다
+                log.error("IN_PROGRESS 조회 실패, 다음 회차에 재시도: orderId={}", orderId, lookup.exceptionNow());
+                continue;
+            }
+            TossConfirmResult result = lookup.resultNow();
             try {
                 if (applyLookupResult(orderId, result)) {
                     resolved++;
