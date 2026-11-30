@@ -36,15 +36,15 @@ export const STORE_ITEMS = makeStoreItems(MOCK_SHOP_CONFIG);
 
 export const CAMPUS_STAGES = [
   { level: 1, requiredScore: 0, name: '풀밭 부지와 텐트', description: '작은 나무 푯말과 천막에서 시작하는 대학의 첫걸음.', features: ['빈 풀밭 부지', '나무 푯말', '임시 본부 텐트'] },
-  { level: 2, requiredScore: 50000, name: '작은 벽돌 교사와 묘목', description: '붉은 벽돌 교사와 어린 묘목으로 기반을 다집니다.', features: ['단층 벽돌 건물', '흙길', '어린 묘목'] },
-  { level: 3, requiredScore: 250000, name: '확장된 벽돌 교사와 숲길', description: '강의동이 확장되고 캠퍼스 숲길이 자랍니다.', features: ['확장된 교사', '다져진 흙길', '자라나는 나무'] },
-  { level: 4, requiredScore: 1000000, name: '시계탑 본관과 작은 연못', description: '시계탑 본관과 돌길, 자연 연못이 조성됩니다.', features: ['본관 시계탑', '돌 보도블록', '자연 연못'] },
-  { level: 5, requiredScore: 2000000, name: '도서관과 벚꽃 정원', description: '중앙도서관과 벚꽃 정원이 학생들을 맞이합니다.', features: ['중앙도서관', '벚꽃 정원', '벤치'] },
-  { level: 6, requiredScore: 3500000, name: '제2강의동과 가로등', description: '새 강의동과 가로등으로 캠퍼스가 활기를 띱니다.', features: ['제2강의동', '빈티지 가로등', '화단'] },
-  { level: 7, requiredScore: 5500000, name: '경기장과 가로수길', description: '종합 경기장과 벚꽃 가로수길이 들어섭니다.', features: ['종합 경기장', '가로수길', '캠퍼스 광장'] },
-  { level: 8, requiredScore: 8000000, name: '분수광장과 스포츠 필드', description: '분수광장과 야외 스포츠 코트가 완성됩니다.', features: ['분수광장', '스포츠 코트', '학교 배너'] },
-  { level: 9, requiredScore: 12000000, name: '기숙사 타운과 숲', description: '기숙사 타운과 울창한 숲으로 캠퍼스가 확장됩니다.', features: ['학생 기숙사', '녹음 숲', '학생 인파'] },
-  { level: 10, requiredScore: 20000000, name: '트윈 시계탑과 대축제', description: '트윈 시계탑과 황금빛 축제로 성장을 기념합니다.', features: ['트윈 시계탑', '축제 광장', '불꽃놀이'] },
+  { level: 2, requiredScore: 3_000_000, name: '작은 벽돌 교사와 묘목', description: '붉은 벽돌 교사와 어린 묘목으로 기반을 다집니다.', features: ['단층 벽돌 건물', '흙길', '어린 묘목'] },
+  { level: 3, requiredScore: 31_700_000, name: '확장된 벽돌 교사와 숲길', description: '강의동이 확장되고 캠퍼스 숲길이 자랍니다.', features: ['확장된 교사', '다져진 흙길', '자라나는 나무'] },
+  { level: 4, requiredScore: 100_100_000, name: '시계탑 본관과 작은 연못', description: '시계탑 본관과 돌길, 자연 연못이 조성됩니다.', features: ['본관 시계탑', '돌 보도블록', '자연 연못'] },
+  { level: 5, requiredScore: 228_000_000, name: '도서관과 벚꽃 정원', description: '중앙도서관과 벚꽃 정원이 학생들을 맞이합니다.', features: ['중앙도서관', '벚꽃 정원', '벤치'] },
+  { level: 6, requiredScore: 340_000_000, name: '제2강의동과 가로등', description: '새 강의동과 가로등으로 캠퍼스가 활기를 띱니다.', features: ['제2강의동', '빈티지 가로등', '화단'] },
+  { level: 7, requiredScore: 556_200_000, name: '경기장과 가로수길', description: '종합 경기장과 벚꽃 가로수길이 들어섭니다.', features: ['종합 경기장', '가로수길', '캠퍼스 광장'] },
+  { level: 8, requiredScore: 750_000_000, name: '분수광장과 스포츠 필드', description: '분수광장과 야외 스포츠 코트가 완성됩니다.', features: ['분수광장', '스포츠 코트', '학교 배너'] },
+  { level: 9, requiredScore: 966_000_000, name: '기숙사 타운과 숲', description: '기숙사 타운과 울창한 숲으로 캠퍼스가 확장됩니다.', features: ['학생 기숙사', '녹음 숲', '학생 인파'] },
+  { level: 10, requiredScore: 1_500_000_000, name: '트윈 시계탑과 대축제', description: '트윈 시계탑과 황금빛 축제로 성장을 기념합니다.', features: ['트윈 시계탑', '축제 광장', '불꽃놀이'] },
 ] as const;
 
 export const INITIAL_SCHOOL_SCORE = 1333872;
