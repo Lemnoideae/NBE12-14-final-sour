@@ -14,7 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.Base64;
 
-// 토스페이먼츠 승인 API를 부르고 응답을 TossConfirmResult로 분류한다. 분류 기준은 토스 공식 에러 코드 목록(결제 승인)이다
+// 토스페이먼츠 승인·조회 API를 부르고 응답을 TossConfirmResult로 분류한다. 분류 기준은 토스 공식 에러 코드 목록(결제 승인·결제 조회)이다
 @Slf4j
 public class TossPaymentsClient {
 
@@ -104,8 +104,8 @@ public class TossPaymentsClient {
             // 승인 유효시간(인증 후 10분)이 지나 토스가 만료 시킨 결제. 돈이 나가지 않았음
             return rejected("EXPIRED", "토스 결제 만료");
         }
-        if (body.status().equals("CANCELED")){
-            // 토스에서 취소한 결제. 우리 CANCELED는 DONE에서만 전환되므로 ABORTED
+        if (body.status().equals("CANCELED")) {
+            // 사람이 토스 상점관리자에서 취소한 결제. 우리 CANCELED는 DONE에서만 전환되므로 ABORTED
             return rejected("CANCELED", "토스 결제 취소");
         }
 
