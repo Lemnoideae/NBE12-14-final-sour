@@ -54,20 +54,24 @@ public class LogoImageCompressor {
 
     private byte[] writeJpeg(BufferedImage image, float quality) {
         ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
-        ImageWriteParam param = writer.getDefaultWriteParam();
-        param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
-        param.setCompressionQuality(quality);
+        try {
+            ImageWriteParam param = writer.getDefaultWriteParam();
+            param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+            param.setCompressionQuality(quality);
 
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try (ImageOutputStream ios = ImageIO.createImageOutputStream(out)) {
-            writer.setOutput(ios);
-            writer.write(null, new IIOImage(image, null, null), param);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+            try (ImageOutputStream ios = ImageIO.createImageOutputStream(out)) {
+                writer.setOutput(ios);
+                writer.write(null, new IIOImage(image, null, null), param);
+            }
+
+            return out.toByteArray();
         } catch (IOException e) {
             throw new UncheckedIOException("로고 이미지 압축 실패", e);
         } finally {
             writer.dispose();
         }
-        return out.toByteArray();
     }
 
     private LogoImage toPng(BufferedImage image) {
