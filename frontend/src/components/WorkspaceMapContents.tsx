@@ -5,6 +5,8 @@ import { soundManager } from '../utils/sound';
 import { MapSearchStatus, SchoolBadge, formatMapSchoolLocation, formatWorkspaceSearchStatus } from './MapParts';
 import { WorkspaceMenuLabel } from './GameWorkspace';
 
+const NATIONAL_INSTRUCTIONS = [['지역', '클릭', '지역 확대'], ['TOP 3', '클릭', '학교 선택']] as const;
+const REGION_INSTRUCTIONS = [['학교', '클릭', '학교 선택'], ['학교', '더블 클릭', '바로 방문'], ['빈 곳', '더블 클릭', '전체 지도']] as const;
 const REGION_VISIT_HINT = '학교를 더블 클릭해도 바로 방문합니다';
 
 function MapVisitButton({ school, onVisit, blocked, descriptionId, actionBar = false }: {
@@ -22,8 +24,9 @@ export function WorkspaceMapActionBar({ school, regional, onVisit, blocked }: {
   school?: SchoolView; regional: boolean; onVisit: (id: SchoolId) => void; blocked?: string;
 }) {
   const noticeId = useId();
+  const instructions = regional ? REGION_INSTRUCTIONS : NATIONAL_INSTRUCTIONS;
   return <section aria-label="지도 조작 안내" className="game-map-action-bar">
-    {school && <>
+    {school ? <>
       <div className="game-map-action-selection">
         <span aria-hidden="true"><SchoolBadge school={school} className="size-6 border border-current text-white" /></span>
         <div className={`game-map-action-school${blocked ? ' is-blocked' : ''}`}>
@@ -33,7 +36,8 @@ export function WorkspaceMapActionBar({ school, regional, onVisit, blocked }: {
         <MapVisitButton school={school} onVisit={onVisit} blocked={blocked} descriptionId={noticeId} actionBar />
       </div>
       {!blocked && regional && <p>{REGION_VISIT_HINT}</p>}
-    </>}
+    </> : <div className="game-map-action-instructions">{instructions.map(([subject, gesture, outcome]) =>
+      <span key={subject + gesture}>{subject} <strong>{gesture}</strong> <span aria-hidden="true">→</span> {outcome}</span>)}</div>}
   </section>;
 }
 

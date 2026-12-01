@@ -52,10 +52,21 @@ function mountPanel(initialRegion: (typeof MAP_REGIONS)[number] = '전체', bloc
   return visits;
 }
 
-test('패널 조작 바는 선택 학교 방문, 검색 제외 및 선택 해제를 반영한다', () => {
-  const visits = mountPanel('충청');
+test('패널 조작 바는 지도별 안내와 선택, 검색 제외 및 선택 해제를 반영한다', () => {
+  const visits = mountPanel();
   const bar = () => within(screen.getByRole('region', { name: '지도 조작 안내' }));
-  fireEvent.click(screen.getByRole('button', { name: /^KAIST 전국/ }));
+  assert.match(bar().getByText(/지역 확대/).textContent ?? '', /지역 클릭/);
+  assert.match(bar().getByText(/TOP 3/).textContent ?? '', /학교 선택/);
+  const arrows = () => [...screen.getByRole('region', { name: '지도 조작 안내' }).querySelectorAll('.game-map-action-instructions [aria-hidden="true"]')];
+  assert.deepEqual(arrows().map(arrow => arrow.textContent), ['→', '→']);
+  fireEvent.click(chip('충청'));
+  assert.deepEqual(arrows().map(arrow => arrow.textContent), ['→', '→', '→']);
+  for (const text of [/학교 클릭.*학교 선택/, /학교 더블 클릭.*바로 방문/, /빈 곳 더블 클릭.*전체 지도/]) assert.match(screen.getByRole('region', { name: '지도 조작 안내' }).textContent ?? '', text);
+  assertAbsent(mapArea().querySelector('.game-map-pin-caption'));
+  const marker = screen.getByRole('button', { name: /^KAIST 전국/ });
+  fireEvent.pointerEnter(marker, { pointerType: 'mouse' });
+  assert.equal(mapArea().querySelector('.game-map-pin-caption')?.textContent, 'KAIST');
+  fireEvent.click(marker);
   assert.ok(bar().getByText('KAIST'));
   fireEvent.click(bar().getByRole('button', { name: '선택한 학교 KAIST 방문' }));
   assert.deepEqual(visits, [SCHOOL_ID.kaist]);
@@ -63,7 +74,7 @@ test('패널 조작 바는 선택 학교 방문, 검색 제외 및 선택 해제
   assertAbsent(bar().queryByRole('button', { name: /방문/ }));
   fireEvent.change(screen.getByRole('textbox', { name: '학교 검색' }), { target: { value: '' } });
   fireEvent.click(within(screen.getByRole('region', { name: '학교 목록' })).getByRole('button', { name: 'KAIST' }));
-  assertAbsent(bar().queryByRole('button', { name: /방문/ }));
+  assert.match(screen.getByRole('region', { name: '지도 조작 안내' }).textContent ?? '', /빈 곳 더블 클릭/);
 });
 
 test('차단된 바 방문은 사유를 연결하고 실행하지 않는다', () => {

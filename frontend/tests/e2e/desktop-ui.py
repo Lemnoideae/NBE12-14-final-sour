@@ -378,10 +378,8 @@ def map_caption_flow(page, panel, out):
     for region, name in (('전체', 'KAIST'), ('수도권', '서울대학교'), ('충청', '한국기술교육대학교'), ('제주', '제주대학교')):
         regions.get_by_role('button', name=region, exact=True).click()
         hint = '지역을 눌러 대학을 확인하세요' if region == '전체' else '학교를 눌러 선택하세요'
-        expect(caption).to_have_count(1)
-        expect(caption).to_have_text(hint)
-        assert caption.evaluate('el => getComputedStyle(el).animationName') == 'none'
-        expect(area.get_by_text(hint, exact=True)).to_have_count(1)
+        expect(caption).to_have_count(0)
+        expect(area.get_by_text(hint, exact=True)).to_have_count(0)
         pin = area.get_by_role('button', name=f'{name} 전국', exact=False)
         before = pin.bounding_box()
         pressed = pin.get_attribute('aria-pressed')
@@ -407,17 +405,17 @@ def map_caption_flow(page, panel, out):
             assert pin.bounding_box() == before
             snapshot(page, out / 'caption-long-wrap.png')
         page.keyboard.press('Escape')
-        expect(caption).to_have_text(hint)
+        expect(caption).to_have_count(0)
         search.hover()
         pin.hover()
         expect(caption).to_have_text(name)
         search.hover()
-        expect(caption).to_have_text(hint)
+        expect(caption).to_have_count(0)
     assert widths['충청'] > widths['전체']
     regions.get_by_role('button', name='전체', exact=True).click()
     expect(visit).to_be_visible()
     page.emulate_media(reduced_motion='no-preference')
-    assert caption.evaluate('el => getComputedStyle(el).animationName') == 'map-hint-pulse'
+    expect(caption).to_have_count(0)
     area.get_by_role('button', name='KAIST 전국 1위').hover()
     expect(caption).to_have_text('KAIST')
     assert caption.evaluate('el => getComputedStyle(el).opacity') == '1'
@@ -438,14 +436,14 @@ def reveal_folded_pin(page, panel, path):
     expect(caption).to_be_visible()
     expect(caption).to_have_text(name)
     panel.get_by_role('textbox', name='학교 검색').hover()
-    expect(caption).to_have_text('학교를 눌러 선택하세요')
+    expect(caption).to_have_count(0)
     page.keyboard.press('Tab')
     pin.focus()
     expect(caption).to_be_visible()
     expect(caption).to_have_text(name)
     snapshot(page, path)
     page.keyboard.press('Escape')
-    expect(caption).to_have_text('학교를 눌러 선택하세요')
+    expect(caption).to_have_count(0)
     expect(pin).to_be_focused()
     page.keyboard.press('Tab')
     expect(pin).not_to_be_focused()
@@ -455,7 +453,7 @@ def reveal_folded_pin(page, panel, path):
     page.keyboard.press('Enter')
     expect(pin).to_have_attribute('aria-pressed', 'true')
     expect(pin.locator('.game-map-pin-name')).to_be_visible()
-    panel.get_by_role('button', name=f'{name} 방문').click()
+    panel.get_by_role('button', name=f'{name} 방문', exact=True).click()
     expect(page.get_by_test_id('visit-tag')).to_be_visible()
     expect(page.locator('[data-game-layout="visit"] h1')).to_have_text(name)
     page.get_by_role('button', name='대대대 내 캠퍼스').click()
@@ -494,9 +492,7 @@ def mock_case(browser, args, width, height, dpr):
         expect(area.locator('[data-top-rank]')).to_have_count(3)
         marker = pin_metrics(area)
         assert marker['ranked'] == 3
-        caption = area.locator('.game-map-pin-caption').bounding_box()
-        jeju_cluster = area.locator('[data-cluster-region="제주"]').bounding_box()
-        assert caption['x'] >= jeju_cluster['x'] + jeju_cluster['width'], 'National hint covers Jeju region control'
+        expect(area.locator('.game-map-pin-caption')).to_have_count(0)
         snapshot(page, args.out / f'{name}-national.png')
         region_flow = map_region_flow(page, panel)
         snapshot(page, args.out / f'{name}-jeju.png')

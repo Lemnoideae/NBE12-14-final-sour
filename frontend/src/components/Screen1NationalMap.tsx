@@ -162,7 +162,7 @@ export const Screen1NationalMap: React.FC<Screen1NationalMapProps> = ({
         </div>
         </MapLayer>
         {workspace ? (
-          <WorkspaceMapPins key={region} pins={pins} hint={hint} selectedId={selectedSchoolId} onSelect={onSelectSchool}
+          <WorkspaceMapPins key={region} pins={pins} selectedId={selectedSchoolId} onSelect={onSelectSchool}
             onVisit={viewport ? onVisitSchool : undefined} />
         ) : (
           <div className={`absolute bottom-2 z-25 pointer-events-none ${

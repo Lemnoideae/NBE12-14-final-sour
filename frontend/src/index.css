@@ -761,7 +761,11 @@
 .game-map-row-details p { color: #672b14; }
 .game-map-row-visit { margin: 0 .5rem .5rem 0; }
 .game-map-row-visit[aria-disabled='true'] { color: #5c4631; cursor: not-allowed; }
-.game-map-action-bar { padding: .1875rem .5rem; background: #fdf5df; border-top: 2px solid #261608; color: #261608; font-size: var(--desktop-text-small, .8125rem); line-height: 1.15; }
+.game-map-action-bar { container: map-actions / inline-size; padding: .1875rem .5rem; background: #fdf5df; border-top: 2px solid #261608; color: #261608; font-size: var(--desktop-text-small, .8125rem); line-height: 1.15; }
+.game-map-action-instructions { display: grid; grid-template-columns: minmax(0, 1fr); }
+@container map-actions (min-width: 28rem) {
+  .game-map-action-instructions { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: .5rem; }
+}
 .game-map-action-selection { display: flex; align-items: center; gap: .25rem; min-inline-size: 0; }
 .game-map-action-school { flex: 1; min-inline-size: 0; }
 .game-map-action-school strong, .game-map-action-school small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

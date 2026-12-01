@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Hand } from 'lucide-react';
 import type { SchoolId } from '../data/schoolIds';
 import type { SchoolView } from '../data/schoolDirectory';
 import { MAP_DESIGN_FRAME_PX, type Point } from '../data/schoolMapLayout';
@@ -25,9 +24,8 @@ const pinCenter = (point: Point) => ({
 });
 
 /** Fit visible controls in CSS pixels without changing the image transform or the underlying school points. */
-export function WorkspaceMapPins({ pins, hint, selectedId, onSelect, onVisit }: {
+export function WorkspaceMapPins({ pins, selectedId, onSelect, onVisit }: {
   pins: readonly WorkspacePin[];
-  hint: string;
   selectedId?: SchoolId;
   onSelect: (id: SchoolId) => void;
   /** Region maps: a double click visits; the clicks before it have already selected the row (plan §5-3). */
@@ -137,10 +135,9 @@ export function WorkspaceMapPins({ pins, hint, selectedId, onSelect, onVisit }: 
         </g>;
       })}
     </svg>
-    {/* The button already announces its full school name. Only the default hint is exposed here. */}
-    <div className="game-map-pin-caption" data-revealed={showingName} aria-hidden={showingName || undefined}>
-      {!showingName && <Hand size={14} aria-hidden="true" />}
-      <span>{revealed?.name ?? hint}</span>
-    </div>
+    {/* The button already announces its full school name. */}
+    {showingName && <div className="game-map-pin-caption" data-revealed aria-hidden="true">
+      <span>{revealed.name}</span>
+    </div>}
   </div>;
 }

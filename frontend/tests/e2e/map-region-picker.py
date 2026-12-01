@@ -52,8 +52,10 @@ def check_bubble_labels(area):
     assert not failures, failures
     assert area.evaluate('''area => {
         const jeju = area.querySelector('[data-cluster-region="제주"]').getBoundingClientRect();
-        const hint = area.querySelector('.game-map-national-hint, .game-map-pin-caption').getBoundingClientRect();
-        return hint.left >= jeju.right || hint.bottom <= jeju.top || hint.top >= jeju.bottom;
+        const hint = area.querySelector('.game-map-national-hint, .game-map-pin-caption');
+        if (!hint) return true; // Panel maps no longer show the default caption.
+        const rect = hint.getBoundingClientRect();
+        return rect.left >= jeju.right || rect.bottom <= jeju.top || rect.top >= jeju.bottom;
     }'''), 'The map hint must not cover Jeju'
 
 
