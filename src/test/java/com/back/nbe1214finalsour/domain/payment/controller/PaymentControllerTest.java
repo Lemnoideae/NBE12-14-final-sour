@@ -20,6 +20,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -27,16 +30,17 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.stream.Stream;
 
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 @WebMvcTest(PaymentController.class)
 @Import({
@@ -449,5 +453,41 @@ class PaymentControllerTest {
         result.andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("PAY_ORDER_NOT_FOUND"))
                 .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("결제 내역을 조회하면 200과 주문 목록·KST 생성 시각·페이지 정보를 응답한다")
+    void getMyPaymentsReturns200WithPage() throws Exception {
+        // given: 크기 1로 첫 페이지. 전체 3건이라 다음 페이지가 있다. 생성 시각은 UTC로 주고 응답은 KST여야 한다
+        Payment payment = mock(Payment.class);
+        given(payment.getOrderId()).willReturn(ORDER_ID);
+        given(payment.getOrderName()).willReturn("크레딧 5,000");
+        given(payment.getAmount()).willReturn(5_000L);
+        given(payment.getStatus()).willReturn(PaymentStatus.DONE);
+        given(payment.getMethod()).willReturn("간편결제");
+        given(payment.getCreatedAt()).willReturn(OffsetDateTime.parse("2026-11-28T10:01:51Z"));
+        Page<Payment> page = new PageImpl<>(List.of(payment), PageRequest.of(0, 1), 3);
+        given(paymentService.getMyPayments(1L, 0, 1)).willReturn(page);
+
+        // when
+        ResultActions result = mockMvc.perform(get("/api/v1/payments/me")
+                .param("page", "0")
+                .param("size", "1")
+                .header(HttpHeaders.AUTHORIZATION, bearerToken()));
+
+        // then
+        result.andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("SUCCESS"))
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].orderId").value(ORDER_ID))
+                .andExpect(jsonPath("$.data.items[0].orderName").value("크레딧 5,000"))
+                .andExpect(jsonPath("$.data.items[0].amount").value(5000))
+                .andExpect(jsonPath("$.data.items[0].status").value("DONE"))
+                .andExpect(jsonPath("$.data.items[0].method").value("간편결제"))
+                .andExpect(jsonPath("$.data.items[0].createdAt").value("2026-11-28T19:01:51+09:00"))
+                .andExpect(jsonPath("$.data.page").value(0))
+                .andExpect(jsonPath("$.data.size").value(1))
+                .andExpect(jsonPath("$.data.totalCount").value(3))
+                .andExpect(jsonPath("$.data.hasNext").value(true));
     }
 }

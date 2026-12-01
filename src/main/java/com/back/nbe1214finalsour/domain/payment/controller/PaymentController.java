@@ -76,4 +76,13 @@ public class PaymentController implements PaymentApiDocs {
         Payment payment = paymentService.getMyPayment(user.userId(), orderId);
         return ApiResponse.ok(new PaymentStatusResponse(payment));
     }
+
+    @GetMapping("/me")
+    public ApiResponse<?> getMyPayments(
+            @AuthenticationPrincipal AuthUser user,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        return null;
+    }
 }
