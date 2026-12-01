@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -474,6 +476,61 @@ class PaymentRepositoryTest {
         assertThat(found.getCanceledAt()).isNotNull();
     }
 
+    @Test
+    @DisplayName("내 주문만 생성 시각 최신순으로 한 페이지 가져온다")
+    void findMyPaymentsReturnsOwnOrdersNewestFirst() {
+        // given: 내 주문 3개를 생성 시각이 다르게, 남의 주문 1개
+        Payment oldest = paymentRepository.saveAndFlush(Payment.ready(userId, ChargeAmount.KRW_5000));
+        Payment middle = paymentRepository.saveAndFlush(Payment.ready(userId, ChargeAmount.KRW_5000));
+        Payment newest = paymentRepository.saveAndFlush(Payment.ready(userId, ChargeAmount.KRW_5000));
+        Payment others = paymentRepository.saveAndFlush(Payment.ready(insertOtherUser(), ChargeAmount.KRW_5000));
+        setCreatedAt(oldest.getId(), EXPIRE_BEFORE.minusMinutes(20));
+        setCreatedAt(middle.getId(), EXPIRE_BEFORE.minusMinutes(10));
+        setCreatedAt(newest.getId(), EXPIRE_BEFORE);
+        setCreatedAt(others.getId(), EXPIRE_BEFORE.plusMinutes(10)); // 가장 최신이지만 남의 주문
+        entityManager.clear(); // JDBC로 바꾼 생성 시각을 모르는 엔티티를 컨텍스트에 남기지 않음
+
+        // when
+        Page<Payment> page = paymentRepository.findByUserIdOrderByCreatedAtDescIdDesc(userId, PageRequest.of(0, 20));
+
+        // then
+        assertThat(page.getContent()).extracting(Payment::getOrderId)
+                .containsExactly(newest.getOrderId(), middle.getOrderId(), oldest.getOrderId());
+        assertThat(page.getTotalElements()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("페이지 크기보다 주문이 많으면 크기만큼만 가져오고 전체 개수와 다음 페이지가 있음을 알려 준다")
+    void findMyPaymentsSplitsIntoPages() {
+        // given: 내 주문 3개
+        for (int i = 0; i < 3; i++) {
+            paymentRepository.saveAndFlush(Payment.ready(userId, ChargeAmount.KRW_5000));
+        }
+
+        // when: 한 페이지에 2개씩, 첫 페이지
+        Page<Payment> page = paymentRepository.findByUserIdOrderByCreatedAtDescIdDesc(userId, PageRequest.of(0, 2));
+
+        // then
+        assertThat(page.getContent()).hasSize(2);
+        assertThat(page.getTotalElements()).isEqualTo(3);
+        assertThat(page.hasNext()).isTrue();
+    }
+
+    @Test
+    @DisplayName("생성 시각이 같으면 나중에 만든 주문(id가 큰 것)부터 가져온다")
+    void findMyPaymentsOrdersByIdWhenCreatedAtIsSame() {
+        // given: 한 트랜잭션에서 저장하면 created_at이 모두 같다 (now()는 트랜잭션 시작 시각)
+        Payment first = paymentRepository.saveAndFlush(Payment.ready(userId, ChargeAmount.KRW_5000));
+        Payment second = paymentRepository.saveAndFlush(Payment.ready(userId, ChargeAmount.KRW_5000));
+        Payment third = paymentRepository.saveAndFlush(Payment.ready(userId, ChargeAmount.KRW_5000));
+
+        // when
+        Page<Payment> page = paymentRepository.findByUserIdOrderByCreatedAtDescIdDesc(userId, PageRequest.of(0, 20));
+
+        // then
+        assertThat(page.getContent()).extracting(Payment::getOrderId)
+                .containsExactly(third.getOrderId(), second.getOrderId(), first.getOrderId());
+    }
 
     // 트리거가 채운 updated_at을 읽는다. UPDATE로 바꾸면 트리거가 now()로 덮어써서, 시각을 바꾸지 않고 읽은 값으로 기준을 정한다
     private OffsetDateTime updatedAtOf(Long paymentId) {
