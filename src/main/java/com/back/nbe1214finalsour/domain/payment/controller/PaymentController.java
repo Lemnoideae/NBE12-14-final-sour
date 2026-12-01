@@ -13,7 +13,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -65,5 +64,13 @@ public class PaymentController implements PaymentApiDocs {
             return ApiResponse.ok(new PaymentPendingResponse(result.orderId()));
         }
         return ApiResponse.ok(new PaymentConfirmResponse(result));
+    }
+
+    @GetMapping("/{orderId}")
+    public ApiResponse<?> getPayment(
+            @AuthenticationPrincipal AuthUser user,
+            @PathVariable String orderId
+    ) {
+        return null;
     }
 }
