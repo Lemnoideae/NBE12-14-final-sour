@@ -1,5 +1,6 @@
 import type { SchoolId } from '../data/schoolIds.ts';
-import React, { useRef, useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
+import { Search, ChevronDown } from 'lucide-react';
 import { API_MODE } from '../api/mode';
 import { Screen1NationalMap } from './Screen1NationalMap';
 import { Screen2RegionMap } from './Screen2RegionMap';
@@ -10,7 +11,7 @@ import type { MapRegion } from '../data/schoolMapLayout.ts';
 import { filterSchools } from '../data/schoolDirectory';
 import { MapFrame, MapSearchHeader, SchoolListSheet, formatWorkspaceSearchStatus } from './MapParts';
 import { MapSceneViewport } from './MapSceneViewport';
-import { WorkspaceMapSchoolList } from './WorkspaceMapContents';
+import { WorkspaceMapActionBar, WorkspaceMapSchoolList } from './WorkspaceMapContents';
 import { soundManager } from '../utils/sound';
 
 /**
@@ -45,6 +46,7 @@ interface MapScreenPhoneProps {
   context?: MapContext;
   onContextChange?: (context: MapContext) => void;
   initialRegion?: MapRegion;
+  collapsibleChrome?: boolean;
 }
 
 /**
@@ -58,12 +60,21 @@ export const MapScreenPhone: React.FC<MapScreenPhoneProps> = ({
   context,
   onContextChange,
   initialRegion = '전체',
+  collapsibleChrome = false,
 }) => {
   // Mock rows or the server's ranks on the school directory, by mode (SCRUM-162).
   const map = useMapSchools();
   const schools = map.schools;
   const [localContext, setLocalContext] = useState<MapContext>({ ...INITIAL_MAP_CONTEXT, region: initialRegion });
   const [revealMarker, setRevealMarker] = useState(0);
+  const [chromeHidden, setChromeHidden] = useState(false);
+  const searchId = useId();
+  const listId = useId();
+  const canCollapse = collapsibleChrome && !panel;
+  const showChrome = () => {
+    setChromeHidden(false);
+    requestAnimationFrame(() => document.getElementById(searchId)?.querySelector<HTMLButtonElement>('.game-map-region-toggle, [aria-label="권역 선택"] button')?.focus());
+  };
   const toggleRef = useRef<HTMLButtonElement>(null);
   // Outside the frame, which remounts between scenes on comparisons, so the guard survives that.
   const regionChangedAt = useRef(Number.NEGATIVE_INFINITY);
@@ -133,12 +144,18 @@ export const MapScreenPhone: React.FC<MapScreenPhoneProps> = ({
         serviceLayout={serviceLayout} selectionNotice={selectionNotice} />
     : <SchoolListSheet title={`${region} 대학 ${regionSchools.length}개`} schools={listed} query={query}
         selectedSchoolId={selectedSchoolId} onQueryChange={changeQuery} onSelectSchool={selectMarker} onNavigateTab={onNavigateTab}
-        serviceLayout={serviceLayout} />;
+        serviceLayout={serviceLayout} chromeHidden={canCollapse ? chromeHidden : undefined} contentId={canCollapse ? listId : undefined} />;
 
   // Keep the old scene-specific shell on comparisons; keep controls mounted in the service.
   const frameKey = serviceLayout ? 'service' : String(region === '충청');
-  return <MapFrame key={frameKey} embedded={embedded} search={search} list={list}>
-    <MapSceneViewport region={region} animated={serviceLayout} onEmptyDoubleActivate={returnToNational}>
+  const footer = panel ? <WorkspaceMapActionBar school={listed.find(school => school.id === selectedSchoolId)}
+    regional={region !== '전체'} onVisit={panel.onVisit} blocked={panel.visitBlocked} /> : undefined;
+  return <MapFrame key={frameKey} embedded={embedded} search={search} list={list} footer={footer}
+    chromeHidden={canCollapse ? chromeHidden : undefined} searchId={canCollapse ? searchId : undefined}>
+    <MapSceneViewport region={region} animated={serviceLayout} fit={panel ? 'panel' : undefined} onEmptyDoubleActivate={returnToNational}
+      onEmptyActivate={canCollapse ? () => setChromeHidden(hidden => !hidden) : undefined} delayEmptyActivate={region !== '전체'}
+      overlay={canCollapse && chromeHidden && <button type="button" className="game-mobile-map-show" aria-expanded="false"
+        aria-controls={`${searchId} ${listId}`} onClick={showChrome}><Search size={16} /> 검색·목록 보기 <ChevronDown size={16} /></button>}>
       {region === '충청'
         ? <Screen2RegionMap {...sceneProps} />
         : <Screen1NationalMap {...sceneProps} schools={schools} region={region}

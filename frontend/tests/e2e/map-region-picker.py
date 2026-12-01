@@ -52,8 +52,10 @@ def check_bubble_labels(area):
     assert not failures, failures
     assert area.evaluate('''area => {
         const jeju = area.querySelector('[data-cluster-region="제주"]').getBoundingClientRect();
-        const hint = area.querySelector('.game-map-national-hint, .game-map-pin-caption').getBoundingClientRect();
-        return hint.left >= jeju.right || hint.bottom <= jeju.top || hint.top >= jeju.bottom;
+        const hint = area.querySelector('.game-map-national-hint, .game-map-pin-caption');
+        if (!hint) return true; // Panel maps no longer show the default caption.
+        const rect = hint.getBoundingClientRect();
+        return rect.left >= jeju.right || rect.bottom <= jeju.top || rect.top >= jeju.bottom;
     }'''), 'The map hint must not cover Jeju'
 
 
@@ -227,6 +229,43 @@ def verify_motion(page, url, touch):
         expect(scope.get_by_role('button', name='KAIST 방문', exact=True)).to_be_visible()
 
 
+def verify_mobile_chrome_motion(page, url):
+    """A show button appearing under the tapping finger must not immediately undo the hide."""
+    page.route('**/api/v1/**', fixture)
+    page.goto(url, wait_until='networkidle')
+    map_scope(page, True)
+    page.wait_for_timeout(700)
+    search = page.locator('.game-mobile-map-search')
+    area = page.get_by_test_id('map-area')
+    start = search.bounding_box()['height']
+    point = area.evaluate('''area => {
+        const r = area.getBoundingClientRect();
+        const x = r.left + 15, y = r.top + 15;
+        const target = document.elementFromPoint(x, y);
+        if (!target?.closest('[data-testid="map-area"]') || target.closest('button, a, [role="button"]')) throw Error('point is not blank');
+        return {x, y};
+    }''')
+    page.touchscreen.tap(point['x'], point['y'])
+    page.wait_for_timeout(120)
+    middle = search.bounding_box()['height']
+    assert 0 < middle < start, (start, middle)
+    page.wait_for_timeout(400)
+    show = page.get_by_role('button', name='검색·목록 보기')
+    expect(show).to_be_visible()
+    assert search.bounding_box()['height'] == 0
+    before = show.bounding_box()
+    area.locator('[data-cluster-region="제주"]').tap()
+    expect(area).to_have_attribute('data-region', '제주')
+    page.wait_for_timeout(100)
+    assert area.locator('[data-map-scene]').evaluate('e => e.getAnimations().some(a => a.id === "map-region-motion")')
+    middle = show.bounding_box()
+    page.wait_for_timeout(400)
+    after = show.bounding_box()
+    assert before and middle and after
+    assert all(abs(box[axis] - before[axis]) <= 1 for box in (middle, after) for axis in ('x', 'y', 'width', 'height')), (before, middle, after)
+    print(f'R1 overlay positions: before={before} middle={middle} after={after}')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('url')
@@ -247,6 +286,12 @@ def main():
                 finally:
                     page.close()
             if args.motion:
+                page = browser.new_page(viewport={'width': 390, 'height': 844}, has_touch=True, reduced_motion='no-preference')
+                try:
+                    verify_mobile_chrome_motion(page, args.url)
+                    print('PASS 390×844: blank tap stays hidden through chrome animation')
+                finally:
+                    page.close()
                 for width, height, touch in ((1440, 900, False), (320, 740, True)):
                     page = browser.new_page(viewport={'width': width, 'height': height}, has_touch=touch, reduced_motion='no-preference')
                     try:
