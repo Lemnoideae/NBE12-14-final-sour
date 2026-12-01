@@ -194,6 +194,7 @@ public class PaymentService {
     // 결제 상태 조회. 본인 주문을 찾아 그대로 돌려준다 (응답 DTO 변환은 컨트롤러)
     @Transactional(readOnly = true)
     public Payment getMyPayment(Long userId, String orderId) {
-        return this.paymentRepository.findByOrderId(orderId).orElseThrow();
+        return this.paymentRepository.findByOrderId(orderId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PAY_ORDER_NOT_FOUND));
     }
 }
