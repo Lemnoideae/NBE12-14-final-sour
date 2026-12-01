@@ -457,4 +457,51 @@ class PaymentServiceTest {
             then(paymentConfirmTxService).should(never()).completeConfirm(eq(ORDER_ID), any(), any());
         }
     }
+
+    @Nested
+    @DisplayName("결제 상태를 조회할 때")
+    class WhenGettingPayment {
+
+        @Test
+        @DisplayName("본인 주문이면 그 주문을 돌려준다")
+        void returnsOwnPayment() {
+            // given
+            Payment stored = Payment.ready(USER_ID, ChargeAmount.KRW_5000);
+            given(paymentRepository.findByOrderId(stored.getOrderId())).willReturn(Optional.of(stored));
+
+            // when
+            Payment result = paymentService.getMyPayment(USER_ID, stored.getOrderId());
+
+            // then
+            assertThat(result).isSameAs(stored);
+        }
+
+        @Test
+        @DisplayName("주문이 없으면 PAY_ORDER_NOT_FOUND 예외를 던진다")
+        void throwsWhenOrderNotFound() {
+            // given
+            given(paymentRepository.findByOrderId(ORDER_ID)).willReturn(Optional.empty());
+
+            // when & then
+            assertThatThrownBy(() -> paymentService.getMyPayment(USER_ID, ORDER_ID))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.PAY_ORDER_NOT_FOUND);
+        }
+
+        @Test
+        @DisplayName("남의 주문이면 PAY_ORDER_NOT_FOUND 예외를 던진다")
+        void throwsWhenOrderOfOtherUser() {
+            // given
+            Payment othersOrder = Payment.ready(OTHER_USER_ID, ChargeAmount.KRW_5000);
+            given(paymentRepository.findByOrderId(othersOrder.getOrderId())).willReturn(Optional.of(othersOrder));
+
+            // when & then
+            assertThatThrownBy(() -> paymentService.getMyPayment(USER_ID, othersOrder.getOrderId()))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.PAY_ORDER_NOT_FOUND);
+        }
+
+    }
 }
