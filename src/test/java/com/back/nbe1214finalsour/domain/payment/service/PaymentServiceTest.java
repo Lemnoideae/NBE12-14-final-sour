@@ -488,5 +488,20 @@ class PaymentServiceTest {
                     .extracting("errorCode")
                     .isEqualTo(ErrorCode.PAY_ORDER_NOT_FOUND);
         }
+        
+        @Test
+        @DisplayName("남의 주문이면 PAY_ORDER_NOT_FOUND 예외를 던진다")
+        void throwsWhenOrderOfOtherUser() {
+            // given
+            Payment othersOrder = Payment.ready(OTHER_USER_ID, ChargeAmount.KRW_5000);
+            given(paymentRepository.findByOrderId(othersOrder.getOrderId())).willReturn(Optional.of(othersOrder));
+
+            // when & then
+            assertThatThrownBy(() -> paymentService.getMyPayment(USER_ID, othersOrder.getOrderId()))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.PAY_ORDER_NOT_FOUND);
+        }
+
     }
 }
