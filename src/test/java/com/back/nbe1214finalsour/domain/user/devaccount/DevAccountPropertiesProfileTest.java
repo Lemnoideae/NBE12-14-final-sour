@@ -48,8 +48,27 @@ class DevAccountPropertiesProfileTest {
         assertThat(properties.demoCount()).as("운영은 DEV_ACCOUNT_DEMO_COUNT를 넣을 때만 만든다").isZero();
     }
 
-    /** 앞에 둔 파일이 우선한다 (Spring이 프로필 파일을 기본 파일 위에 얹는 순서와 같다) */
+    @Test
+    @DisplayName("부하 테스트 계정은 dev-account의 켜기·비밀번호·시연용 계정 수를 그대로 따른다 (로컬 켜짐·학교당 100개, 운영 꺼짐·0개)")
+    void perfAccountFollowsDevAccount() throws IOException {
+        PerfAccountProperties local = bind(PerfAccountProperties.class, "perf-account", "application.yaml");
+        assertThat(local.enabled()).isTrue();
+        assertThat(local.hasPassword()).isFalse();
+        assertThat(local.universities()).isEqualTo(100);
+        assertThat(local.perUniversity()).isEqualTo(100);
+
+        PerfAccountProperties prod = bind(PerfAccountProperties.class, "perf-account",
+                "application-prod.yaml", "application.yaml");
+        assertThat(prod.enabled()).as("prod의 dev-account.enabled=false를 따른다").isFalse();
+        assertThat(prod.perUniversity()).as("prod의 dev-account.demo-count=0을 따른다").isZero();
+    }
+
     private static DevAccountProperties bind(String... files) throws IOException {
+        return bind(DevAccountProperties.class, "dev-account", files);
+    }
+
+    /** 앞에 둔 파일이 우선한다 (Spring이 프로필 파일을 기본 파일 위에 얹는 순서와 같다) */
+    private static <T> T bind(Class<T> type, String prefix, String... files) throws IOException {
         StandardEnvironment environment = new StandardEnvironment();
         // 셸의 DEV_ACCOUNT_* 값이 섞이지 않게 파일만 남긴다
         environment.getPropertySources().remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
@@ -61,6 +80,6 @@ class DevAccountPropertiesProfileTest {
         }
         Binder binder = new Binder(ConfigurationPropertySources.from(environment.getPropertySources()),
                 new PropertySourcesPlaceholdersResolver(environment));
-        return binder.bind("dev-account", DevAccountProperties.class).get();
+        return binder.bind(prefix, type).get();
     }
 }

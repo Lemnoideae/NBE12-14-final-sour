@@ -19,6 +19,9 @@ public interface UniversityRepository extends JpaRepository<University, Long> {
     @Query("select u.id, u.name, u.hidden from University u")
     List<UnivCacheRow> findAllForCache();
 
+    // 부하 테스트 계정(PerfAccountInitializer)을 나눠 넣을 공개 학교. 순서가 같아야 계정 이메일의 학교 번호가 유지된다
+    List<University> findByHiddenFalseOrderByIdAsc();
+
     // 순위 복사본(학과·개인)을 만들 학교 목록
     @Query("select u.id from University u")
     List<Long> findAllIds();
