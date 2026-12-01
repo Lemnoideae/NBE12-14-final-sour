@@ -32,7 +32,7 @@ const { MapScreenPhone } = await import('../src/components/MapScreenPhone');
 const { MapSceneViewport } = await import('../src/components/MapSceneViewport');
 const { Screen1NationalMap } = await import('../src/components/Screen1NationalMap');
 const { Screen2RegionMap } = await import('../src/components/Screen2RegionMap');
-const { MAP_REGIONS } = await import('../src/data/schoolMapLayout');
+const { MAP_REGIONS, NATIONAL_PLACEMENTS, CHUNGCHEONG_PLACEMENTS } = await import('../src/data/schoolMapLayout');
 const { filterSchools, getSchoolViews } = await import('../src/data/schoolDirectory');
 
 afterEach(() => cleanup());
@@ -65,9 +65,9 @@ test('공동 상위 학교가 많아도 권역마다 PC·모바일 점수판은 
         : React.createElement(Screen1NationalMap, { ...props, schools, regionSchools, region }));
       const area = mapArea();
       const ribbons = embedded ? '.game-map-pin-rank' : 'button[data-top-rank]';
-      assert.equal(area.querySelectorAll('button[data-school-id]').length, regionSchools.length);
+      assert.equal(area.querySelectorAll('button[data-school-id]').length, regionSchools.filter(school => (region === '충청' ? CHUNGCHEONG_PLACEMENTS : NATIONAL_PLACEMENTS)[school.id]).length);
       assert.deepEqual([...area.querySelectorAll<HTMLElement>(ribbons)].map(node => Number(node.dataset.pinId ?? node.dataset.schoolId)),
-        regionSchools.slice(0, 3).map(school => school.id));
+        regionSchools.filter(school => (region === '충청' ? CHUNGCHEONG_PLACEMENTS : NATIONAL_PLACEMENTS)[school.id]).slice(0, 3).map(school => school.id));
       view.unmount();
     }
   }
@@ -87,7 +87,7 @@ test('좌표 없는 상위 학교와 미집계 학교를 제외하고 후보 수
       const markers = [...screen.getByTestId('map-area').querySelectorAll('button[data-top-rank]')];
       assert.deepEqual(markers.map(node => Number((node as HTMLElement).dataset.schoolId)), capital.slice(0, Math.min(count, 3)).map(school => school.id));
       assert.ok(markers.every(node => node.getAttribute('data-top-rank') === '2'));
-      assert.equal(screen.getByTestId('map-area').querySelectorAll('button[data-school-id]').length, capital.length);
+      assert.equal(screen.getByTestId('map-area').querySelectorAll('button[data-school-id]').length, capital.filter(school => NATIONAL_PLACEMENTS[school.id]).length);
       view.unmount();
     }
   }
@@ -119,15 +119,15 @@ test('7개 권역 칩이 모두 동작하고 지도와 목록이 같은 권역�
     if (region === '전체') {
       assert.deepEqual(markerIds(), [SCHOOL_ID.kaist, SCHOOL_ID.pusan, SCHOOL_ID.chonnam]);
     } else {
-      assert.deepEqual([...markerIds()].sort(), [...expected].sort(), `${region} markers`);
+      assert.deepEqual([...markerIds()].sort(), expected.filter(id => (region === '충청' ? CHUNGCHEONG_PLACEMENTS : NATIONAL_PLACEMENTS)[id]).sort(), `${region} markers`);
     }
   }
 });
 
 test('전국 지도의 권역 버블은 계산된 학교 수를 보이고 누른 권역으로 확대한다', () => {
   mount();
-  const gyeongsang = screen.getByRole('button', { name: '경상 대학 11개, 영남 확대' }); // DGIST added with the V2 seed (SCRUM-149)
-  assert.match(gyeongsang.textContent ?? '', /경상 11/);
+  const gyeongsang = screen.getByRole('button', { name: '경상 대학 34개, 영남 확대' });
+  assert.match(gyeongsang.textContent ?? '', /경상 34/);
   fireEvent.click(gyeongsang);
   assert.equal(mapArea().getAttribute('data-region'), '영남');
   assert.equal(chip('영남').getAttribute('aria-pressed'), 'true');
@@ -140,7 +140,7 @@ test('전국 지도의 권역 버블은 계산된 학교 수를 보이고 누른
 test('내 학교 태그는 공통 순위의 순위를 보인다', () => {
   mount();
   assert.equal(screen.getByTestId('my-school-tag').textContent, '내 학교 한양대 · 18위');
-  assert.ok(screen.getByRole('button', { name: /^서울 대학 11개/ })); // 국민대 added with the V2 seed (SCRUM-149)
+  assert.ok(screen.getByRole('button', { name: /^서울 대학 34개/ }));
 });
 
 test('검색은 결과 수를 갱신하고 결과가 없으면 안내와 지우기 버튼을 보인다', () => {
@@ -156,8 +156,17 @@ test('검색은 결과 수를 갱신하고 결과가 없으면 안내와 지우�
   const status = screen.getByRole('status');
   assert.match(status.textContent ?? '', /‘없는학교’에 맞는 학교가 없습니다/);
   fireEvent.click(within(status).getByRole('button', { name: '검색어 지우기' }));
-  assert.equal(resultCount(), '76개교');
+  assert.equal(resultCount(), '145개교');
   assert.equal((input as HTMLInputElement).value, '');
+});
+
+test('신규 대학은 지도 마커가 없어도 학교 목록에서 검색하고 방문할 수 있다', () => {
+  const selected = mount();
+  fireEvent.change(screen.getByRole('textbox', { name: '학교 검색' }), { target: { value: '한국폴리텍대학' } });
+  assert.deepEqual(listIds(), [SCHOOL_ID.kopo]);
+  assert.ok(!markerIds().includes(SCHOOL_ID.kopo));
+  fireEvent.click(screen.getByRole('button', { name: '한국폴리텍대학 방문' }));
+  assert.deepEqual(selected, [SCHOOL_ID.kopo]);
 });
 
 test('마커·목록 방문·TOP 3 리본이 같은 학교 ID를 전달한다', () => {

@@ -116,7 +116,7 @@ test('지도는 5초마다 재조회하여 변경된 순위와 점수를 표시�
 
 test('서버 순위·점수를 학교 디렉터리에 덮어쓰고, 응답에 없는 학교는 0점 공동 최하위로 둔다', () => {
   const views = toMapSchoolViews(SERVER, SCHOOL_ID.hanyang);
-  assert.equal(views.length, REAL_UNIVERSITIES.length, '76개교 모두 지도에 남는다');
+  assert.equal(views.length, REAL_UNIVERSITIES.length, '145개교 모두 학교 목록에 남는다');
   assert.ok(!views.some((school) => school.id === 9999), '배치 좌표가 없는 서버 학교는 빠진다');
   assert.deepEqual(views.slice(0, 3).map((s) => [s.id, s.rank, s.score, s.isTop3]), [
     [SCHOOL_ID.chonnam, 1, 900, true],
