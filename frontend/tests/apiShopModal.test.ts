@@ -42,7 +42,7 @@ function mount(wideQuery?: EventTarget & { matches: boolean }, buy?: () => Promi
     const path = new URL(String(input), 'http://localhost').pathname.replace(/^\/api\/v1/u, '');
     if (path.endsWith('/purchase') && buy) return buy();
     const responses: Record<string, unknown> = { '/users/me': profile,
-      '/map/universities': [{ rank: 1, universityId: 5, name: '서울대학교', logoUrl: null, totalScore: 100, latitude: null, longitude: null }],
+      '/map/universities': [{ rank: 1, universityId: 5, name: '서울대학교', logoUrl: null, totalScore: 100, libraries: [] }],
       '/universities/5': { id: 5, name: '서울대학교', logoUrl: null, totalScore: 100, rank: 1, rankChange: 0,
         memberCount: 1, topDepartments: [], topContributors: [], isMyUniversity: false, isMyAlly: false },
       '/clickers': [], '/items/me/active': null, '/items': [item], '/alliances/me': null, '/rankings/universities': { items: [], myUniversity: null, hasNext: false, page: 0, size: 20, totalCount: 0 } };

@@ -28,7 +28,7 @@ class RedisKeyTest {
         assertThat(RedisKey.RANK_UNIV.of()).isEqualTo("rank:univ");
         assertThat(RedisKey.DIRTY_USER.of()).isEqualTo("dirty:user");
         assertThat(RedisKey.SCORE_USER_ATTACK.of()).isEqualTo("score:user:attack");
-        assertThat(RedisKey.CACHE_MAP_UNIVERSITIES.of()).isEqualTo("cache:map:universities");
+        assertThat(RedisKey.CACHE_MAP_UNIVERSITIES.of()).isEqualTo("cache:map:universities:v2");
     }
 
     @Test
@@ -179,7 +179,7 @@ class RedisKeyTest {
                 "ALLIANCE_SCORE|alliance:%s:score|HASH|PLAIN",
                 // 캐시 (Cache)
                 "CACHE_UNIV_MEMBER_COUNT|cache:univ:%s:member-count|STRING|PLAIN",
-                "CACHE_MAP_UNIVERSITIES|cache:map:universities|STRING|JSON",
+                "CACHE_MAP_UNIVERSITIES|cache:map:universities:v2|STRING|JSON",
                 // 채팅 (Chat)
                 "CHAT_UNIV_CHANNEL|chat:univ:%s|CHANNEL|JSON",
                 "CHAT_ALLIANCE_CHANNEL|chat:alliance:%s|CHANNEL|JSON",

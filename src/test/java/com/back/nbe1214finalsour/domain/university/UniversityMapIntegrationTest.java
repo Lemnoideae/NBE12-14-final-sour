@@ -98,17 +98,11 @@ class UniversityMapIntegrationTest {
         testUniversityIds.add(second.getId());
         testUniversityIds.add(third.getId());
 
-        // 3. 첫 번째 학교에 좌표 설정
-        jdbcTemplate.update(
-                """
-                UPDATE university
-                SET library_lat = ?, library_lng = ?
-                WHERE id = ?
-                """,
-                new BigDecimal("37.123456"),
-                new BigDecimal("127.123456"),
-                first.getId()
-        );
+        // 3. 첫 번째 학교에 도서관 두 곳 등록
+        jdbcTemplate.update("INSERT INTO library (university_id, name, latitude, longitude) VALUES (?, ?, ?, ?)",
+                first.getId(), "첫 도서관", new BigDecimal("37.123456"), new BigDecimal("127.123456"));
+        jdbcTemplate.update("INSERT INTO library (university_id, name, latitude, longitude) VALUES (?, ?, ?, ?)",
+                first.getId(), "둘째 도서관", new BigDecimal("36.123456"), new BigDecimal("128.123456"));
 
         // JPA에 남아 있는 기존 엔티티 정보 초기화
         entityManager.clear();
@@ -142,15 +136,16 @@ class UniversityMapIntegrationTest {
                 .andExpect(jsonPath("$.data[0].rank").value(1))
                 .andExpect(jsonPath("$.data[0].totalScore")
                         .value(3_000_000_000_000L))
-                .andExpect(jsonPath("$.data[0].latitude")
-                        .value(37.123456))
-                .andExpect(jsonPath("$.data[0].longitude")
-                        .value(127.123456))
+                .andExpect(jsonPath("$.data[0].libraries.length()").value(2))
+                .andExpect(jsonPath("$.data[0].libraries[0].latitude").value(37.123456))
+                .andExpect(jsonPath("$.data[0].libraries[0].longitude").value(127.123456))
+                .andExpect(jsonPath("$.data[0].libraries[1].latitude").value(36.123456))
+                .andExpect(jsonPath("$.data[0].libraries[1].longitude").value(128.123456))
                 .andExpect(jsonPath("$.data[1].name")
                         .value("검증B대학교"))
                 .andExpect(jsonPath("$.data[1].rank").value(2))
-                .andExpect(jsonPath("$.data[1].latitude").isEmpty())
-                .andExpect(jsonPath("$.data[1].longitude").isEmpty());
+                .andExpect(jsonPath("$.data[1].libraries").isArray())
+                .andExpect(jsonPath("$.data[1].libraries.length()").value(0));
 
         // 6. Redis에 지도 캐시가 생성되었는지 확인
         UniversityMapResponse[] cached =
@@ -164,6 +159,9 @@ class UniversityMapIntegrationTest {
 
         assertThat(cached[0].name())
                 .isEqualTo("검증A대학교");
+
+        assertThat(cached[0].libraries()).hasSize(2);
+        assertThat(cached[1].libraries()).isEmpty();
 
         assertThat(cached[2].name())
                 .isEqualTo("검증C대학교");
@@ -186,6 +184,7 @@ class UniversityMapIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].name")
-                        .value("검증A대학교"));
+                        .value("검증A대학교"))
+                .andExpect(jsonPath("$.data[0].libraries.length()").value(2));
     }
 }

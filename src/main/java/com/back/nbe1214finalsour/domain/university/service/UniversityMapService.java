@@ -1,6 +1,9 @@
 package com.back.nbe1214finalsour.domain.university.service;
 
 import com.back.nbe1214finalsour.domain.university.dto.UniversityMapResponse;
+import com.back.nbe1214finalsour.domain.university.dto.LibraryCoordinate;
+import com.back.nbe1214finalsour.domain.university.repository.LibraryRepository;
+import com.back.nbe1214finalsour.domain.university.repository.projections.LibraryCacheRow;
 import com.back.nbe1214finalsour.domain.university.entity.University;
 import com.back.nbe1214finalsour.domain.university.repository.UniversityRepository;
 import com.back.nbe1214finalsour.global.redis.RedisHandler;
@@ -25,6 +28,7 @@ public class UniversityMapService {
 
     private final UniversityRankingService rankingService;
     private final UniversityRepository universityRepository;
+    private final LibraryRepository libraryRepository;
     private final RedisHandler redisHandler;
 
     public List<UniversityMapResponse> getUniversities(int limit) {
@@ -84,6 +88,12 @@ public class UniversityMapService {
                                 Function.identity()
                         ));
 
+        // 도서관 좌표도 일괄 조회하여 학교별로 그룹화한다.
+        Map<Long, List<LibraryCoordinate>> libraries = libraryRepository.findAllForCache().stream()
+                .collect(Collectors.groupingBy(LibraryCacheRow::universityId,
+                        Collectors.mapping(row -> new LibraryCoordinate(row.latitude(), row.longitude()),
+                                Collectors.toUnmodifiableList())));
+
         // 4. Redis 순서를 유지하면서 응답 생성
         List<UniversityMapResponse> result = new ArrayList<>();
 
@@ -113,8 +123,7 @@ public class UniversityMapService {
                     university.getName(),
                     university.getLogoUrl(),
                     (long) entry.score(),
-                    university.getLibraryLat(),
-                    university.getLibraryLng()
+                    libraries.getOrDefault(university.getId(), List.of())
             ));
         }
 

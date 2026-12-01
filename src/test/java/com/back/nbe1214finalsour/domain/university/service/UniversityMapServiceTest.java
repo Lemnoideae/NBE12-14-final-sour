@@ -1,6 +1,9 @@
 package com.back.nbe1214finalsour.domain.university.service;
 
 import com.back.nbe1214finalsour.domain.university.dto.UniversityMapResponse;
+import com.back.nbe1214finalsour.domain.university.dto.LibraryCoordinate;
+import com.back.nbe1214finalsour.domain.university.repository.LibraryRepository;
+import com.back.nbe1214finalsour.domain.university.repository.projections.LibraryCacheRow;
 import com.back.nbe1214finalsour.domain.university.entity.University;
 import com.back.nbe1214finalsour.domain.university.repository.UniversityRepository;
 import com.back.nbe1214finalsour.global.redis.RedisHandler;
@@ -35,6 +38,9 @@ class UniversityMapServiceTest {
     private UniversityRepository universityRepository;
 
     @Mock
+    private LibraryRepository libraryRepository;
+
+    @Mock
     private RedisHandler redisHandler;
 
     @InjectMocks
@@ -64,10 +70,11 @@ class UniversityMapServiceTest {
         University seoul = mock(University.class);
         given(seoul.getId()).willReturn(1L);
         given(seoul.getName()).willReturn("서울대학교");
-        given(seoul.getLibraryLat())
-                .willReturn(new BigDecimal("37.123456"));
-        given(seoul.getLibraryLng())
-                .willReturn(new BigDecimal("127.123456"));
+        given(libraryRepository.findAllForCache()).willReturn(List.of(
+                new LibraryCacheRow(1L, new BigDecimal("37.123456"), new BigDecimal("127.123456")),
+                new LibraryCacheRow(1L, new BigDecimal("36.123456"), new BigDecimal("128.123456")),
+                new LibraryCacheRow(3L, new BigDecimal("35.123456"), new BigDecimal("129.123456"))
+        ));
 
         University korea = mock(University.class);
         given(korea.getId()).willReturn(2L);
@@ -100,12 +107,10 @@ class UniversityMapServiceTest {
         assertThat(result.get(0).totalScore())
                 .isEqualTo(1000L);
 
-        assertThat(result.get(0).latitude())
-                .isEqualByComparingTo("37.123456");
-
-        // 좌표가 없는 학교는 null
-        assertThat(result.get(1).latitude()).isNull();
-        assertThat(result.get(1).longitude()).isNull();
+        assertThat(result.get(0).libraries()).containsExactly(
+                new LibraryCoordinate(new BigDecimal("37.123456"), new BigDecimal("127.123456")),
+                new LibraryCoordinate(new BigDecimal("36.123456"), new BigDecimal("128.123456")));
+        assertThat(result.get(1).libraries()).isEmpty();
 
         // 6. 전체 조회 결과를 5초간 캐싱했는지 검증
         verify(redisHandler).setTtl(
@@ -125,15 +130,15 @@ class UniversityMapServiceTest {
         UniversityMapResponse[] cached = {
                 new UniversityMapResponse(
                         1L, 1L, "서울대학교", null,
-                        1000L, null, null
+                        1000L, List.of()
                 ),
                 new UniversityMapResponse(
                         2L, 2L, "고려대학교", null,
-                        900L, null, null
+                        900L, List.of()
                 ),
                 new UniversityMapResponse(
                         3L, 3L, "연세대학교", null,
-                        800L, null, null
+                        800L, List.of()
                 )
         };
 
@@ -157,7 +162,8 @@ class UniversityMapServiceTest {
         // 5. 랭킹과 DB를 다시 조회하지 않았는지 확인
         verifyNoInteractions(
                 rankingService,
-                universityRepository
+                universityRepository,
+                libraryRepository
         );
 
         // 6. 이미 캐시가 있으므로 다시 저장하지 않아야 함

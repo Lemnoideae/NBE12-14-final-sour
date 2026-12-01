@@ -9,7 +9,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.Optional;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -43,8 +43,8 @@ class LibraryBonusCheckerTest {
     }
 
     private void givenLibrary() {
-        given(universityCache.getLibrary(UNIV_ID))
-                .willReturn(Optional.of(new LibraryLocation(LIB_LAT, LIB_LNG)));
+        given(universityCache.getLibraries(UNIV_ID))
+                .willReturn(List.of(new LibraryLocation(LIB_LAT, LIB_LNG)));
     }
 
     // --- 반경 안 ---
@@ -82,6 +82,24 @@ class LibraryBonusCheckerTest {
         assertThat(libraryBonusChecker.isInLibrary(UNIV_ID, LIB_LAT, LIB_LNG + 0.0010)).isTrue();
     }
 
+    @Test
+    @DisplayName("두 번째 도서관의 반경 안에서도 보너스 대상이다")
+    void secondLibraryIsInRange() {
+        given(universityCache.getLibraries(UNIV_ID)).willReturn(List.of(
+                new LibraryLocation(LIB_LAT, LIB_LNG), new LibraryLocation(36.1, 127.2)));
+
+        assertThat(libraryBonusChecker.isInLibrary(UNIV_ID, 36.1, 127.2)).isTrue();
+    }
+
+    @Test
+    @DisplayName("여러 도서관의 반경 밖이면 보너스 대상이 아니다")
+    void outsideAllLibraries() {
+        given(universityCache.getLibraries(UNIV_ID)).willReturn(List.of(
+                new LibraryLocation(LIB_LAT, LIB_LNG), new LibraryLocation(36.1, 127.2)));
+
+        assertThat(libraryBonusChecker.isInLibrary(UNIV_ID, 35.1, 128.2)).isFalse();
+    }
+
     // --- 반경 밖 ---
 
     @Test
@@ -113,7 +131,7 @@ class LibraryBonusCheckerTest {
     @Test
     @DisplayName("학교에 도서관 좌표가 없으면 보너스 대상이 아니다")
     void universityWithoutLibraryIsNotInLibrary() {
-        given(universityCache.getLibrary(UNIV_ID)).willReturn(Optional.empty());
+        given(universityCache.getLibraries(UNIV_ID)).willReturn(List.of());
 
         assertThat(libraryBonusChecker.isInLibrary(UNIV_ID, LIB_LAT, LIB_LNG)).isFalse();
     }
@@ -122,7 +140,7 @@ class LibraryBonusCheckerTest {
     @DisplayName("위치를 보내지 않으면 보너스 대상이 아니고 도서관 좌표도 찾지 않는다")
     void noLocationIsNotInLibrary() {
         assertThat(libraryBonusChecker.isInLibrary(UNIV_ID, null, null)).isFalse();
-        verify(universityCache, never()).getLibrary(anyLong());
+        verify(universityCache, never()).getLibraries(anyLong());
     }
 
     @Test
@@ -130,6 +148,6 @@ class LibraryBonusCheckerTest {
     void partialLocationIsNotInLibrary() {
         assertThat(libraryBonusChecker.isInLibrary(UNIV_ID, LIB_LAT, null)).isFalse();
         assertThat(libraryBonusChecker.isInLibrary(UNIV_ID, null, LIB_LNG)).isFalse();
-        verify(universityCache, never()).getLibrary(anyLong());
+        verify(universityCache, never()).getLibraries(anyLong());
     }
 }

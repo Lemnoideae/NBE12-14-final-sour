@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.back.nbe1214finalsour.IntegrationTest;
 import com.back.nbe1214finalsour.domain.university.entity.University;
+import com.back.nbe1214finalsour.domain.university.entity.Library;
+import com.back.nbe1214finalsour.domain.university.repository.LibraryRepository;
 import com.back.nbe1214finalsour.domain.university.repository.UniversityCache;
 import com.back.nbe1214finalsour.domain.university.repository.UniversityRepository;
 import com.back.nbe1214finalsour.domain.university.dto.LibraryLocation;
@@ -12,7 +14,7 @@ import com.back.nbe1214finalsour.global.exception.BusinessException;
 import com.back.nbe1214finalsour.global.exception.ErrorCode;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
+import java.math.BigDecimal;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,12 +36,17 @@ class UniversityCacheIntegrationTest {
     private UniversityCache universityCache;
     @Autowired
     private UniversityRepository universityRepository;
+    @Autowired
+    private LibraryRepository libraryRepository;
 
     private final List<Long> createdUnivIds = new ArrayList<>();
 
     @AfterEach
     void cleanUp() {
         if (!createdUnivIds.isEmpty()) {
+            for (Long id : createdUnivIds) {
+                libraryRepository.deleteAll(libraryRepository.findByUniversity_IdOrderByIdAsc(id));
+            }
             universityRepository.deleteAllById(createdUnivIds);
             universityCache.load();
         }
@@ -108,7 +115,7 @@ class UniversityCacheIntegrationTest {
         Long yonseiId = universityRepository.findByName("연세대학교").orElseThrow().getId();
 
         // when
-        Optional<LibraryLocation> library = universityCache.getLibrary(yonseiId);
+        List<LibraryLocation> library = universityCache.getLibraries(yonseiId);
 
         // then
         assertThat(library).contains(new LibraryLocation(37.563764, 126.937012));
@@ -118,15 +125,32 @@ class UniversityCacheIntegrationTest {
     @DisplayName("좌표가 있는 DB의 모든 학교는 캐시에서도 같은 좌표를 돌려준다")
     void containsLibraryLocationOfEveryUniversityInDb() {
         // given
-        List<University> located = universityRepository.findAll().stream()
-                .filter(university -> university.getLibraryLat() != null)
-                .toList();
+        var located = libraryRepository.findAllForCache();
 
         // when & then
         assertThat(located).isNotEmpty();
-        assertThat(located).allSatisfy(university ->
-                assertThat(universityCache.getLibrary(university.getId())).contains(new LibraryLocation(
-                        university.getLibraryLat().doubleValue(), university.getLibraryLng().doubleValue())));
+        assertThat(located).allSatisfy(row ->
+                assertThat(universityCache.getLibraries(row.universityId())).contains(new LibraryLocation(
+                        row.latitude().doubleValue(), row.longitude().doubleValue())));
+    }
+
+    @Test
+    @DisplayName("한 학교의 복수 도서관만 불변 목록으로 반환한다")
+    void returnsAllLibrariesOfUniversity() {
+        University added = universityRepository.save(new University("복수도서관테스트대학교"));
+        createdUnivIds.add(added.getId());
+        University other = universityRepository.save(new University("타도서관테스트대학교"));
+        createdUnivIds.add(other.getId());
+        libraryRepository.saveAllAndFlush(List.of(
+                new Library(added, "첫 도서관", new BigDecimal("37.1"), new BigDecimal("127.1")),
+                new Library(added, "두 번째 도서관", new BigDecimal("36.1"), new BigDecimal("127.2")),
+                new Library(other, "다른 학교 도서관", new BigDecimal("35.1"), new BigDecimal("128.1"))));
+        universityCache.load();
+
+        List<LibraryLocation> libraries = universityCache.getLibraries(added.getId());
+        assertThat(libraries).containsExactly(new LibraryLocation(37.1, 127.1), new LibraryLocation(36.1, 127.2));
+        assertThatThrownBy(libraries::clear).isInstanceOf(UnsupportedOperationException.class);
+        assertThat(universityCache.getLibraries(other.getId())).containsExactly(new LibraryLocation(35.1, 128.1));
     }
 
     @Test
@@ -138,7 +162,7 @@ class UniversityCacheIntegrationTest {
         universityCache.load();
 
         // when
-        Optional<LibraryLocation> library = universityCache.getLibrary(added.getId());
+        List<LibraryLocation> library = universityCache.getLibraries(added.getId());
 
         // then
         assertThat(library).isEmpty();
@@ -147,7 +171,7 @@ class UniversityCacheIntegrationTest {
     @Test
     @DisplayName("없는 학교 ID로 도서관 좌표를 찾으면 UNIV_NOT_FOUND를 던진다")
     void throwsWhenLibraryOfUnknownUniversityIsRequested() {
-        assertThatThrownBy(() -> universityCache.getLibrary(UNKNOWN_UNIV_ID))
+        assertThatThrownBy(() -> universityCache.getLibraries(UNKNOWN_UNIV_ID))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.UNIV_NOT_FOUND);

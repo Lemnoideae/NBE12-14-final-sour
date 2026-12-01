@@ -49,7 +49,7 @@ const ME: MyInfo = {
 };
 const entry = (rank: number, universityId: number, totalScore: number, logoUrl: string | null = null): MapUniversity => ({
   rank, universityId, name: REAL_UNIVERSITIES.find((u) => u.id === universityId)?.name ?? `서버학교${universityId}`,
-  logoUrl, totalScore, latitude: null, longitude: null,
+  logoUrl, totalScore, libraries: [],
 });
 // Ties share rank 2; the server's 1st place is not the mock's; 9999 has no directory row.
 const SERVER: MapUniversity[] = [
@@ -335,8 +335,10 @@ test('지도 조회가 실패하면 서버 문구와 다시 시도를 보이고,
 test('계약 센서: 지도 DTO 필드와 경로·상한이 백엔드와 같고, 지도 화면은 모드별 훅을 쓴다', () => {
   const root = new URL('../../src/main/java/com/back/nbe1214finalsour/domain/university/', import.meta.url);
   const dto = readJava(new URL('dto/UniversityMapResponse.java', root));
-  const fields = [...dto.matchAll(/^\s+(?:long|String|BigDecimal)\s+(\w+)/gm)].map((match) => match[1]);
-  assert.deepEqual(fields, ['rank', 'universityId', 'name', 'logoUrl', 'totalScore', 'latitude', 'longitude']);
+  const fields = [...dto.matchAll(/^\s+(?:long|String|List<LibraryCoordinate>)\s+(\w+)/gm)].map((match) => match[1]);
+  assert.deepEqual(fields, ['rank', 'universityId', 'name', 'logoUrl', 'totalScore', 'libraries']);
+  const coordinate = readJava(new URL('dto/LibraryCoordinate.java', root));
+  assert.deepEqual([...coordinate.matchAll(/BigDecimal\s+(\w+)/g)].map((match) => match[1]), ['latitude', 'longitude']);
   const controller = readJava(new URL('controller/UniversityMapController.java', root));
   assert.match(controller, /@RequestMapping\("\/api\/v1\/map"\)/);
   assert.match(controller, /@GetMapping\("\/universities"\)/);

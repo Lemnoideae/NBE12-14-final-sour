@@ -76,7 +76,7 @@ export function useApiCampusClicks(): CampusClicks {
   const [libraryState, setLibraryState] = useState<{ value: NonNullable<LibraryClickControl['lastResult']>; epoch: number } | null>(null);
   const map = useMapUniversities({ enabled: locationSnapshot.enabled && userId !== undefined, poll: false });
   const school = map.data?.find((entry) => entry.universityId === me?.university.id);
-  const proximity = libraryProximity(locationSnapshot.coordinates, school);
+  const proximity = libraryProximity(locationSnapshot.coordinates, school?.libraries);
   // The server's library answer for the current location; null once the location stops or changes.
   const libraryResult = locationSnapshot.status === 'ready' && libraryState?.epoch === locationSnapshot.epoch ? libraryState.value : null;
   const display = selectLibraryDisplay(locationSnapshot.enabled, locationSnapshot.status === 'ready', proximity, libraryResult);
