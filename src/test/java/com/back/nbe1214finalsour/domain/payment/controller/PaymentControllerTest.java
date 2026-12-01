@@ -511,4 +511,33 @@ class PaymentControllerTest {
                 .andExpect(jsonPath("$.data.hasNext").value(false));
         then(paymentService).should().getMyPayments(1L, 0, 20);
     }
+
+
+    // 범위를 벗어난 page·size와 오류가 나야 하는 파라미터. 경계 바로 바깥 값 (page 0 이상, size 1~100)
+    static Stream<Arguments> invalidPageRequests() {
+        return Stream.of(
+                arguments("page -1", "-1", "20", "page"),
+                arguments("size 0", "0", "0", "size"),
+                arguments("size 101", "0", "101", "size"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidPageRequests")
+    @DisplayName("page가 음수거나 size가 1~100 밖이면 400 COMMON_INVALID_INPUT과 그 파라미터 오류를 응답하고 조회하지 않는다")
+    void getMyPaymentsRejectsOutOfRangePage(String caseName, String page, String size, String expectedField) throws Exception {
+        // given: 스텁이 없다
+
+        // when
+        ResultActions result = mockMvc.perform(get("/api/v1/payments/me")
+                .param("page", page)
+                .param("size", size)
+                .header(HttpHeaders.AUTHORIZATION, bearerToken()));
+
+        // then
+        result.andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"))
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].field").value(expectedField));
+        then(paymentService).shouldHaveNoInteractions();
+    }
 }
