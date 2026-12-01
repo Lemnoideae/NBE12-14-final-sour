@@ -1,6 +1,8 @@
 package com.back.nbe1214finalsour.domain.payment.repository;
 
 import com.back.nbe1214finalsour.domain.payment.entity.Payment;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -109,4 +111,7 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
                AND updated_at < :before
             """, nativeQuery = true)
     List<Payment> findInProgressUpdatedBefore(@Param("before") OffsetDateTime before);
+
+    @Query("SELECT p FROM Payment p WHERE 1 = 0")
+    Page<Payment> findByUserIdOrderByCreatedAtDescIdDesc(Long userId, Pageable pageable);
 }
