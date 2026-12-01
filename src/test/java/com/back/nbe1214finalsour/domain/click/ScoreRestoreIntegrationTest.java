@@ -177,19 +177,49 @@ class ScoreRestoreIntegrationTest {
     }
 
     @Test
-    @DisplayName("준비 표시만 없고 점수가 남아 있으면 덮어쓰지 않고 표시만 남긴다")
-    void onlyMarksReadyWhenScoresStillExist() {
+    @DisplayName("준비 표시만 없고 점수가 남아 있으면 기존 점수를 보존하고 누락된 순위를 채운다")
+    void preservesScoresAndInitializesMissingRanksWhenReadyMarkerIsAbsent() {
         // given: 첫 배포처럼 Redis 점수는 있고 표시 키만 없다. Redis 값이 DB보다 앞서 있다
         University university = universityRepository.saveAndFlush(new University("복구첫배포대학교"));
         jdbcTemplate.update("update university set total_score = 1000 where id = ?", university.getId());
         redis.opsForZSet().add(RedisKey.RANK_UNIV.of(), id(university), 1500);
+        Department department = departmentRepository.saveAndFlush(new Department(university, "복구신규학과"));
 
         // when
         runScheduler();
 
         // then
         assertThat(redis.opsForZSet().score(RedisKey.RANK_UNIV.of(), id(university))).isEqualTo(1500.0);
+        assertThat(redis.opsForZSet().score(RedisKey.RANK_DEPT.of(university.getId()), id(department))).isEqualTo(0.0);
         assertThat(scoreRestoreService.isReady()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Redis가 준비된 상태에서 신규 학교와 학과만 채우고 기존 점수는 보존한다")
+    void initializesMissingRanksWithoutOverwritingExistingScores() {
+        University existing = universityRepository.saveAndFlush(new University("기존랭킹대학교"));
+        Department existingDept = departmentRepository.saveAndFlush(new Department(existing, "기존학과"));
+        Department newDept = departmentRepository.saveAndFlush(new Department(existing, "신규학과"));
+        University added = universityRepository.saveAndFlush(new University("신규랭킹대학교"));
+        Department addedDept = departmentRepository.saveAndFlush(new Department(added, "신규학과"));
+        University hidden = universityRepository.saveAndFlush(new University("신규숨김랭킹대학교"));
+        jdbcTemplate.update("update university set hidden = true where id = ?", hidden.getId());
+
+        redis.opsForValue().set(RedisKey.REDIS_READY.of(), "ready");
+        redis.opsForZSet().add(RedisKey.RANK_UNIV.of(), id(existing), 1500);
+        redis.opsForZSet().add(RedisKey.RANK_DEPT.of(existing.getId()), id(existingDept), 300);
+
+        runScheduler();
+        runScheduler();
+
+        assertThat(redis.opsForZSet().score(RedisKey.RANK_UNIV.of(), id(existing))).isEqualTo(1500.0);
+        assertThat(redis.opsForZSet().score(RedisKey.RANK_DEPT.of(existing.getId()), id(existingDept))).isEqualTo(300.0);
+        assertThat(redis.opsForZSet().score(RedisKey.RANK_UNIV.of(), id(added))).isEqualTo(0.0);
+        assertThat(redis.opsForZSet().score(RedisKey.RANK_DEPT.of(existing.getId()), id(newDept))).isEqualTo(0.0);
+        assertThat(redis.opsForZSet().score(RedisKey.RANK_DEPT.of(added.getId()), id(addedDept))).isEqualTo(0.0);
+        assertThat(redis.opsForZSet().score(RedisKey.RANK_UNIV_HIDDEN.of(), id(hidden))).isEqualTo(0.0);
+        assertThat(redis.opsForZSet().score(RedisKey.RANK_UNIV.of(), id(hidden))).isNull();
+        assertThat(redis.opsForValue().get(RedisKey.REDIS_READY.of())).isEqualTo("ready");
     }
 
     @Test
