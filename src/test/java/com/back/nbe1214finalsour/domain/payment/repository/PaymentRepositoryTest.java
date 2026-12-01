@@ -459,6 +459,21 @@ class PaymentRepositoryTest {
         assertThat(found).isEmpty();
     }
 
+    @Test
+    @DisplayName("취소된 주문을 읽으면 DB의 취소 시각이 엔티티에 담긴다")
+    void readsCanceledAtOfCanceledOrder() {
+        // given
+        Payment payment = paymentRepository.saveAndFlush(Payment.ready(userId, ChargeAmount.KRW_5000));
+        forceStatus(payment.getId(), PaymentStatus.CANCELED); // canceled_at = now()도 같이 채움
+        entityManager.clear(); // JDBC로 바꾼 값을 모르는 엔티티를 컨텍스트에 남기지 않음
+
+        // when
+        Payment found = paymentRepository.findById(payment.getId()).orElseThrow();
+
+        // then
+        assertThat(found.getCanceledAt()).isNotNull();
+    }
+
 
     // 트리거가 채운 updated_at을 읽는다. UPDATE로 바꾸면 트리거가 now()로 덮어써서, 시각을 바꾸지 않고 읽은 값으로 기준을 정한다
     private OffsetDateTime updatedAtOf(Long paymentId) {

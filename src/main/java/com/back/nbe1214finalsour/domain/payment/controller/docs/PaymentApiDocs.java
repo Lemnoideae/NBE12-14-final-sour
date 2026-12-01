@@ -61,7 +61,7 @@ public interface PaymentApiDocs {
 
                     - paymentKey·orderId·amount: successUrl 쿼리의 값을 그대로 보낸다. amount는 서버에 저장된 주문 금액과 같아야 한다
                     - 200: 승인·충전 완료. 같은 요청을 다시 보내면(성공 페이지 새로고침 등) 충전하지 않고 같은 결과를 응답한다
-                    - 202: 토스 응답이 늦거나 결과를 알 수 없어 확인 중이다. 충전 여부는 잠시 후 충전 내역에서 확인하도록 안내한다
+                    - 202: 토스 응답이 늦거나 결과를 알 수 없어 확인 중이다. 결과는 결제 상태 조회(GET /api/v1/payments/{orderId})로 확인한다
                     - 400 PAY_CONFIRM_FAILED: 토스가 거절했다(한도초과 등). data.tossMessage를 사용자에게 보여 준다
                     """)
     @ApiResponses({
@@ -81,4 +81,23 @@ public interface PaymentApiDocs {
                     description = PaymentErrorDocs.CONFIRM_SERVER_ERROR)
     })
     ApiResponse<?> confirm(AuthUser user, PaymentConfirmRequest request, HttpServletResponse response);
+
+    @Operation(
+            summary = "결제 상태 조회",
+            description = """
+                    본인 주문 하나의 현재 상태를 조회한다. 결제 승인이 202(확인 중)로 끝났을 때 이 API로 결과를 확인한다.
+
+                    - status: READY(결제 전) / IN_PROGRESS(확인 중) / DONE(충전 완료) / ABORTED(실패) / EXPIRED(만료) / CANCELED(취소)
+                    - IN_PROGRESS는 서버가 토스에 확인해 확정한다. IN_PROGRESS가 된 뒤 보통 3분 안에 DONE 또는 ABORTED로 바뀐다
+                    - method·approvedAt은 DONE·CANCELED일 때, canceledAt은 CANCELED일 때, failCode·failMessage는 ABORTED일 때만 값이 있다
+                    - 시각은 KST(+09:00)
+                    """)
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
+                    description = PaymentErrorDocs.UNAUTHORIZED),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+                    description = PaymentErrorDocs.STATUS_NOT_FOUND)
+    })
+    ApiResponse<PaymentStatusResponse> getPayment(AuthUser user, String orderId);
 }

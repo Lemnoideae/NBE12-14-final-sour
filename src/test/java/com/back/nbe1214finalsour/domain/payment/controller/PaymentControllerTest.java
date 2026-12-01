@@ -1,15 +1,5 @@
 package com.back.nbe1214finalsour.domain.payment.controller;
 
-import static org.hamcrest.Matchers.nullValue;
-import static org.junit.jupiter.params.provider.Arguments.arguments;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.BDDMockito.given;
-import static org.mockito.BDDMockito.then;
-import static org.mockito.BDDMockito.willThrow;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
 import com.back.nbe1214finalsour.domain.payment.entity.ChargeAmount;
 import com.back.nbe1214finalsour.domain.payment.entity.Payment;
 import com.back.nbe1214finalsour.domain.payment.entity.PaymentStatus;
@@ -19,18 +9,9 @@ import com.back.nbe1214finalsour.domain.payment.service.PaymentService;
 import com.back.nbe1214finalsour.global.exception.BusinessException;
 import com.back.nbe1214finalsour.global.exception.ErrorCode;
 import com.back.nbe1214finalsour.global.exception.GlobalExceptionHandler;
-import com.back.nbe1214finalsour.global.security.ApiAccessDeniedHandler;
-import com.back.nbe1214finalsour.global.security.ApiAuthenticationEntryPoint;
-import com.back.nbe1214finalsour.global.security.ApiResponseWriter;
-import com.back.nbe1214finalsour.global.security.AuthUser;
-import com.back.nbe1214finalsour.global.security.CorsConfig;
-import com.back.nbe1214finalsour.global.security.LoginSessionStore;
-import com.back.nbe1214finalsour.global.security.Role;
-import com.back.nbe1214finalsour.global.security.SecurityConfig;
+import com.back.nbe1214finalsour.global.security.*;
 import com.back.nbe1214finalsour.global.security.jwt.JwtProvider;
 import org.junit.jupiter.api.DisplayName;
-import java.time.OffsetDateTime;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -44,6 +25,18 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+
+import java.time.OffsetDateTime;
+import java.util.stream.Stream;
+
+import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 @WebMvcTest(PaymentController.class)
 @Import({
@@ -408,6 +401,53 @@ class PaymentControllerTest {
         // then
         result.andExpect(status().is(errorCode.getStatus().value()))
                 .andExpect(jsonPath("$.code").value(errorCode.getCode()))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("결제 상태를 조회하면 200과 주문 정보·상태·결제수단·KST 승인 시각을 응답한다")
+    void getPaymentReturns200WithStatus() throws Exception {
+        // given: 승인된 주문. 승인 시각을 일부러 UTC로 준다. 응답은 KST(+09:00)로 바뀌어야 한다
+        Payment done = mock(Payment.class);
+        given(done.getOrderId()).willReturn(ORDER_ID);
+        given(done.getOrderName()).willReturn("크레딧 5,000");
+        given(done.getAmount()).willReturn(5_000L);
+        given(done.getStatus()).willReturn(PaymentStatus.DONE);
+        given(done.getMethod()).willReturn("간편결제");
+        given(done.getApprovedAt()).willReturn(OffsetDateTime.parse("2026-11-28T10:03:10Z"));
+        given(paymentService.getMyPayment(1L, ORDER_ID)).willReturn(done);
+
+        // when
+        ResultActions result = mockMvc.perform(get("/api/v1/payments/" + ORDER_ID)
+                .header(HttpHeaders.AUTHORIZATION, bearerToken()));
+
+        // then
+        result.andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("SUCCESS"))
+                .andExpect(jsonPath("$.data.orderId").value(ORDER_ID))
+                .andExpect(jsonPath("$.data.orderName").value("크레딧 5,000"))
+                .andExpect(jsonPath("$.data.amount").value(5000))
+                .andExpect(jsonPath("$.data.status").value("DONE"))
+                .andExpect(jsonPath("$.data.method").value("간편결제"))
+                .andExpect(jsonPath("$.data.approvedAt").value("2026-11-28T19:03:10+09:00"))
+                .andExpect(jsonPath("$.data.canceledAt").value(nullValue()))
+                .andExpect(jsonPath("$.data.failCode").value(nullValue()))
+                .andExpect(jsonPath("$.data.failMessage").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("주문이 없거나 남의 주문이면 404 PAY_ORDER_NOT_FOUND를 응답한다")
+    void getPaymentReturns404WhenNotFound() throws Exception {
+        // given: 서비스가 주문을 찾지 못했다 (주문이 없거나 남의 주문. 서비스는 둘을 같은 예외로 던진다)
+        given(paymentService.getMyPayment(1L, ORDER_ID)).willThrow(new BusinessException(ErrorCode.PAY_ORDER_NOT_FOUND));
+
+        // when
+        ResultActions result = mockMvc.perform(get("/api/v1/payments/" + ORDER_ID)
+                .header(HttpHeaders.AUTHORIZATION, bearerToken()));
+
+        // then
+        result.andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PAY_ORDER_NOT_FOUND"))
                 .andExpect(jsonPath("$.data").value(nullValue()));
     }
 }

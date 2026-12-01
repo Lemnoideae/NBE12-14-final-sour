@@ -1,21 +1,11 @@
 package com.back.nbe1214finalsour.global.security;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
 import com.back.nbe1214finalsour.global.exception.GlobalExceptionHandler;
 import com.back.nbe1214finalsour.global.response.ApiResponse;
 import com.back.nbe1214finalsour.global.security.jwt.JwtProperties;
 import com.back.nbe1214finalsour.global.security.jwt.JwtProvider;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
-import java.nio.charset.StandardCharsets;
-import java.time.Instant;
-import java.util.Date;
-import java.util.List;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,6 +22,17 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Date;
+import java.util.List;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * URL 권한 규칙이 API 명세서 §2 표의 인증 표기와 같은지 확인한다 (회원 MVP 계획 §4-5, 단계 9).
@@ -238,6 +239,8 @@ class UrlAuthorizationRulesTest {
                 new Row(HttpMethod.POST, "/api/v1/payments/fail", Auth.REQUIRED),
                 // 결제 승인 (추가 명세 §3-10). 로그인 필요
                 new Row(HttpMethod.POST, "/api/v1/payments/confirm", Auth.REQUIRED),
+                // 결제 상태 조회 (추가 명세 §3-10). 로그인 필요, 본인 주문만
+                new Row(HttpMethod.GET, "/api/v1/payments/b6f1e2d3-8a7c-4b5e-9f0a-1c2d3e4f5a6b", Auth.REQUIRED),
                 // 같은 경로라도 공개된 메서드만 공개
                 new Row(HttpMethod.POST, "/api/v1/clickers", Auth.REQUIRED),
                 new Row(HttpMethod.GET, "/api/v1/auth/login", Auth.REQUIRED),
