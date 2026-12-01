@@ -1542,17 +1542,6 @@ export const REAL_UNIVERSITIES: UniversityItem[] = [
     score: 0,
   },
   {
-    id: SCHOOL_ID.kentech,
-    name: '한국에너지공과대학교',
-    shortName: '켄텍',
-    firstSyllable: '켄',
-    badgeColor: '#047857',
-    region: '전라',
-    filterRegion: '호남',
-    city: '나주',
-    score: 0,
-  },
-  {
     id: SCHOOL_ID.knsu,
     name: '한국체육대학교',
     shortName: '한국체육대',

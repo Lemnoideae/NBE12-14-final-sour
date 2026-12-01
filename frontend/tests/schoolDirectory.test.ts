@@ -55,7 +55,7 @@ test('기존 학교의 지도 배치를 유지하고 신규 학교는 목록에 
   assert.deepEqual(legacySchools.map(school => school.id).filter((id) => !NATIONAL_PLACEMENTS[id]), []);
   const chungcheong = legacySchools.filter((school) => school.filterRegion === '충청').map((school) => school.id);
   assert.equal(chungcheong.length, 24);
-  assert.equal(additionalSchools.length, 69);
+  assert.equal(additionalSchools.length, 68);
   assert.ok(additionalSchools.every(school => !NATIONAL_PLACEMENTS[school.id] && !CHUNGCHEONG_PLACEMENTS[school.id]));
   const views = getSchoolViews();
   assert.ok(additionalSchools.every(school => getSchoolById(views, school.id)?.score === 0));
@@ -197,7 +197,7 @@ test('권역 학교 수는 데이터에서 계산된다', () => {
 
 test('검색은 권역 필터 뒤에 이름·약칭·도시로 찾고 순위 순서를 지킨다', () => {
   const views = getSchoolViews();
-  assert.equal(filterSchools(views, '전체', '').length, 145);
+  assert.equal(filterSchools(views, '전체', '').length, 144);
   assert.equal(filterSchools(views, '충청', '').length, 28);
   assert.deepEqual(filterSchools(views, '전체', '  KAIST ').map((school) => school.id), [SCHOOL_ID.kaist]);
   assert.ok(filterSchools(views, '수도권', '한양').some((school) => school.id === SCHOOL_ID.hanyang));
@@ -211,6 +211,6 @@ test('로고 자산이 없는 학교는 모두 임시 배지 상태로 표시된
   const views = getSchoolViews();
   const placeholders = views.filter((school) => school.logoStatus === 'placeholder').length;
   assert.equal(placeholders, views.length - Object.keys(SCHOOL_LOGO_ASSETS).length);
-  assert.equal(placeholders, 145);
+  assert.equal(placeholders, 144);
   assert.equal(schoolLogoStatus(999_999), 'placeholder');
 });

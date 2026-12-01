@@ -18,7 +18,7 @@ function publicSeedRows() {
   const hiddenSql = readFileSync(new URL('../../src/main/resources/db/migration/V14__add_hidden_operator_university.sql', import.meta.url), 'utf8');
   assert.match(hiddenSql, /INSERT INTO university \(name, hidden\) VALUES \('와플대학교', true\)/);
   assert.equal(original.length, 76);
-  assert.equal(additional.length, 69);
+  assert.equal(additional.length, 68);
   return [...original.map((name, index) => ({ id: index + 1, name })),
     ...additional.map((name, index) => ({ id: original.length + 2 + index, name }))];
 }

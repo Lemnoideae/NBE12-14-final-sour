@@ -156,7 +156,7 @@ test('검색은 결과 수를 갱신하고 결과가 없으면 안내와 지우�
   const status = screen.getByRole('status');
   assert.match(status.textContent ?? '', /‘없는학교’에 맞는 학교가 없습니다/);
   fireEvent.click(within(status).getByRole('button', { name: '검색어 지우기' }));
-  assert.equal(resultCount(), '145개교');
+  assert.equal(resultCount(), '144개교');
   assert.equal((input as HTMLInputElement).value, '');
 });
 

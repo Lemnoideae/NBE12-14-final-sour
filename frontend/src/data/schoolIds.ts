@@ -138,16 +138,15 @@ export const SCHOOL_ID = {
   ptu: 134, // 평택대학교
   tu_korea: 135, // 한국공학대학교
   bible: 136, // 한국성서대학교
-  kentech: 137, // 한국에너지공과대학교
-  knsu: 138, // 한국체육대학교
-  handong: 139, // 한동대학교
-  hansung: 140, // 한성대학교
-  hansei: 141, // 한세대학교
-  uhs: 142, // 협성대학교
-  honam: 143, // 호남대학교
-  howon: 144, // 호원대학교
-  hongik: 145, // 홍익대학교
-  kopo: 146, // 한국폴리텍대학
+  knsu: 137, // 한국체육대학교
+  handong: 138, // 한동대학교
+  hansung: 139, // 한성대학교
+  hansei: 140, // 한세대학교
+  uhs: 141, // 협성대학교
+  honam: 142, // 호남대학교
+  howon: 143, // 호원대학교
+  hongik: 144, // 홍익대학교
+  kopo: 145, // 한국폴리텍대학
 } as const;
 
 /** A backend university ID (university.id). */
