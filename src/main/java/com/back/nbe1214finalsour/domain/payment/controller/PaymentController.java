@@ -66,11 +66,14 @@ public class PaymentController implements PaymentApiDocs {
         return ApiResponse.ok(new PaymentConfirmResponse(result));
     }
 
+    // 결제 상태 조회. 승인이 202(확인 중)로 끝나면 프론트가 이 API로 결과를 확인한다
+    // 없거나 남의 주문이면 서비스가 404 PAY_ORDER_NOT_FOUND를 던진다
     @GetMapping("/{orderId}")
-    public ApiResponse<?> getPayment(
+    public ApiResponse<PaymentStatusResponse> getPayment(
             @AuthenticationPrincipal AuthUser user,
             @PathVariable String orderId
     ) {
-        return null;
+        Payment payment = paymentService.getMyPayment(user.userId(), orderId);
+        return ApiResponse.ok(new PaymentStatusResponse(payment));
     }
 }
