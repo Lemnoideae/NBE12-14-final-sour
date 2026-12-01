@@ -761,6 +761,21 @@
 .game-map-row-details p { color: #672b14; }
 .game-map-row-visit { margin: 0 .5rem .5rem 0; }
 .game-map-row-visit[aria-disabled='true'] { color: #5c4631; cursor: not-allowed; }
+.game-map-action-bar { container: map-actions / inline-size; padding: .1875rem .5rem; background: #fdf5df; border-top: 2px solid #261608; color: #261608; font-size: var(--desktop-text-small, .8125rem); line-height: 1.15; }
+.game-map-action-instructions { display: grid; grid-template-columns: minmax(0, 1fr); }
+@container map-actions (min-width: 28rem) {
+  .game-map-action-instructions { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: .5rem; }
+}
+.game-map-action-selection { display: flex; align-items: center; gap: .25rem; min-inline-size: 0; }
+.game-map-action-school { flex: 1; min-inline-size: 0; }
+.game-map-action-school strong, .game-map-action-school small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-map-action-school strong { font-size: var(--desktop-text, .9375rem); }
+.game-map-action-school small { font-size: inherit; }
+.game-map-action-school.is-blocked .game-map-action-school-summary { display: flex; gap: .25rem; align-items: baseline; }
+.game-map-action-school.is-blocked strong { flex: 1; min-inline-size: 0; }
+.game-map-action-school.is-blocked small { flex: 0 1 auto; max-inline-size: 60%; }
+.game-map-action-bar .game-map-row-visit { margin: 0; }
+.game-map-action-bar p { margin: 0; }
 .game-workspace-action, .game-profile-trigger {
   min-block-size: 44px;
   padding: .25rem .625rem;
@@ -1024,8 +1039,36 @@
 @keyframes game-hall-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes game-hall-fade-out { from { opacity: 1; } to { opacity: 0; } }
 
+/* Mobile-only chrome collapses without removing the bottom navigation. */
+.game-mobile-map-search { display: grid; grid-template-rows: 1fr; flex: none; }
+.game-mobile-map-search[data-hidden='true'] { grid-template-rows: 0fr; }
+.game-mobile-map-search-inner { min-height: 0; overflow: hidden; }
+.game-mobile-map-search[data-hidden='true'] .game-mobile-map-search-inner { opacity: 0; translate: 0 -100%; }
+.game-mobile-map-sheet-slot[data-hidden='true'] { height: 86px; }
+.game-mobile-map-list-content { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
+.game-mobile-map-sheet-slot[data-hidden='true'] .game-mobile-map-list-content { opacity: 0; translate: 0 100%; }
+.game-mobile-map-show { position: absolute; z-index: 50; top: .5rem; left: .5rem; min-height: 44px; display: flex; align-items: center; gap: .25rem; padding: .25rem .5rem; border: 2px solid #261608; background: #fdf5df; color: #261608; font-weight: 700; }
+@media (orientation: landscape) and (max-height: 30rem) { .game-mobile-map-show { position: fixed; top: 10rem; left: .5rem; } }
+@media (prefers-reduced-motion: no-preference) {
+  .game-mobile-map-search { transition: grid-template-rows 250ms ease-in-out; }
+  .game-mobile-map-search-inner, .game-mobile-map-list-content { transition: opacity 250ms ease-in-out, translate 250ms ease-in-out; }
+  .game-mobile-map-sheet-slot { transition: height 250ms ease-in-out; }
+  .game-mobile-map-show { animation: game-mobile-map-show 250ms ease-in-out; }
+}
+@media (prefers-reduced-motion: reduce) { .game-mobile-map-sheet-slot > [data-testid='school-list-sheet'] { transition: none; } }
+@keyframes game-mobile-map-show { 0% { opacity: 0; pointer-events: none; } 99% { pointer-events: none; } 100% { opacity: 1; pointer-events: auto; } }
+
 /* The map itself keeps its sea background; only the workspace shell behind short lists changes. */
 [data-desktop-game] .game-map-frame[data-phone-shell='embedded'] { background: #fdf5df; }
+.game-map-panel-viewport {
+  flex: 1 100 calc(100cqw * 466 / 382);
+  min-block-size: min(260px, 100cqw * 466 / 382);
+  max-block-size: calc(100cqw * 466 / 336);
+  container-type: size;
+}
+.game-map-panel-area { block-size: 100cqh; inline-size: min(100cqw, 100cqh * 382 / 466); margin-inline: auto; }
+/* Grow the list to its cap before giving the map more than its original aspect height. */
+.game-map-panel-viewport + .game-map-list { flex: 10000 1 8.5rem; min-block-size: 5.375rem; }
 [data-desktop-game] .game-map-regions {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1073,6 +1116,12 @@
 .game-map-regions--disclosure > button { min-block-size: 44px; }
 [data-desktop-game] .game-map-regions--disclosure { padding-block-start: .125rem; }
 [data-desktop-game] .game-map-regions--disclosure > button { min-block-size: 0; }
+@media (max-height: 56.25rem) {
+  @container (min-width: 17rem) {
+    [data-desktop-game] .game-map-regions { grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: minmax(1.75rem, auto); gap: .125rem; }
+    [data-desktop-game] .game-map-regions > button:first-child { grid-area: auto; }
+  }
+}
 .game-map-regions.game-map-regions--disclosure[hidden] { display: none; }
 .game-map-cluster-label { font-size: .8125rem; line-height: 1; white-space: nowrap; }
 [data-cluster-region='충남·대전'] .game-map-cluster-label { font-size: .75rem; letter-spacing: -.04em; }

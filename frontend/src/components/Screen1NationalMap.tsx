@@ -162,10 +162,10 @@ export const Screen1NationalMap: React.FC<Screen1NationalMapProps> = ({
         </div>
         </MapLayer>
         {workspace ? (
-          <WorkspaceMapPins key={region} pins={pins} hint={hint} selectedId={selectedSchoolId} onSelect={onSelectSchool}
+          <WorkspaceMapPins key={region} pins={pins} selectedId={selectedSchoolId} onSelect={onSelectSchool}
             onVisit={viewport ? onVisitSchool : undefined} />
         ) : (
-          <div className={`absolute bottom-2 z-25 pointer-events-none ${
+          <div data-map-overlay className={`absolute bottom-2 z-25 pointer-events-none ${
             serviceLayout && isNational ? 'game-map-national-hint right-2' : 'left-1/2 -translate-x-1/2'
           }`}>
             <div className="rpg-box px-2.5 py-1 bg-[#fdf5df]/95 border-2 border-[#261608] shadow-[2px_2px_0px_#261608] flex items-center gap-1.5 whitespace-nowrap animate-pulse">
