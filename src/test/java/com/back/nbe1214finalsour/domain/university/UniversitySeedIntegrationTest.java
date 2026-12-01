@@ -22,7 +22,7 @@ class UniversitySeedIntegrationTest {
     private UniversityCache universityCache;
 
     @Test
-    @DisplayName("Flyway가 공개 학교 76개와 학과 6696개, 숨김 학교 1개와 학과 1개를 등록한다")
+    @DisplayName("Flyway가 공개 학교 144개와 학과 11305개, 숨김 학교 1개와 학과 1개를 등록한다")
     void expectedSeedCounts() {
         Long publicUniversityCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM university WHERE NOT hidden", Long.class);
@@ -37,8 +37,8 @@ class UniversitySeedIntegrationTest {
                 WHERE u.hidden
                 """, Long.class);
 
-        assertThat(publicUniversityCount).isEqualTo(76L);
-        assertThat(publicDepartmentCount).isEqualTo(6696L);
+        assertThat(publicUniversityCount).isEqualTo(144L);
+        assertThat(publicDepartmentCount).isEqualTo(11305L);
         assertThat(hiddenUniversityCount).isEqualTo(1L);
         assertThat(hiddenDepartmentCount).isEqualTo(1L);
     }

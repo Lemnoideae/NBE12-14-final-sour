@@ -16,6 +16,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.concurrent.TimeUnit;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -50,8 +52,13 @@ class UniversityRankingIntegrationTest {
 
         String key = RedisKey.RANK_UNIV.of();
 
+        // 공용 Redis에는 다른 테스트가 복구한 시드 대학의 랭킹이 남아 있을 수 있다.
+        byte[] originalRanking = redis.dump(key);
+        Long originalTtl = redis.getExpire(key, TimeUnit.MILLISECONDS);
+
         try {
-            // 2. Redis에 학교별 점수 저장
+            redis.delete(key);
+            // 2. Redis에 테스트 학교 3개의 점수만 저장
             redis.opsForZSet().add(
                     key, first.getId().toString(), 5000.0);
             redis.opsForZSet().add(
@@ -104,13 +111,12 @@ class UniversityRankingIntegrationTest {
                             .value(3000));
 
         } finally {
-            // 6. 테스트에서 넣은 Redis 데이터만 제거
-            redis.opsForZSet().remove(
-                    key,
-                    first.getId().toString(),
-                    second.getId().toString(),
-                    third.getId().toString()
-            );
+            // 6. 테스트 랭킹을 제거하고 기존 랭킹을 복원한다.
+            redis.delete(key);
+            if (originalRanking != null) {
+                long ttl = originalTtl == null || originalTtl < 0 ? 0 : originalTtl;
+                redis.restore(key, originalRanking, ttl, TimeUnit.MILLISECONDS, true);
+            }
         }
     }
 }

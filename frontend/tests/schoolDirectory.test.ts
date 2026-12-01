@@ -27,10 +27,12 @@ import {
 } from '../src/data/schoolMapLayout.ts';
 
 // Plan: docs/261108-1930-m1_school_map_data_plan.md. These tests pin the M1 data invariants:
-// one ID per school, map positions for every school, and map values derived from the shared ranking rule.
+// one ID per school, existing map positions, and map values derived from the shared ranking rule.
 
 const ids = REAL_UNIVERSITIES.map((school) => school.id);
 const known = new Set(ids);
+const legacySchools = REAL_UNIVERSITIES.filter(school => school.id <= SCHOOL_ID.jeju_intl);
+const additionalSchools = REAL_UNIVERSITIES.filter(school => school.id > SCHOOL_ID.jeju_intl);
 
 function overlaps(points: readonly { id: SchoolId; p: Point }[]): string[] {
   const hits: string[] = [];
@@ -49,10 +51,14 @@ test('학교 ID는 유일하고 권역 필터는 지역에서 파생된 값과 �
   for (const school of REAL_UNIVERSITIES) assert.equal(school.filterRegion, REGION_TO_FILTER[school.region], `school ${school.id}`);
 });
 
-test('모든 학교가 전국 지도 위치를 갖고 충청 학교는 충청 전용 화면 위치를 갖는다', () => {
-  assert.deepEqual(ids.filter((id) => !NATIONAL_PLACEMENTS[id]), []);
-  const chungcheong = REAL_UNIVERSITIES.filter((school) => school.filterRegion === '충청').map((school) => school.id);
+test('기존 학교의 지도 배치를 유지하고 신규 학교는 목록에 포함한다', () => {
+  assert.deepEqual(legacySchools.map(school => school.id).filter((id) => !NATIONAL_PLACEMENTS[id]), []);
+  const chungcheong = legacySchools.filter((school) => school.filterRegion === '충청').map((school) => school.id);
   assert.equal(chungcheong.length, 24);
+  assert.equal(additionalSchools.length, 68);
+  assert.ok(additionalSchools.every(school => !NATIONAL_PLACEMENTS[school.id] && !CHUNGCHEONG_PLACEMENTS[school.id]));
+  const views = getSchoolViews();
+  assert.ok(additionalSchools.every(school => getSchoolById(views, school.id)?.score === 0));
   assert.deepEqual(chungcheong.filter((id) => !CHUNGCHEONG_PLACEMENTS[id]), []);
   for (const id of [...Object.keys(NATIONAL_PLACEMENTS), ...Object.keys(CHUNGCHEONG_PLACEMENTS)].map(Number)) assert.ok(known.has(id), `unknown layout key ${id}`);
   const clusterRegions = new Set(MAP_CLUSTERS.map((cluster) => cluster.region));
@@ -74,7 +80,7 @@ test('확대한 권역(충청 제외)에서 학교 마커가 겹치지 않고 �
   const regions: SchoolFilterRegion[] = ['수도권', '강원', '영남', '호남', '제주'];
   for (const region of regions) {
     const viewport = regionViewport(region);
-    const points = REAL_UNIVERSITIES.filter((school) => school.filterRegion === region).map((school) => ({ id: school.id, p: regionMarkerPx(school.id, viewport)! }));
+    const points = legacySchools.filter((school) => school.filterRegion === region).map((school) => ({ id: school.id, p: regionMarkerPx(school.id, viewport)! }));
     assert.ok(points.length > 0, region);
     assert.deepEqual(outside(points), [], `${region} outside`);
     assert.deepEqual(overlaps(points), [], `${region} overlaps`);
@@ -103,7 +109,7 @@ function onJeju(point: Point, margin: number): boolean {
 }
 
 test('제주 학교는 제주도 육지 위에 있다 (J1)', () => {
-  const jeju = REAL_UNIVERSITIES.filter((school) => school.filterRegion === '제주');
+  const jeju = legacySchools.filter((school) => school.filterRegion === '제주');
   assert.ok(jeju.length > 0);
   const offIsland = jeju.filter((school) => !onJeju(NATIONAL_PLACEMENTS[school.id].point, ISLAND_MARGIN_PX)).map((school) => school.id);
   assert.deepEqual(offIsland, [], 'move these schools onto 제주도 (frame % in PLACED_POINTS, schoolMapLayout.ts)');
@@ -191,8 +197,8 @@ test('권역 학교 수는 데이터에서 계산된다', () => {
 
 test('검색은 권역 필터 뒤에 이름·약칭·도시로 찾고 순위 순서를 지킨다', () => {
   const views = getSchoolViews();
-  assert.equal(filterSchools(views, '전체', '').length, 76);
-  assert.equal(filterSchools(views, '충청', '').length, 24);
+  assert.equal(filterSchools(views, '전체', '').length, 144);
+  assert.equal(filterSchools(views, '충청', '').length, 28);
   assert.deepEqual(filterSchools(views, '전체', '  KAIST ').map((school) => school.id), [SCHOOL_ID.kaist]);
   assert.ok(filterSchools(views, '수도권', '한양').some((school) => school.id === SCHOOL_ID.hanyang));
   assert.deepEqual(filterSchools(views, '제주', '한양'), []);
@@ -205,6 +211,6 @@ test('로고 자산이 없는 학교는 모두 임시 배지 상태로 표시된
   const views = getSchoolViews();
   const placeholders = views.filter((school) => school.logoStatus === 'placeholder').length;
   assert.equal(placeholders, views.length - Object.keys(SCHOOL_LOGO_ASSETS).length);
-  assert.equal(placeholders, 76);
+  assert.equal(placeholders, 144);
   assert.equal(schoolLogoStatus(999_999), 'placeholder');
 });

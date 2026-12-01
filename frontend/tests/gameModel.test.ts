@@ -216,7 +216,7 @@ test('전국 학교는 점수 변경 시 재정렬하며 교내 개인에는 타
   const national = getSchoolRankings(999999999);
   assert.equal(national[0].id, MY_SCHOOL_ID);
   assert.equal(national[0].rank, 1);
-  assert.equal(national.length, 76);
+  assert.equal(national.length, 144);
   const rankings = getMockRankings(seed());
   assert.equal(rankings.personal.some((row) => row.id === 'visitor'), false);
   assert.ok(rankings.personal.every((row) => row.region.startsWith('한양대학교')));

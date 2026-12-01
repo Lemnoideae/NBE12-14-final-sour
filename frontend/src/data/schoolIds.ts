@@ -1,7 +1,6 @@
-// Backend university IDs (SCRUM-149). The university table is filled by V2__seed_universities.sql, and its
-// IDENTITY column numbers rows in insertion order, so the Nth name there has ID N (checked against the API on
-// 2026-11-18 and by tests/schoolIds.test.ts against the seed file). Keys are the mock's old readable slugs, so mock
-// data and tests write SCHOOL_ID.hanyang instead of a bare number.
+// Backend university IDs (SCRUM-149). The university IDs follow V2, V14 (hidden operator school), and V20 on a fresh migration.
+// tests/schoolIds.test.ts checks the seed order and excludes the hidden school from the public directory.
+// Readable keys let mock data and tests write SCHOOL_ID.hanyang instead of a bare number.
 
 export const SCHOOL_ID = {
   kaist: 1, // KAIST
@@ -80,6 +79,74 @@ export const SCHOOL_ID = {
   gnu: 74, // 경상국립대학교
   jejunu: 75, // 제주대학교
   jeju_intl: 76, // 제주국제대학교
+  kaya: 78, // 가야대학교
+  catholic: 79, // 가톨릭대학교
+  gangseo: 80, // 강서대학교
+  konkuk: 81, // 건국대학교
+  kyungnam: 82, // 경남대학교
+  ikw: 83, // 경운대학교
+  kiu: 84, // 경일대학교
+  kw: 85, // 광운대학교
+  gknu: 86, // 국립경국대학교
+  kumoh: 87, // 국립금오공과대학교
+  kmou: 88, // 국립한국해양대학교
+  knu_nazarene: 89, // 나사렛대학교
+  dankook: 90, // 단국대학교
+  cu: 91, // 대구가톨릭대학교
+  dnue: 92, // 대구교육대학교
+  daegu: 93, // 대구대학교
+  dau_art: 94, // 대구예술대학교
+  duksung: 95, // 덕성여자대학교
+  dongguk: 96, // 동국대학교
+  dongduk: 97, // 동덕여자대학교
+  tongmyong: 98, // 동명대학교
+  dongseo: 99, // 동서대학교
+  dsu: 100, // 동신대학교
+  dyu: 101, // 동양대학교
+  deu: 102, // 동의대학교
+  mju: 103, // 명지대학교
+  mokwon: 104, // 목원대학교
+  pcu: 105, // 배재대학교
+  bnue: 106, // 부산교육대학교
+  bufs: 107, // 부산외국어대학교
+  syu: 108, // 삼육대학교
+  smu: 109, // 상명대학교
+  skuniv: 110, // 서경대학교
+  seoultech: 111, // 서울과학기술대학교
+  snue: 112, // 서울교육대학교
+  scu: 113, // 서울기독대학교
+  ssu_city: 114, // 서울시립대학교
+  swu: 115, // 서울여자대학교
+  sjs: 116, // 서울장신대학교
+  sungkyul: 117, // 성결대학교
+  skhu: 118, // 성공회대학교
+  sungshin: 119, // 성신여자대학교
+  sejong: 120, // 세종대학교
+  songwon: 121, // 송원대학교
+  sookmyung: 122, // 숙명여자대학교
+  soongsil: 123, // 숭실대학교
+  silla: 124, // 신라대학교
+  shinhan: 125, // 신한대학교
+  acts: 126, // 아신대학교
+  anyang: 127, // 안양대학교
+  yewon: 128, // 예원예술대학교
+  ulsan: 129, // 울산대학교
+  uiduk: 130, // 위덕대학교
+  inje: 131, // 인제대학교
+  joongbu: 132, // 중부대학교
+  cs: 133, // 창신대학교
+  ptu: 134, // 평택대학교
+  tu_korea: 135, // 한국공학대학교
+  bible: 136, // 한국성서대학교
+  knsu: 137, // 한국체육대학교
+  handong: 138, // 한동대학교
+  hansung: 139, // 한성대학교
+  hansei: 140, // 한세대학교
+  uhs: 141, // 협성대학교
+  honam: 142, // 호남대학교
+  howon: 143, // 호원대학교
+  hongik: 144, // 홍익대학교
+  kopo: 145, // 한국폴리텍대학
 } as const;
 
 /** A backend university ID (university.id). */
