@@ -81,6 +81,43 @@ class LibraryIntegrationTest {
     }
 
     @Test
+    @DisplayName("신규 대학 도서관 좌표가 캠퍼스별로 등록되고 기존 좌표도 유지된다")
+    void additionalLibraryCoordinates() {
+        Long dankookId = universityRepository.findByName("단국대학교").orElseThrow().getId();
+        assertThat(libraryRepository.findByUniversity_IdOrderByIdAsc(dankookId))
+                .extracting(Library::getName)
+                .containsExactlyInAnyOrder("죽전캠퍼스 도서관", "천안캠퍼스 도서관");
+        Long hongikId = universityRepository.findByName("홍익대학교").orElseThrow().getId();
+        assertThat(libraryRepository.findByUniversity_IdOrderByIdAsc(hongikId))
+                .extracting(Library::getName)
+                .containsExactlyInAnyOrder("서울캠퍼스 도서관", "세종캠퍼스 도서관", "대학로도서관");
+        Long shinhanId = universityRepository.findByName("신한대학교").orElseThrow().getId();
+        assertThat(libraryRepository.findByUniversity_IdOrderByIdAsc(shinhanId))
+                .extracting(Library::getName)
+                .containsExactlyInAnyOrder("의정부캠퍼스 중앙도서관(진리관)", "동두천캠퍼스 도서관");
+        assertThat(libraryRepository.findByUniversity_IdOrderByIdAsc(shinhanId))
+                .filteredOn(library -> library.getName().equals("의정부캠퍼스 중앙도서관(진리관)"))
+                .singleElement().satisfies(library -> {
+                    assertThat(library.getLatitude()).isEqualByComparingTo("37.710776");
+                    assertThat(library.getLongitude()).isEqualByComparingTo("127.045143");
+                });
+        Long kopoId = universityRepository.findByName("한국폴리텍대학").orElseThrow().getId();
+        assertThat(libraryRepository.findByUniversity_IdOrderByIdAsc(kopoId))
+                .singleElement().satisfies(library -> {
+                    assertThat(library.getName()).isEqualTo("원주캠퍼스 도서관");
+                    assertThat(library.getLatitude()).isEqualByComparingTo("37.362671");
+                    assertThat(library.getLongitude()).isEqualByComparingTo("127.934460");
+                });
+        Long additionalCount = jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM library l JOIN university u ON u.id = l.university_id
+                WHERE NOT u.hidden AND l.name <> '기존 등록 도서관'
+                  AND NOT EXISTS (SELECT 1 FROM library legacy WHERE legacy.university_id = u.id
+                                  AND legacy.name = '기존 등록 도서관')
+                """, Long.class);
+        assertThat(additionalCount).isEqualTo(85L);
+    }
+
+    @Test
     @DisplayName("범위를 벗어난 좌표는 도서관으로 생성할 수 없다")
     void rejectsInvalidCoordinates() {
         University university = new University("검증대학교");
