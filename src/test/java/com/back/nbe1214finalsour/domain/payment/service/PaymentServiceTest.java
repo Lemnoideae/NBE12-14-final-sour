@@ -488,7 +488,7 @@ class PaymentServiceTest {
                     .extracting("errorCode")
                     .isEqualTo(ErrorCode.PAY_ORDER_NOT_FOUND);
         }
-        
+
         @Test
         @DisplayName("남의 주문이면 PAY_ORDER_NOT_FOUND 예외를 던진다")
         void throwsWhenOrderOfOtherUser() {

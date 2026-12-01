@@ -194,7 +194,13 @@ public class PaymentService {
     // 결제 상태 조회. 본인 주문을 찾아 그대로 돌려준다 (응답 DTO 변환은 컨트롤러)
     @Transactional(readOnly = true)
     public Payment getMyPayment(Long userId, String orderId) {
-        return this.paymentRepository.findByOrderId(orderId)
+        Payment payment = this.paymentRepository.findByOrderId(orderId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PAY_ORDER_NOT_FOUND));
+
+        // 남의 주문도 없는 주문과 같은 404로 숨긴다. 다른 회원의 주문번호가 있다는 사실이 드러나지 않게 (승인·실패 기록과 같은 규칙)
+        if (!payment.getUserId().equals(userId)) {
+            throw new BusinessException(ErrorCode.PAY_ORDER_NOT_FOUND);
+        }
+        return payment;
     }
 }
