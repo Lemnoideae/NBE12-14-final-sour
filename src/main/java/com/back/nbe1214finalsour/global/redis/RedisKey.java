@@ -145,7 +145,7 @@ public enum RedisKey {
     /** 학교 회원 수 캐시 */
     CACHE_UNIV_MEMBER_COUNT("cache:univ:%s:member-count", Structure.STRING, ValueFormat.PLAIN),
     /** 지도 캐시. 상위 학교 목록 JSON */
-    CACHE_MAP_UNIVERSITIES("cache:map:universities", Structure.STRING, ValueFormat.JSON),
+    CACHE_MAP_UNIVERSITIES("cache:map:universities:v2", Structure.STRING, ValueFormat.JSON),
 
     // 채팅 (Chat) - 키가 아니라 Pub/Sub 채널 이름
     /** 학교 채팅 채널. 메시지 JSON */

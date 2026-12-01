@@ -11,8 +11,6 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-import java.math.BigDecimal;
-
 @Entity
 @Table(name = "university")
 @Getter
@@ -28,12 +26,6 @@ public class University extends BaseTimeEntity {
 
     @Column(name = "total_score", nullable = false)
     private Long totalScore = 0L;
-
-    @Column(name = "library_lat", precision = 9, scale = 6)
-    private BigDecimal libraryLat;
-
-    @Column(name = "library_lng", precision = 9, scale = 6)
-    private BigDecimal libraryLng;
 
     @Column(name = "logo_url", length = 500)
     private String logoUrl;

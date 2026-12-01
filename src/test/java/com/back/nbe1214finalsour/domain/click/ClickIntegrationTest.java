@@ -155,6 +155,7 @@ class ClickIntegrationTest {
 
         jdbcTemplate.update("DELETE FROM users WHERE university_id = ?", universityId);
         jdbcTemplate.update("DELETE FROM department WHERE university_id = ?", universityId);
+        jdbcTemplate.update("DELETE FROM library WHERE university_id = ?", universityId);
         jdbcTemplate.update("DELETE FROM university WHERE id = ?", universityId);
         universityCache.load();
     }
@@ -562,6 +563,34 @@ class ClickIntegrationTest {
     }
 
     @Test
+    @DisplayName("두 번째 도서관에서도 1.2배 보너스가 적용된다")
+    void clickInsideSecondLibraryGetsBonus() throws Exception {
+        givenLibraryOfMyUniversity();
+        insertLibrary("두 번째 테스트 도서관", 36.1, 127.2);
+        universityCache.load();
+
+        clickAt("sub-1", 10, 36.1, 127.2)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.earnedScore").value(120))
+                .andExpect(jsonPath("$.data.multiplier").value(1.2))
+                .andExpect(jsonPath("$.data.libraryBonus").value(true));
+    }
+
+    @Test
+    @DisplayName("두 도서관의 반경이 겹쳐도 보너스는 한 번만 적용된다")
+    void overlappingLibrariesDoNotStackBonus() throws Exception {
+        givenLibraryOfMyUniversity();
+        insertLibrary("인접 테스트 도서관", LIB_LAT + 0.0001, LIB_LNG);
+        universityCache.load();
+
+        clickAt("sub-1", 10, LIB_LAT, LIB_LNG)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.earnedScore").value(120))
+                .andExpect(jsonPath("$.data.multiplier").value(1.2))
+                .andExpect(jsonPath("$.data.libraryBonus").value(true));
+    }
+
+    @Test
     @DisplayName("도서관에서 약 111m(위도 +0.0010°) 떨어져 클릭하면 보너스가 없다")
     void clickOutsideLibraryGetsNoBonus() throws Exception {
         givenLibraryOfMyUniversity();
@@ -722,9 +751,13 @@ class ClickIntegrationTest {
     }
 
     private void givenLibraryOfMyUniversity() {
-        jdbcTemplate.update("UPDATE university SET library_lat = ?, library_lng = ? WHERE id = ?",
-                LIB_LAT, LIB_LNG, universityId);
+        insertLibrary("기존 테스트 도서관", LIB_LAT, LIB_LNG);
         universityCache.load();
+    }
+
+    private void insertLibrary(String name, double lat, double lng) {
+        jdbcTemplate.update("INSERT INTO library (university_id, name, latitude, longitude) VALUES (?, ?, ?, ?)",
+                universityId, name, lat, lng);
     }
 
     /** 명세(도서관 이스터에그)의 요청 필드 이름 latitude·longitude로 보낸다 */

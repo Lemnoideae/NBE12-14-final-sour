@@ -17,9 +17,8 @@ public class LibraryBonusChecker {
         if (lat == null || lng == null) {
             return false;
         }
-        return universityCache.getLibrary(universityId)
-                .filter(library -> distanceMeters(library.lat(), library.lng(), lat, lng) <= RADIUS_METERS)
-                .isPresent();
+        return universityCache.getLibraries(universityId).stream()
+                .anyMatch(library -> distanceMeters(library.lat(), library.lng(), lat, lng) <= RADIUS_METERS);
     }
 
     private static double distanceMeters(double lat1, double lng1, double lat2, double lng2) {

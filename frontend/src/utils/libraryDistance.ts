@@ -21,7 +21,10 @@ export function libraryDistanceMeters(from: ClickCoordinates, to: ClickCoordinat
   return 2 * EARTH_RADIUS_METERS * Math.asin(Math.sqrt(a));
 }
 
-export function libraryProximity(location: ClickCoordinates | undefined, library: { latitude: number | null; longitude: number | null } | undefined): LibraryProximity {
-  if (!location || !library || library.latitude === null || library.longitude === null) return 'unknown';
-  return libraryDistanceMeters(location, { latitude: library.latitude, longitude: library.longitude }) <= LIBRARY_RADIUS_METERS ? 'near' : 'far';
+export function libraryProximity(location: ClickCoordinates | undefined, libraries: readonly ClickCoordinates[] | undefined): LibraryProximity {
+  if (!location || !Array.isArray(libraries)) return 'unknown';
+  const valid = libraries.filter((library) => library != null && Number.isFinite(library.latitude)
+    && Number.isFinite(library.longitude) && Math.abs(library.latitude) <= 90 && Math.abs(library.longitude) <= 180);
+  if (valid.length === 0) return 'unknown';
+  return valid.some((library) => libraryDistanceMeters(location, library) <= LIBRARY_RADIUS_METERS) ? 'near' : 'far';
 }

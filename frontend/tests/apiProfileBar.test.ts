@@ -84,7 +84,7 @@ test('모바일 App에서 설정·화면 전환·가시성에 따라 위치 감�
   const client = createApiClient({ fetch: (async (input) => {
     const path = new URL(String(input), 'http://localhost').pathname.replace(/^\/api\/v1/u, '');
     const responses: Record<string, unknown> = {
-      '/users/me': ME, '/map/universities': [{ rank: 1, universityId: 8, name: '한양대학교', logoUrl: null, totalScore: 0, latitude: 37, longitude: 127 }],
+      '/users/me': ME, '/map/universities': [{ rank: 1, universityId: 8, name: '한양대학교', logoUrl: null, totalScore: 0, libraries: [{ latitude: 36, longitude: 128 }, { latitude: 37, longitude: 127 }] }],
       '/clickers': [], '/items/me/active': null,
       '/rankings/universities': { items: [], myUniversity: null, hasNext: false, page: 0, size: 20, totalCount: 0 },
       '/items/me/history': { items: [], hasNext: false, page: 0, size: 20, totalCount: 0 },

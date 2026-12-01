@@ -1,6 +1,6 @@
 package com.back.nbe1214finalsour.domain.university.dto;
 
-import java.math.BigDecimal;
+import java.util.List;
 
 public record UniversityMapResponse(
         long rank,
@@ -8,7 +8,6 @@ public record UniversityMapResponse(
         String name,
         String logoUrl,
         long totalScore,
-        BigDecimal latitude,
-        BigDecimal longitude
+        List<LibraryCoordinate> libraries
 ) {
 }

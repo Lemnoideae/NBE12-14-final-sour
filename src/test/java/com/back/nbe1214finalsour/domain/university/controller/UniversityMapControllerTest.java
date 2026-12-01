@@ -1,6 +1,7 @@
 package com.back.nbe1214finalsour.domain.university.controller;
 
 import com.back.nbe1214finalsour.domain.university.dto.UniversityMapResponse;
+import com.back.nbe1214finalsour.domain.university.dto.LibraryCoordinate;
 import com.back.nbe1214finalsour.domain.university.service.UniversityMapService;
 import com.back.nbe1214finalsour.global.exception.GlobalExceptionHandler;
 import com.back.nbe1214finalsour.global.security.*;
@@ -56,8 +57,8 @@ class UniversityMapControllerTest {
                                 "서울대학교",
                                 null,
                                 5000L,
-                                new BigDecimal("37.459"),
-                                new BigDecimal("126.952")
+                                List.of(new LibraryCoordinate(new BigDecimal("37.459"), new BigDecimal("126.952")),
+                                        new LibraryCoordinate(new BigDecimal("37.46"), new BigDecimal("126.96")))
                         )
                 ));
 
@@ -69,8 +70,11 @@ class UniversityMapControllerTest {
                 .andExpect(jsonPath("$.data[0].universityId").value(12))
                 .andExpect(jsonPath("$.data[0].name").value("서울대학교"))
                 .andExpect(jsonPath("$.data[0].totalScore").value(5000))
-                .andExpect(jsonPath("$.data[0].latitude").value(37.459))
-                .andExpect(jsonPath("$.data[0].longitude").value(126.952));
+                .andExpect(jsonPath("$.data[0].libraries.length()").value(2))
+                .andExpect(jsonPath("$.data[0].libraries[0].latitude").value(37.459))
+                .andExpect(jsonPath("$.data[0].libraries[0].longitude").value(126.952))
+                .andExpect(jsonPath("$.data[0].libraries[1].latitude").value(37.46))
+                .andExpect(jsonPath("$.data[0].libraries[1].longitude").value(126.96));
 
         verify(mapService).getUniversities(50);
     }
