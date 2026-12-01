@@ -191,7 +191,7 @@ export const RankingScreen2Phone: React.FC<RankingScreen2PhoneProps> = ({
             </div>
 
             <span className="font-pixel text-[10px] font-bold text-[#8b5327]">
-              더 불러오는 중… (20 / 76)
+              더 불러오는 중… (20 / 144)
             </span>
           </div>
         </div>

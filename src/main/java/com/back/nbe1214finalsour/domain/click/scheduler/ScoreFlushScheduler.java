@@ -28,6 +28,8 @@ public class ScoreFlushScheduler {
     private static final RedisScript<Long> RELEASE_LOCK =
             RedisScript.of(new ClassPathResource("redis/release-lock.lua"), Long.class);
 
+    private boolean rankMembersInitialized;
+
     @Scheduled(fixedDelayString = "${scheduling.score-flush-delay}")
     public void run() {
         String token = UUID.randomUUID().toString();
@@ -42,8 +44,18 @@ public class ScoreFlushScheduler {
 
         try {
             if (!scoreRestoreService.isReady()) {
+                rankMembersInitialized = false;
                 scoreRestoreService.restoreIfNeeded();
+                rankMembersInitialized = true;
                 return;
+            }
+            if (!rankMembersInitialized) {
+                try {
+                    scoreRestoreService.initializeMissingRankMembers();
+                    rankMembersInitialized = true;
+                } catch (Exception e) {
+                    log.warn("[ScoreFlush] 누락된 학교·학과 초기화 실패, 다음 회차에 재시도", e);
+                }
             }
             scoreFlushService.flush();
         } catch (Exception e) {

@@ -1,7 +1,7 @@
 // Shared chrome for the national and 충청 map phones: status bar, search + region chips, school list sheet
 // and school markers. Plan: docs/261108-1930-m1_school_map_data_plan.md 4-2, 4-3.
 import type { SchoolId } from '../data/schoolIds.ts';
-import React, { useId, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { Search, Crown, X, ChevronUp, ChevronDown, ZoomIn } from 'lucide-react';
 import { soundManager } from '../utils/sound';
 import { BottomNav, type NavTab } from './BottomNav';
@@ -68,15 +68,19 @@ export function formatWorkspaceSearchStatus(workspace: boolean, query: string, c
   return count > 0 ? `${count}개교` : '검색 결과 없음';
 }
 
-export function MapFrame({ embedded, search, list, children }: {
-  embedded: boolean; search: React.ReactNode; list: React.ReactNode; children: React.ReactNode;
+export function MapFrame({ embedded, search, list, footer, children, chromeHidden, searchId }: {
+  embedded: boolean; search: React.ReactNode; list: React.ReactNode; footer?: React.ReactNode; children: React.ReactNode;
+  chromeHidden?: boolean; searchId?: string;
 }) {
   return <PhoneShell embedded={embedded} background="bg-[#38bdf8]" className="game-map-frame justify-between">
     <MapScrollBody>
-      {search}
+      {chromeHidden === undefined ? search : <div className="game-mobile-map-search" data-hidden={chromeHidden}>
+        <div className="game-mobile-map-search-inner" id={searchId} inert={chromeHidden}>{search}</div>
+      </div>}
       {children}
       {embedded && list}
     </MapScrollBody>
+    {embedded && footer && <div className="shrink-0">{footer}</div>}
     {!embedded && list}
   </PhoneShell>;
 }
@@ -301,6 +305,8 @@ export function SchoolListSheet({
   onSelectSchool,
   onNavigateTab = () => {},
   serviceLayout = false,
+  chromeHidden,
+  contentId,
 }: {
   title: string;
   schools: readonly SchoolView[];
@@ -310,8 +316,11 @@ export function SchoolListSheet({
   onSelectSchool: (schoolId: SchoolId) => void;
   onNavigateTab?: (tab: NavTab) => void;
   serviceLayout?: boolean;
+  chromeHidden?: boolean;
+  contentId?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
+  useEffect(() => { if (chromeHidden) setExpanded(false); }, [chromeHidden]);
   const select = (schoolId: SchoolId) => {
     soundManager.playTabSound();
     onSelectSchool(schoolId);
@@ -320,13 +329,14 @@ export function SchoolListSheet({
   // The collapsed height stays in the layout; the expanded sheet slides over the map so the map area never resizes (M1-D2).
   // 225/420px: the home bar that sat inside the sheet (10px) moved to PhoneShell, so the list keeps its height (T1b).
   return (
-    <div className="relative w-full h-[225px] shrink-0 z-30">
+    <div className={`relative w-full h-[225px] shrink-0 z-30 ${chromeHidden === undefined ? '' : 'game-mobile-map-sheet-slot'}`} data-hidden={chromeHidden}>
     <div
       data-testid="school-list-sheet"
       className={`absolute inset-x-0 bottom-0 flex flex-col bg-[#fdf5df] border-t-3 border-[#261608] transition-all duration-300 ease-in-out shadow-[0_-4px_0px_#261608] ${
-        expanded ? 'h-[420px]' : 'h-full'
+        expanded && !chromeHidden ? 'h-[420px]' : 'h-full'
       }`}
     >
+      <div className={chromeHidden === undefined ? 'flex flex-col flex-1 min-h-0' : 'game-mobile-map-list-content'} id={contentId} inert={chromeHidden}>
       <button
         type="button"
         onClick={() => {
@@ -434,6 +444,7 @@ export function SchoolListSheet({
           );
         })}
       </ul>
+      </div>
 
       <div className="px-2 pt-1 pb-1 shrink-0 bg-[#fdf5df] border-t-2 border-[#eeddb6]">
         <BottomNav

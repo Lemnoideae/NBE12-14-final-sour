@@ -30,7 +30,8 @@ public class ScoreRestoreService {
     public void restoreIfNeeded() {
         if (isReady()) return;
         if (Boolean.TRUE.equals(stringRedisTemplate.hasKey(RedisKey.RANK_UNIV.of()))) {
-            log.warn("[ScoreRestore] 표시 키가 없지만 점수가 있음. 복구 없이 표시만 남김");
+            log.warn("[ScoreRestore] 기존 점수를 유지하고 누락된 학교·학과만 채움");
+            initializeMissingRankMembers();
         } else {
             log.error("[ScoreRestore] Redis 점수가 비어 있음. DB에서 복구 시작");
             restore();
@@ -39,7 +40,11 @@ public class ScoreRestoreService {
         stringRedisTemplate.opsForValue().set(RedisKey.REDIS_READY.of(), OffsetDateTime.now().toString());
     }
 
-    private void restore() {
+    public void initializeMissingRankMembers() {
+        restoreUniversityAndDepartmentRanks(true);
+    }
+
+    private void restoreUniversityAndDepartmentRanks(boolean onlyMissing) {
         // 학교 점수
         Map<Boolean, Set<ZSetOperations.TypedTuple<String>>> univs = new HashMap<>();
         jdbcTemplate.query("select id, total_score, hidden from university", row -> {
@@ -50,8 +55,8 @@ public class ScoreRestoreService {
                             );
                 }
         );
-        zadd(RedisKey.RANK_UNIV_HIDDEN.of(), univs.get(true));
-        zadd(RedisKey.RANK_UNIV.of(), univs.get(false));
+        addRankMembers(RedisKey.RANK_UNIV_HIDDEN.of(), univs.get(true), onlyMissing);
+        addRankMembers(RedisKey.RANK_UNIV.of(), univs.get(false), onlyMissing);
 
         // 학과 점수
         Map<Long, Set<ZSetOperations.TypedTuple<String>>> depts = new HashMap<>();
@@ -62,7 +67,11 @@ public class ScoreRestoreService {
                             (double) row.getLong("total_score"))
                     );
         });
-        depts.forEach((univId, tuples) -> zadd(RedisKey.RANK_DEPT.of(univId), tuples));
+        depts.forEach((univId, tuples) -> addRankMembers(RedisKey.RANK_DEPT.of(univId), tuples, onlyMissing));
+    }
+
+    private void restore() {
+        restoreUniversityAndDepartmentRanks(false);
 
         // 개인 기여도
         Map<Long, Set<ZSetOperations.TypedTuple<String>>> users = new HashMap<>();
@@ -140,6 +149,15 @@ public class ScoreRestoreService {
     }
 
     record Effect(long userId, String itemId, double multiplier, long expiredAt, String purchaseId) {}
+
+    private void addRankMembers(String key, Set<ZSetOperations.TypedTuple<String>> tuples, boolean onlyMissing) {
+        if (tuples == null || tuples.isEmpty()) return;
+        if (onlyMissing) {
+            stringRedisTemplate.opsForZSet().addIfAbsent(key, tuples);
+        } else {
+            zadd(key, tuples);
+        }
+    }
 
     private void zadd(String key, Set<ZSetOperations.TypedTuple<String>> tuples) {
         if (tuples != null && !tuples.isEmpty()) {

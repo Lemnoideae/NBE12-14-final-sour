@@ -519,10 +519,10 @@ test('다시 조회로 순위가 페이지 경계를 넘어가도 같은 행은 
 test('목업 모드 순위 화면은 기존 표본 문구와 10개 단위 더보기를 유지한다', async () => {
   render(React.createElement(MockGameProvider, null, React.createElement(RankingScreenPhone, { currentSchoolScore: 0, onNavigateTab: () => undefined })));
   assert.ok(screen.getByText(/전국 학교 · 목업 샘플/));
-  assert.ok(screen.getByText('15 / 76개교'));
+  assert.ok(screen.getByText('15 / 144개교'));
   fireEvent.click(screen.getByRole('button', { name: /아래로 스크롤하여 10개교 더 보기/ }));
-  assert.ok(screen.getByText(/순위 데이터를 더 불러오는 중… \(15 \/ 76\)/));
-  await waitFor(() => assert.ok(screen.getByText('25 / 76개교')), { timeout: 2000 });
+  assert.ok(screen.getByText(/순위 데이터를 더 불러오는 중… \(15 \/ 144\)/));
+  await waitFor(() => assert.ok(screen.getByText('25 / 144개교')), { timeout: 2000 });
   fireEvent.click(screen.getByRole('button', { name: '교내 학과' }));
   assertAbsent(screen.queryByRole('button', { name: /아래로 스크롤하여 더 보기/ }));
   assert.deepEqual(rankingCaption('dept', { isSample: false }, '한양대'), ['한양대 교내 학과', '점수 내림차순 · 동점은 같은 순위']);

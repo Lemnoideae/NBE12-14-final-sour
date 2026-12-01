@@ -147,11 +147,13 @@ export interface NationalPlacement {
   slot: number;
 }
 
+// The existing hand-placed layout covers V2 only; V20 schools are available in the school list.
 function buildNationalPlacements(): Readonly<Record<SchoolId, NationalPlacement>> {
+  const layoutSchools = REAL_UNIVERSITIES.filter((school) => school.id <= SCHOOL_ID.jeju_intl);
   const placements: Record<SchoolId, NationalPlacement> = {};
   const cityPoint = new Map<string, Point>();
   const nextSlot = new Map<string, number>();
-  for (const school of REAL_UNIVERSITIES) {
+  for (const school of layoutSchools) {
     const point = PLACED_POINTS[school.id];
     if (!point) continue;
     placements[school.id] = { point, slot: 0 };
@@ -160,7 +162,7 @@ function buildNationalPlacements(): Readonly<Record<SchoolId, NationalPlacement>
       nextSlot.set(school.city, 1);
     }
   }
-  for (const school of REAL_UNIVERSITIES) {
+  for (const school of layoutSchools) {
     if (placements[school.id]) continue;
     const point = cityPoint.get(school.city) ?? CITY_ANCHORS[school.city];
     if (!point) continue; // Reported by tests/schoolDirectory.test.ts as a school without a map position.

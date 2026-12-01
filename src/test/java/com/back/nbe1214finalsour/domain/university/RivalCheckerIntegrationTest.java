@@ -43,6 +43,30 @@ class RivalCheckerIntegrationTest {
         assertThat(rivalChecker.isRival(id("연세대학교"), id("KAIST"))).isFalse();
     }
 
+    @Test
+    @DisplayName("추가된 라이벌 그룹의 모든 학교는 양방향으로 경쟁 학교다")
+    void additionalGroupsAreRivals() {
+        String[][] groups = {
+                {"한국외국어대학교", "서울시립대학교"},
+                {"건국대학교", "동국대학교", "홍익대학교"},
+                {"국민대학교", "숭실대학교"},
+                {"세종대학교", "단국대학교"},
+                {"광운대학교", "명지대학교"},
+                {"이화여자대학교", "숙명여자대학교"},
+                {"서울교육대학교", "경인교육대학교"}
+        };
+        for (String[] group : groups) {
+            for (int i = 0; i < group.length; i++) {
+                for (int j = i + 1; j < group.length; j++) {
+                    Long first = id(group[i]);
+                    Long second = id(group[j]);
+                    assertThat(rivalChecker.isRival(first, second)).isTrue();
+                    assertThat(rivalChecker.isRival(second, first)).isTrue();
+                }
+            }
+        }
+    }
+
     private Long id(String name) {
         return universityRepository.findByName(name).orElseThrow().getId();
     }

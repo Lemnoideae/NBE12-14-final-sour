@@ -750,6 +750,7 @@ function AppContent() {
             {visitBlocked && <p role="status" className="rpg-box px-3 py-2 text-sm font-pixel">{visitBlocked}</p>}
             <MockLoadGate key="map" name="학교 지도" onBack={goToMySchool}>
               <MapScreenPhone
+                collapsibleChrome
                 context={mapContext}
                 onContextChange={setMapContext}
                 onSelectSchool={openSchool}

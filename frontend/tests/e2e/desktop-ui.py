@@ -13,7 +13,8 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
-VIEWPORTS = [(1024, 720, 1), (1280, 720, 1), (1440, 900, 1), (1920, 1080, 1), (2560, 1440, 2)]
+VIEWPORTS = [(1024, 720, 1), (1280, 720, 1), (1366, 768, 1), (1440, 730, 1), (1440, 900, 1),
+             (1536, 864, 1), (1920, 1080, 1), (2560, 1080, 1), (2560, 1440, 2)]
 CREAM = 'rgb(253, 245, 223)'
 TOLERANCE = 1  # CSS px; DOM geometry can round fractional borders
 
@@ -172,6 +173,10 @@ def mock_purchase(page):
     expect(shop.get_by_text('커피 한 잔 ·', exact=False)).to_contain_text('현재 클릭당 60점')
 
 
+# Mock baseline visible list heights at the initial, unscrolled 충청 map (CSS pixels).
+MAP_LIST_BASELINE = {(1024, 720): 2, (1280, 720): 0, (1366, 768): 0, (1440, 730): 0,
+                     (1440, 900): 62, (1536, 864): 10, (1920, 1080): 226,
+                     (2560, 1080): 226, (2560, 1440): 288}
 REGIONS = ['전체', '수도권', '강원', '충청', '영남', '호남', '제주']
 SEA = 'rgb(56, 189, 248)'
 
@@ -211,7 +216,21 @@ def chip_metrics(regions):
                 and abs(a['x'] - b['x']) <= TOLERANCE and abs(a['width'] - b['width']) <= TOLERANCE
                 for a, b in zip(upper, lower, strict=True))
     )
+    if metrics['rows'] == 1:
+        metrics['gridFits'] = (metrics['display'] == 'grid' and metrics['allVisible']
+            and all(abs(chip['y'] - first['y']) <= TOLERANCE for chip in rest)
+            and all(b['x'] >= a['right'] for a, b in pairwise(metrics['buttons'])))
     return metrics
+
+
+def map_layout_metrics(panel):
+    return panel.get_by_test_id('map-scroll-body').evaluate('''body => {
+        const area = body.querySelector('[data-testid="map-area"]').getBoundingClientRect();
+        const list = body.querySelector('.game-map-list').getBoundingClientRect();
+        const box = body.getBoundingClientRect();
+        return {ratio: area.height / area.width, height: area.height,
+            visibleList: Math.max(0, Math.min(box.bottom, list.bottom) - Math.max(box.top, list.top))};
+    }''')
 
 
 def map_background(panel):
@@ -378,10 +397,8 @@ def map_caption_flow(page, panel, out):
     for region, name in (('전체', 'KAIST'), ('수도권', '서울대학교'), ('충청', '한국기술교육대학교'), ('제주', '제주대학교')):
         regions.get_by_role('button', name=region, exact=True).click()
         hint = '지역을 눌러 대학을 확인하세요' if region == '전체' else '학교를 눌러 선택하세요'
-        expect(caption).to_have_count(1)
-        expect(caption).to_have_text(hint)
-        assert caption.evaluate('el => getComputedStyle(el).animationName') == 'none'
-        expect(area.get_by_text(hint, exact=True)).to_have_count(1)
+        expect(caption).to_have_count(0)
+        expect(area.get_by_text(hint, exact=True)).to_have_count(0)
         pin = area.get_by_role('button', name=f'{name} 전국', exact=False)
         before = pin.bounding_box()
         pressed = pin.get_attribute('aria-pressed')
@@ -407,17 +424,17 @@ def map_caption_flow(page, panel, out):
             assert pin.bounding_box() == before
             snapshot(page, out / 'caption-long-wrap.png')
         page.keyboard.press('Escape')
-        expect(caption).to_have_text(hint)
+        expect(caption).to_have_count(0)
         search.hover()
         pin.hover()
         expect(caption).to_have_text(name)
         search.hover()
-        expect(caption).to_have_text(hint)
+        expect(caption).to_have_count(0)
     assert widths['충청'] > widths['전체']
     regions.get_by_role('button', name='전체', exact=True).click()
     expect(visit).to_be_visible()
     page.emulate_media(reduced_motion='no-preference')
-    assert caption.evaluate('el => getComputedStyle(el).animationName') == 'map-hint-pulse'
+    expect(caption).to_have_count(0)
     area.get_by_role('button', name='KAIST 전국 1위').hover()
     expect(caption).to_have_text('KAIST')
     assert caption.evaluate('el => getComputedStyle(el).opacity') == '1'
@@ -438,14 +455,14 @@ def reveal_folded_pin(page, panel, path):
     expect(caption).to_be_visible()
     expect(caption).to_have_text(name)
     panel.get_by_role('textbox', name='학교 검색').hover()
-    expect(caption).to_have_text('학교를 눌러 선택하세요')
+    expect(caption).to_have_count(0)
     page.keyboard.press('Tab')
     pin.focus()
     expect(caption).to_be_visible()
     expect(caption).to_have_text(name)
     snapshot(page, path)
     page.keyboard.press('Escape')
-    expect(caption).to_have_text('학교를 눌러 선택하세요')
+    expect(caption).to_have_count(0)
     expect(pin).to_be_focused()
     page.keyboard.press('Tab')
     expect(pin).not_to_be_focused()
@@ -455,7 +472,7 @@ def reveal_folded_pin(page, panel, path):
     page.keyboard.press('Enter')
     expect(pin).to_have_attribute('aria-pressed', 'true')
     expect(pin.locator('.game-map-pin-name')).to_be_visible()
-    panel.get_by_role('button', name=f'{name} 방문').click()
+    panel.get_by_role('button', name=f'{name} 방문', exact=True).click()
     expect(page.get_by_test_id('visit-tag')).to_be_visible()
     expect(page.locator('[data-game-layout="visit"] h1')).to_have_text(name)
     page.get_by_role('button', name='대대대 내 캠퍼스').click()
@@ -493,10 +510,10 @@ def mock_case(browser, args, width, height, dpr):
         area = panel.get_by_test_id('map-area')
         expect(area.locator('[data-top-rank]')).to_have_count(3)
         marker = pin_metrics(area)
+        layout = map_layout_metrics(panel)
+        assert 1.219 <= layout['ratio'] <= 1.391 and layout['visibleList'] >= 0, layout
         assert marker['ranked'] == 3
-        caption = area.locator('.game-map-pin-caption').bounding_box()
-        jeju_cluster = area.locator('[data-cluster-region="제주"]').bounding_box()
-        assert caption['x'] >= jeju_cluster['x'] + jeju_cluster['width'], 'National hint covers Jeju region control'
+        expect(area.locator('.game-map-pin-caption')).to_have_count(0)
         snapshot(page, args.out / f'{name}-national.png')
         region_flow = map_region_flow(page, panel)
         snapshot(page, args.out / f'{name}-jeju.png')
@@ -506,6 +523,10 @@ def mock_case(browser, args, width, height, dpr):
             regions.get_by_role('button', name=region, exact=True).click()
             expect(area).to_have_attribute('data-region', region)
             pins[region] = pin_metrics(area)
+            layout = map_layout_metrics(panel)
+            assert 1.219 <= layout['ratio'] <= 1.391, layout
+            if region == '충청':
+                assert layout['visibleList'] >= MAP_LIST_BASELINE[(width, height)] - 1, layout
             assert pins[region]['total'] == school_count
         caption_widths = None
         if (width, height, dpr) == (1440, 900, 1):

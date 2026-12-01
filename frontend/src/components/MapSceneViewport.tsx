@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type PointerEvent, type ReactNode } from 'react';
 import type { MapRegion } from '../data/schoolMapLayout';
 import { mapRegionMotion } from '../utils/mapRegionMotion';
 
@@ -18,13 +18,40 @@ const onControl = (target: EventTarget | null) => {
  * `onEmptyDoubleActivate` runs on a double click (mouse) or double tap (touch, pen) on a spot that is not a control, so a
  * marker, bubble or card keeps its own handling. The caller decides whether it applies to the current region.
  */
-export function MapSceneViewport({ region, animated, onEmptyDoubleActivate, children }: {
-  region: MapRegion; animated: boolean; onEmptyDoubleActivate?: () => void; children: ReactNode;
+export function MapSceneViewport({ region, animated, onEmptyDoubleActivate, onEmptyActivate, delayEmptyActivate = false, children, overlay, fit }: {
+  region: MapRegion; animated: boolean; onEmptyDoubleActivate?: () => void; onEmptyActivate?: () => void;
+  delayEmptyActivate?: boolean; children: ReactNode; overlay?: ReactNode; fit?: 'panel';
 }) {
   const sceneRef = useRef<HTMLDivElement>(null);
   const lastRegion = useRef(region);
   const pointerType = useRef('mouse');
   const lastTap = useRef<{ time: number; x: number; y: number } | undefined>(undefined);
+  const down = useRef<{ time: number; x: number; y: number; pointerId: number } | undefined>(undefined);
+  const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancelPending = () => { clearTimeout(pending.current); pending.current = undefined; lastTap.current = undefined; };
+  useEffect(() => () => { clearTimeout(pending.current); }, []);
+  useEffect(() => { cancelPending(); }, [region]);
+  const isOverlay = (event: PointerEvent<HTMLDivElement>) => [...event.currentTarget.querySelectorAll('[data-map-overlay], [data-testid="map-top3-card"]')].some(node => {
+    const rect = node.getBoundingClientRect();
+    return event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom;
+  });
+  const activate = (event: PointerEvent<HTMLDivElement>) => {
+    const start = down.current;
+    down.current = undefined;
+    if (!start || start.pointerId !== event.pointerId || performance.now() - start.time > 500 ||
+        Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10 || onControl(event.target) || isOverlay(event)) {
+      cancelPending(); return;
+    }
+    if (!delayEmptyActivate) { onEmptyActivate?.(); return; }
+    const now = performance.now();
+    const previous = lastTap.current;
+    if (previous && now - previous.time <= DOUBLE_TAP_MS && Math.hypot(event.clientX - previous.x, event.clientY - previous.y) <= DOUBLE_TAP_PX) {
+      cancelPending(); onEmptyDoubleActivate?.(); return;
+    }
+    cancelPending();
+    lastTap.current = { time: now, x: event.clientX, y: event.clientY };
+    pending.current = setTimeout(() => { pending.current = undefined; lastTap.current = undefined; onEmptyActivate?.(); }, DOUBLE_TAP_MS);
+  };
 
   const tap = (event: PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === 'mouse' || onControl(event.target)) { lastTap.current = undefined; return; }
@@ -62,11 +89,18 @@ export function MapSceneViewport({ region, animated, onEmptyDoubleActivate, chil
   }, [animated, region]);
 
   // touch-action keeps a double tap from zooming the page; pinch zoom still works.
-  return <div className={`${MAP_AREA_HEIGHT} relative overflow-hidden isolate bg-[#38bdf8] select-none touch-manipulation`} data-testid="map-area" data-region={region}
-    onPointerDown={(event) => { pointerType.current = event.pointerType; }}
-    onPointerUp={onEmptyDoubleActivate && tap}
+  const area = <div className={`${fit === 'panel' ? 'game-map-panel-area' : MAP_AREA_HEIGHT} relative overflow-hidden isolate bg-[#38bdf8] select-none touch-manipulation`} data-testid="map-area" data-region={region}
+    onPointerDown={(event) => {
+      pointerType.current = event.pointerType;
+      if (onEmptyActivate && !onControl(event.target) && !isOverlay(event)) down.current = { time: performance.now(), x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+      else if (onEmptyActivate) { down.current = undefined; cancelPending(); }
+    }}
+    onPointerUp={onEmptyActivate ? activate : onEmptyDoubleActivate && tap}
+    onPointerCancel={onEmptyActivate ? () => { down.current = undefined; cancelPending(); } : undefined}
     // A touch double tap is judged above, whether or not the browser also sends dblclick for it.
-    onDoubleClick={onEmptyDoubleActivate && ((event) => { if (pointerType.current === 'mouse' && !onControl(event.target)) onEmptyDoubleActivate(); })}>
+    onDoubleClick={!onEmptyActivate && onEmptyDoubleActivate ? (event) => { if (pointerType.current === 'mouse' && !onControl(event.target)) onEmptyDoubleActivate(); } : undefined}>
     {animated ? <div ref={sceneRef} className="absolute inset-0" data-map-scene>{children}</div> : children}
+    {overlay}
   </div>;
+  return fit === 'panel' ? <div className="game-map-panel-viewport">{area}</div> : area;
 }
