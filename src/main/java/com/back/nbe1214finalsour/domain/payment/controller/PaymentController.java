@@ -10,7 +10,6 @@ import com.back.nbe1214finalsour.domain.payment.service.PaymentService;
 import com.back.nbe1214finalsour.global.response.ApiResponse;
 import com.back.nbe1214finalsour.global.security.AuthUser;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
@@ -30,7 +29,7 @@ public class PaymentController implements PaymentApiDocs {
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<PaymentOrderResponse> createOrder(
             @AuthenticationPrincipal AuthUser user,
-            @Valid @RequestBody PaymentOrderRequest request
+            @RequestBody PaymentOrderRequest request
     ) {
         ChargeAmount chargeAmount = ChargeAmount.from(request.amount());
         Payment payment = paymentService.createOrder(user.userId(), chargeAmount);
@@ -42,7 +41,7 @@ public class PaymentController implements PaymentApiDocs {
     @PostMapping("/fail")
     public ApiResponse<PaymentFailResponse> recordFail(
             @AuthenticationPrincipal AuthUser user,
-            @Valid @RequestBody PaymentFailRequest request
+            @RequestBody PaymentFailRequest request
     ) {
         paymentService.recordFail(user.userId(), request.orderId(), request.code(), request.message());
         return ApiResponse.ok(new PaymentFailResponse(request.orderId(), PaymentStatus.ABORTED));
@@ -54,7 +53,7 @@ public class PaymentController implements PaymentApiDocs {
     @PostMapping("/confirm")
     public ApiResponse<?> confirm(
             @AuthenticationPrincipal AuthUser user,
-            @Valid @RequestBody PaymentConfirmRequest request,
+            @RequestBody PaymentConfirmRequest request,
             HttpServletResponse response
     ) {
         PaymentConfirmResult result = paymentService.confirmPayment(

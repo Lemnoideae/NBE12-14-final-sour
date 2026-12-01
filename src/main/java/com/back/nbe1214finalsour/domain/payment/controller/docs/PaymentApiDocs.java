@@ -7,6 +7,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 
 /** {@link com.back.nbe1214finalsour.domain.payment.controller.PaymentController}의 API 문서. */
 @Tag(name = "결제", description = "토스페이먼츠 크레딧 충전 (1원 = 1크레딧)")
@@ -28,7 +31,7 @@ public interface PaymentApiDocs {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
                     description = PaymentErrorDocs.UNAUTHORIZED)
     })
-    ApiResponse<PaymentOrderResponse> createOrder(AuthUser user, PaymentOrderRequest request);
+    ApiResponse<PaymentOrderResponse> createOrder(AuthUser user, @Valid PaymentOrderRequest request);
 
     @Operation(
             summary = "결제 실패 기록",
@@ -52,7 +55,7 @@ public interface PaymentApiDocs {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
                     description = PaymentErrorDocs.FAIL_CONFLICT)
     })
-    ApiResponse<PaymentFailResponse> recordFail(AuthUser user, PaymentFailRequest request);
+    ApiResponse<PaymentFailResponse> recordFail(AuthUser user, @Valid PaymentFailRequest request);
 
     @Operation(
             summary = "결제 승인 (크레딧 충전)",
@@ -80,7 +83,7 @@ public interface PaymentApiDocs {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "500",
                     description = PaymentErrorDocs.CONFIRM_SERVER_ERROR)
     })
-    ApiResponse<?> confirm(AuthUser user, PaymentConfirmRequest request, HttpServletResponse response);
+    ApiResponse<?> confirm(AuthUser user, @Valid PaymentConfirmRequest request, HttpServletResponse response);
 
     @Operation(
             summary = "결제 상태 조회",
@@ -100,4 +103,7 @@ public interface PaymentApiDocs {
                     description = PaymentErrorDocs.STATUS_NOT_FOUND)
     })
     ApiResponse<PaymentStatusResponse> getPayment(AuthUser user, String orderId);
+
+    // 검증 표시(@Valid, @Min, @Max)는 이 인터페이스에만 둔다. 구현(PaymentController)에도 붙이면 Hibernate Validator가 막는다 (HV000151)
+    ApiResponse<PaymentHistoryResponse> getMyPayments(AuthUser user, @Min(0) int page, @Min(1) @Max(100) int size);
 }
