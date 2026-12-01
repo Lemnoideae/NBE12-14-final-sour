@@ -1,15 +1,16 @@
 package com.back.nbe1214finalsour.domain.payment.client;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.springframework.test.web.client.ExpectedCount.once;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.*;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
 
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
@@ -18,25 +19,19 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.NullSource;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.RestClient;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.ExpectedCount.once;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
 class TossPaymentsClientTest {
 
     private static final String URL = TossPaymentsClient.CONFIRM_URL;
     private static final String SECRET = "test-only-toss-secret-key";
+    private static final String PAYMENT_KEY = "tgen_20261128190151AbCd1";
+    private static final String LOOKUP_REQUEST_URL = "https://api.tosspayments.com/v1/payments/" + PAYMENT_KEY;
 
     private MockRestServiceServer server;
     private TossPaymentsClient client;
@@ -75,6 +70,134 @@ class TossPaymentsClientTest {
         assertThat(result.approvedAt()).isEqualTo(OffsetDateTime.parse("2026-11-27T16:00:00+09:00"));
         assertThat(result.code()).isNull();
         assertThat(result.message()).isNull();
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("결제 키 조회 결과가 DONE이면 결제수단과 승인 시각을 담은 APPROVED를 돌려준다")
+    void lookupReturnsApprovedWhenStatusDone() {
+        // given
+        // 실제 조회 응답(curl)에서 쓰는 필드만 남겼다. failure는 성공이라 null
+        String body = """
+            {"status":"DONE","method":"간편결제","approvedAt":"2026-11-28T19:03:10+09:00","failure":null}
+            """;
+        server.expect(once(), requestTo(LOOKUP_REQUEST_URL))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        // when
+        TossConfirmResult result = client.lookup(PAYMENT_KEY);
+
+        // then
+        assertThat(result.type()).isEqualTo(TossConfirmResult.Type.APPROVED);
+        assertThat(result.method()).isEqualTo("간편결제");
+        assertThat(result.approvedAt()).isEqualTo(OffsetDateTime.parse("2026-11-28T19:03:10+09:00"));
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("결제 키 조회 결과가 ABORTED면 토스 실패 코드·메시지를 담은 REJECTED를 돌려준다")
+    void lookupReturnsRejectedWhenStatusAborted() {
+        // given
+        String body = """
+            {"status":"ABORTED","failure":{"code":"REJECT_CARD_COMPANY","message":"카드사에서 거절했습니다"}}
+            """;
+        server.expect(once(), requestTo(LOOKUP_REQUEST_URL))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        // when
+        TossConfirmResult result = client.lookup(PAYMENT_KEY);
+
+        // then
+        assertThat(result.type()).isEqualTo(TossConfirmResult.Type.REJECTED);
+        assertThat(result.code()).isEqualTo("REJECT_CARD_COMPANY");
+        assertThat(result.message()).isEqualTo("카드사에서 거절했습니다");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"EXPIRED,토스 결제 만료", "CANCELED,토스 결제 취소"})
+    @DisplayName("결제 키 조회 결과가 만료·취소면 상태 이름을 코드로 담은 REJECTED를 돌려준다")
+    void lookupReturnsRejectedWhenExpiredOrCanceled(String status, String message) {
+        // given
+        String body = """
+            {"status":"%s","failure":null}
+            """.formatted(status);
+        server.expect(once(), requestTo(LOOKUP_REQUEST_URL))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        // when
+        TossConfirmResult result = client.lookup(PAYMENT_KEY);
+
+        // then
+        assertThat(result.type()).isEqualTo(TossConfirmResult.Type.REJECTED);
+        assertThat(result.code()).isEqualTo(status);
+        assertThat(result.message()).isEqualTo(message);
+    }
+
+    // 토스 상태 하나씩 넣어 세 번 실행한다. IN_PROGRESS는 정상적인 기다림, 나머지는 정상 흐름에선 안 오는 상태
+    @ParameterizedTest(name = "{0}이면 UNKNOWN")
+    @ValueSource(strings = {"IN_PROGRESS", "READY", "WAITING_FOR_DEPOSIT"})
+    @DisplayName("결제 키 조회 결과가 IN_PROGRESS·READY·WAITING_FOR_DEPOSIT이면 UNKNOWN을 돌려준다")
+    void lookupReturnsUnknownWhenNotFinished(String status) {
+        // given
+        String body = """
+            {"status":"%s","failure":null}
+            """.formatted(status);
+        server.expect(once(), requestTo(LOOKUP_REQUEST_URL))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        // when
+        TossConfirmResult result = client.lookup(PAYMENT_KEY);
+
+        // then
+        assertThat(result.type()).isEqualTo(TossConfirmResult.Type.UNKNOWN);
+    }
+
+    @Test
+    @DisplayName("결제 키 조회가 반복 요청으로 막히면 UNKNOWN을 돌려준다")
+    void lookupReturnsUnknownWhenConsecutiveRequestForbidden() {
+        // given
+        // 토스 에러 코드 문서(결제 조회)의 403 응답. 결제 결과가 아니라 잠시 뒤 다시 하라는 뜻이다
+        String body = """
+            {"code":"FORBIDDEN_CONSECUTIVE_REQUEST","message":"반복적인 요청은 허용되지 않습니다. 잠시 후 다시 시도해주세요."}
+            """;
+        server.expect(once(), requestTo(LOOKUP_REQUEST_URL))
+                .andRespond(withStatus(HttpStatus.FORBIDDEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(body));
+
+        // when
+        TossConfirmResult result = client.lookup(PAYMENT_KEY);
+
+        // then
+        assertThat(result.type()).isEqualTo(TossConfirmResult.Type.UNKNOWN);
+        assertThat(result.code()).isEqualTo("FORBIDDEN_CONSECUTIVE_REQUEST");
+    }
+
+    @Test
+    @DisplayName("결제 키 조회 요청에 시크릿 키 Basic 인증 헤더를 보낸다")
+    void lookupSendsBasicAuthHeader() {
+        // given
+        List<String> sentAuthorizations = new ArrayList<>();
+        String body = """
+            {"status":"DONE","method":"간편결제","approvedAt":"2026-11-28T19:03:10+09:00"}
+            """;
+        server.expect(once(), requestTo(LOOKUP_REQUEST_URL))
+                // 람다 안에서 요청이 보낸 Authorization 헤더 값을 꺼내 리스트에 담아 둔다. 단언은 then에서 한다
+                .andExpect(request -> sentAuthorizations.add(request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION)))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        // when
+        client.lookup(PAYMENT_KEY);
+
+        // then
+        // "Basic " 뒤를 Base64 디코드하면 "시크릿 키:"(끝에 콜론)여야 한다
+        assertThat(sentAuthorizations).hasSize(1);
+        String authorization = sentAuthorizations.get(0);
+        assertThat(authorization).startsWith("Basic ");
+        String decoded = new String(
+                Base64.getDecoder().decode(authorization.substring("Basic ".length())), StandardCharsets.UTF_8);
+        assertThat(decoded).isEqualTo(SECRET + ":");
         server.verify();
     }
 
@@ -162,7 +285,9 @@ class TossPaymentsClientTest {
         return Stream.of(
                 Arguments.of("UNAUTHORIZED_KEY", HttpStatus.UNAUTHORIZED),
                 Arguments.of("INVALID_API_KEY", HttpStatus.BAD_REQUEST),
-                Arguments.of("INCORRECT_BASIC_AUTH_FORMAT", HttpStatus.FORBIDDEN));
+                Arguments.of("INCORRECT_BASIC_AUTH_FORMAT", HttpStatus.FORBIDDEN),
+                Arguments.of("NOT_FOUND_MERCHANT", HttpStatus.NOT_FOUND)
+        );
     }
 
     @ParameterizedTest(name = "{0}")
@@ -270,4 +395,5 @@ class TossPaymentsClientTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("TOSS_SECRET_KEY");
     }
+
 }
