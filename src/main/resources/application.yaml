@@ -186,6 +186,17 @@ dev-account:
   # 시연용 계정 수: 개발자 이메일 @ 앞에 1~N 번호를 붙여 같은 비밀번호·학교로 만든다 (권한 USER)
   demo-count: ${DEV_ACCOUNT_DEMO_COUNT:100}
 
+# 부하 테스트 계정 (PerfAccountProperties, perf/README.md). 공개 학교 100곳에 학교마다 시연용 계정 수만큼,
+# 학교 도메인 이메일(catholic1@catholic.ac.kr …)과 닉네임 학교이름1, 학교이름2 …로 계정을 만든다 (권한 USER).
+# 켜기·비밀번호·개수는 dev-account를 그대로 따른다: DEV_ACCOUNT_ENABLED, DEV_ACCOUNT_PASSWORD, DEV_ACCOUNT_DEMO_COUNT(학교당 개수).
+# prod 프로필의 dev-account 값(꺼짐, 0개)도 그대로 따라간다
+perf-account:
+  enabled: ${dev-account.enabled}
+  password: ${dev-account.password}
+  # 학교 수는 100곳으로 고정한다 (환경 변수로 바꾸지 않는다)
+  universities: 100
+  per-university: ${dev-account.demo-count}
+
 # API 문서 (OpenApiConfig). /api/** 만 싣고 actuator·/error는 뺀다. 운영은 application-prod.yaml에서 끈다
 springdoc:
   paths-to-match: /api/**
