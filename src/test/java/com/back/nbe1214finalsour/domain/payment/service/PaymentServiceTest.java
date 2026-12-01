@@ -21,6 +21,9 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.quality.Strictness;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -503,5 +506,20 @@ class PaymentServiceTest {
                     .isEqualTo(ErrorCode.PAY_ORDER_NOT_FOUND);
         }
 
+    }
+
+    @Test
+    @DisplayName("결제 내역을 조회하면 요청한 페이지·크기로 내 주문을 최신순 조회한 결과를 그대로 돌려준다")
+    void getMyPaymentsReturnsRepositoryPage() {
+        // given: 2번째 페이지(page 1), 크기 10. 내용 1건이 2번째 페이지에 있으려면 전체는 11건이어야 앞뒤가 맞는다
+        PageRequest pageRequest = PageRequest.of(1, 10);
+        Page<Payment> stored = new PageImpl<>(List.of(Payment.ready(USER_ID, ChargeAmount.KRW_5000)), pageRequest, 11);
+        given(paymentRepository.findByUserIdOrderByCreatedAtDescIdDesc(USER_ID, pageRequest)).willReturn(stored);
+
+        // when
+        Page<Payment> result = paymentService.getMyPayments(USER_ID, 1, 10);
+
+        // then
+        assertThat(result).isSameAs(stored);
     }
 }

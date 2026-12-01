@@ -1,6 +1,8 @@
 package com.back.nbe1214finalsour.domain.payment.repository;
 
 import com.back.nbe1214finalsour.domain.payment.entity.Payment;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -109,4 +111,10 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
                AND updated_at < :before
             """, nativeQuery = true)
     List<Payment> findInProgressUpdatedBefore(@Param("before") OffsetDateTime before);
+
+    /**
+     * 회원의 결제 주문을 생성 시각 최신순으로 한 페이지 가져온다 (결제 내역). 생성 시각이 같으면 id가 큰 것부터.
+     * idx_payment_user_created (user_id, created_at DESC)를 탄다.
+     */
+    Page<Payment> findByUserIdOrderByCreatedAtDescIdDesc(Long userId, Pageable pageable);
 }
