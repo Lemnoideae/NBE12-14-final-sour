@@ -434,4 +434,20 @@ class PaymentControllerTest {
                 .andExpect(jsonPath("$.data.failCode").value(nullValue()))
                 .andExpect(jsonPath("$.data.failMessage").value(nullValue()));
     }
+
+    @Test
+    @DisplayName("주문이 없거나 남의 주문이면 404 PAY_ORDER_NOT_FOUND를 응답한다")
+    void getPaymentReturns404WhenNotFound() throws Exception {
+        // given: 서비스가 주문을 찾지 못했다 (주문이 없거나 남의 주문. 서비스는 둘을 같은 예외로 던진다)
+        given(paymentService.getMyPayment(1L, ORDER_ID)).willThrow(new BusinessException(ErrorCode.PAY_ORDER_NOT_FOUND));
+
+        // when
+        ResultActions result = mockMvc.perform(get("/api/v1/payments/" + ORDER_ID)
+                .header(HttpHeaders.AUTHORIZATION, bearerToken()));
+
+        // then
+        result.andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PAY_ORDER_NOT_FOUND"))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
 }
