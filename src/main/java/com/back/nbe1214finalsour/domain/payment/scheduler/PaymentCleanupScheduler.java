@@ -7,7 +7,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** scheduling.enabled가 true일 때 scheduling.payment-cleanup-delay 주기로 결제를 정리한다. */
+/** scheduling.enabled가 true일 때 READY는 scheduling.payment-cleanup-delay, IN_PROGRESS는 scheduling.payment-in-progress-delay 주기로 정리한다. */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -33,5 +33,21 @@ public class PaymentCleanupScheduler {
         }
     }
 
+    @Scheduled(
+            initialDelayString = "${scheduling.payment-in-progress-delay}",
+            fixedDelayString = "${scheduling.payment-in-progress-delay}"
+    )
+    public void resolveInProgressOrders() {
+        try {
+            int resolved = this.paymentService.resolveStaleInProgressOrders();
+            // 확정한 주문이 있을 시에만 로그 생성
+            if (resolved > 0) {
+                log.info("IN_PROGRESS 주문 {}건 확정", resolved);
+            }
+        }
+        catch (Exception e) {
+            log.error("IN_PROGRESS 주문 확정 실패, 다음 회차에 재시도", e);
+        }
+    }
 
 }

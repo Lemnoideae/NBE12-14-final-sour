@@ -26,7 +26,17 @@ for (const [key, value] of Object.entries({
 })) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 dom.window.HTMLElement.prototype.scrollIntoView = function () {};
 
-const { render, screen, fireEvent, cleanup, within } = await import('@testing-library/react');
+class TestPointerEvent extends dom.window.MouseEvent {
+  pointerType: string;
+  pointerId: number;
+  constructor(type: string, init: PointerEventInit = {}) {
+    super(type, init);
+    this.pointerType = init.pointerType ?? '';
+    this.pointerId = init.pointerId ?? 0;
+  }
+}
+Object.defineProperty(dom.window, 'PointerEvent', { configurable: true, value: TestPointerEvent });
+const { render, screen, fireEvent, cleanup, within, act } = await import('@testing-library/react');
 const { MockGameProvider } = await import('../src/hooks/useMockGame');
 const { MapScreenPhone } = await import('../src/components/MapScreenPhone');
 const { MapSceneViewport } = await import('../src/components/MapSceneViewport');
@@ -44,11 +54,145 @@ function mount(initialRegion: (typeof MAP_REGIONS)[number] = '전체') {
     React.createElement(MapScreenPhone, { initialRegion, onSelectSchool: (id: SchoolId) => selected.push(id) })));
   return selected;
 }
+function mountPanel(initialRegion: (typeof MAP_REGIONS)[number] = '전체', blocked?: string) {
+  const visits: SchoolId[] = [];
+  render(React.createElement(MockGameProvider, null, React.createElement(MapScreenPhone, {
+    initialRegion, panel: { onVisit: (id: SchoolId) => visits.push(id), visitBlocked: blocked },
+  })));
+  return visits;
+}
+
+test('패널 조작 바는 지도별 안내와 선택, 검색 제외 및 선택 해제를 반영한다', () => {
+  const visits = mountPanel();
+  const bar = () => within(screen.getByRole('region', { name: '지도 조작 안내' }));
+  assert.match(bar().getByText(/지역 확대/).textContent ?? '', /지역 클릭/);
+  assert.match(bar().getByText(/TOP 3/).textContent ?? '', /학교 선택/);
+  const arrows = () => [...screen.getByRole('region', { name: '지도 조작 안내' }).querySelectorAll('.game-map-action-instructions [aria-hidden="true"]')];
+  assert.deepEqual(arrows().map(arrow => arrow.textContent), ['→', '→']);
+  fireEvent.click(chip('충청'));
+  assert.deepEqual(arrows().map(arrow => arrow.textContent), ['→', '→', '→']);
+  for (const text of [/학교 클릭.*학교 선택/, /학교 더블 클릭.*바로 방문/, /빈 곳 더블 클릭.*전체 지도/]) assert.match(screen.getByRole('region', { name: '지도 조작 안내' }).textContent ?? '', text);
+  assertAbsent(mapArea().querySelector('.game-map-pin-caption'));
+  const marker = screen.getByRole('button', { name: /^KAIST 전국/ });
+  fireEvent.pointerEnter(marker, { pointerType: 'mouse' });
+  assert.equal(mapArea().querySelector('.game-map-pin-caption')?.textContent, 'KAIST');
+  fireEvent.click(marker);
+  assert.ok(bar().getByText('KAIST'));
+  fireEvent.click(bar().getByRole('button', { name: '선택한 학교 KAIST 방문' }));
+  assert.deepEqual(visits, [SCHOOL_ID.kaist]);
+  fireEvent.change(screen.getByRole('textbox', { name: '학교 검색' }), { target: { value: '없는학교' } });
+  assertAbsent(bar().queryByRole('button', { name: /방문/ }));
+  fireEvent.change(screen.getByRole('textbox', { name: '학교 검색' }), { target: { value: '' } });
+  fireEvent.click(within(screen.getByRole('region', { name: '학교 목록' })).getByRole('button', { name: 'KAIST' }));
+  assert.match(screen.getByRole('region', { name: '지도 조작 안내' }).textContent ?? '', /빈 곳 더블 클릭/);
+});
+
+test('차단된 바 방문은 사유를 연결하고 실행하지 않는다', () => {
+  const visits = mountPanel('충청', '방문할 수 없습니다');
+  fireEvent.click(screen.getByRole('button', { name: /^KAIST 전국/ }));
+  const bar = within(screen.getByRole('region', { name: '지도 조작 안내' }));
+  const button = bar.getByRole('button', { name: '선택한 학교 KAIST 방문' });
+  assert.equal(button.getAttribute('aria-disabled'), 'true');
+  assert.equal(button.getAttribute('aria-describedby'), bar.getByText('방문할 수 없습니다').id);
+  fireEvent.click(button);
+  assert.deepEqual(visits, []);
+});
+
+test('단독 지도는 기존 영역과 DOM을 유지하고 패널만 높이 맞춤 래퍼를 쓴다', () => {
+  mount();
+  assertAbsent(screen.queryByRole('region', { name: '지도 조작 안내' }));
+  const area = screen.getByTestId('map-area');
+  assert.equal(area.className, 'flex-1 min-h-[calc(100cqw*466/382)] max-h-[calc(100cqw*466/336)] relative overflow-hidden isolate bg-[#38bdf8] select-none touch-manipulation');
+  assert.equal(area.parentElement?.classList.contains('game-map-panel-viewport'), false);
+  cleanup();
+  mountPanel();
+  const panelArea = screen.getByTestId('map-area');
+  assert.equal(panelArea.classList.contains('game-map-panel-area'), true);
+  assert.equal(panelArea.parentElement?.classList.contains('game-map-panel-viewport'), true);
+});
+
 const chip = (name: string) => within(screen.getByRole('group', { name: '권역 선택' })).getByRole('button', { name });
 const mapArea = () => screen.getByTestId('map-area');
 const resultCount = () => screen.getByTestId('school-result-count').textContent;
 const listIds = () => Array.from(screen.getByRole('list', { name: '학교 목록' }).querySelectorAll('li[data-school-id]')).map((li) => Number(li.getAttribute('data-school-id')));
 const markerIds = () => Array.from(mapArea().querySelectorAll('button[data-school-id]')).map((b) => Number(b.getAttribute('data-school-id')));
+
+test('모바일 빈 곳은 검색과 목록을 숨기고 보기 버튼으로 복원한다', () => {
+  render(React.createElement(MockGameProvider, null, React.createElement(MapScreenPhone, { collapsibleChrome: true })));
+  const area = mapArea();
+  const tap = (target: Element, x = 100) => { fireEvent.pointerDown(target, { clientX: x, clientY: 100 }); fireEvent.pointerUp(target, { clientX: x, clientY: 100 }); };
+  tap(area);
+  const show = screen.getByRole('button', { name: /검색·목록 보기/ });
+  assert.equal(show.getAttribute('aria-expanded'), 'false');
+  assert.equal(document.querySelectorAll('[inert]').length, 2);
+  assert.ok(screen.getByRole('navigation', { name: '주요 메뉴' }));
+  fireEvent.click(show);
+  assertAbsent(screen.queryByRole('button', { name: /검색·목록 보기/ }));
+  assert.equal(document.querySelectorAll('[inert]').length, 0);
+  tap(area);
+  tap(area);
+  assertAbsent(screen.queryByRole('button', { name: /검색·목록 보기/ }));
+  fireEvent.pointerDown(area, { clientX: 100, clientY: 100 });
+  fireEvent.pointerUp(area, { clientX: 120, clientY: 100 });
+  fireEvent.pointerDown(area, { clientX: 100, clientY: 100 });
+  fireEvent.pointerCancel(area);
+  fireEvent.pointerUp(area, { clientX: 100, clientY: 100 });
+  assertAbsent(screen.queryByRole('button', { name: /검색·목록 보기/ }));
+});
+
+test('권역 빈 곳은 단일 터치를 지연하고 두 번 터치는 취소한다', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let singles = 0; let doubles = 0;
+  render(React.createElement(MapSceneViewport, { region: '충청', animated: false, delayEmptyActivate: true,
+    onEmptyActivate: () => { singles++; }, onEmptyDoubleActivate: () => { doubles++; }, children: React.createElement('button', null, 'marker') }));
+  const area = mapArea();
+  const tap = (target: Element) => { fireEvent.pointerDown(target, { clientX: 100, clientY: 100 }); fireEvent.pointerUp(target, { clientX: 100, clientY: 100 }); };
+  tap(area);
+  act(() => { t.mock.timers.tick(299); });
+  assert.equal(singles, 0);
+  act(() => { t.mock.timers.tick(1); });
+  assert.equal(singles, 1);
+  tap(area); tap(area);
+  act(() => { t.mock.timers.tick(300); });
+  assert.equal(singles, 1);
+  assert.equal(doubles, 1);
+  tap(screen.getByRole('button', { name: 'marker' }));
+  act(() => { t.mock.timers.tick(300); });
+  assert.equal(singles, 1);
+});
+
+test('마커·버블·안내 카드는 빈 곳이 아니며 패널과 비교 지도는 토글하지 않는다', () => {
+  render(React.createElement(MockGameProvider, null, React.createElement(MapScreenPhone, { collapsibleChrome: true })));
+  const area = mapArea();
+  const tap = (target: Element) => { fireEvent.pointerDown(target, { clientX: 100, clientY: 100 }); fireEvent.pointerUp(target, { clientX: 100, clientY: 100 }); };
+  const bubble = area.querySelector('button[data-cluster-region]');
+  const marker = area.querySelector('button[data-school-id]');
+  assert.ok(bubble && marker);
+  tap(bubble); tap(marker);
+  const hint = area.querySelector('[data-map-overlay]');
+  assert.ok(hint);
+  Object.defineProperty(hint, 'getBoundingClientRect', { value: () => ({ left: 90, right: 110, top: 90, bottom: 110 }) });
+  tap(area);
+  assertAbsent(screen.queryByRole('button', { name: /검색·목록 보기/ }));
+  cleanup();
+  mount(); tap(mapArea());
+  assertAbsent(screen.queryByRole('button', { name: /검색·목록 보기/ }));
+  cleanup();
+  render(React.createElement(MockGameProvider, null, React.createElement(MapScreenPhone, { collapsibleChrome: true, panel: { onVisit: () => {} } })));
+  tap(mapArea());
+  assertAbsent(screen.queryByRole('button', { name: /검색·목록 보기/ }));
+});
+
+test('권역 두 번 터치는 숨김을 유지하고 전국으로 돌아간다', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  render(React.createElement(MockGameProvider, null, React.createElement(MapScreenPhone, { initialRegion: '충청', collapsibleChrome: true })));
+  const tap = () => { const area = mapArea(); fireEvent.pointerDown(area, { clientX: 100, clientY: 100 }); fireEvent.pointerUp(area, { clientX: 100, clientY: 100 }); };
+  tap(); act(() => { t.mock.timers.tick(300); });
+  assert.ok(screen.getByRole('button', { name: /검색·목록 보기/ }));
+  tap(); tap(); act(() => { t.mock.timers.tick(300); });
+  assert.equal(mapArea().getAttribute('data-region'), '전체');
+  assert.ok(screen.getByRole('button', { name: /검색·목록 보기/ }));
+});
 
 const sceneCallbacks = { onSelectSchool: () => {}, onClusterSelect: () => {}, serviceLayout: false };
 const renderScene = (region: (typeof MAP_REGIONS)[number], scene: React.ReactNode) =>

@@ -26,6 +26,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -346,5 +347,161 @@ class PaymentServiceTest {
         // then
         assertThat(expired).isEqualTo(3);
         then(paymentRepository).should().expireReadyBefore(expectedBefore);
+    }
+
+    @Nested
+    @DisplayName("오래된 IN_PROGRESS 주문을 정리할 때")
+    class WhenResolvingInProgress {
+
+        // 서비스가 계산할 기준 시각: 고정 시계(NOW)에서 2분 전
+        private final OffsetDateTime before = OffsetDateTime.ofInstant(NOW, ZoneOffset.UTC).minusMinutes(2);
+
+        // 리포지토리가 돌려줄 IN_PROGRESS 주문. 서비스는 주문번호와 결제 키만 읽는다
+        private Payment inProgress(String orderId, String paymentKey) {
+            Payment payment = mock(Payment.class);
+            given(payment.getOrderId()).willReturn(orderId);
+            given(payment.getPaymentKey()).willReturn(paymentKey);
+            return payment;
+        }
+
+        @Test
+        @DisplayName("토스 조회 결과가 APPROVED면 승인 완료로 반영하고 확정 건수를 돌려준다")
+        void completesApprovedOrder() {
+            // given
+            Payment payment = inProgress(ORDER_ID, PAYMENT_KEY);
+            given(paymentRepository.findInProgressUpdatedBefore(before)).willReturn(List.of(payment));
+            given(tossPaymentsClient.lookup(PAYMENT_KEY))
+                    .willReturn(new TossConfirmResult(TossConfirmResult.Type.APPROVED, METHOD, APPROVED_AT, null, null));
+
+            // when
+            int resolved = paymentService.resolveStaleInProgressOrders();
+
+            // then
+            assertThat(resolved).isEqualTo(1);
+            then(paymentConfirmTxService).should().completeConfirm(ORDER_ID, METHOD, APPROVED_AT);
+        }
+
+        @Test
+        @DisplayName("토스 조회 결과가 REJECTED면 토스 코드·메시지로 거절을 기록하고 확정 건수를 돌려준다")
+        void abortsRejectedOrder() {
+            // given
+            Payment payment = inProgress(ORDER_ID, PAYMENT_KEY);
+            given(paymentRepository.findInProgressUpdatedBefore(before)).willReturn(List.of(payment));
+            given(tossPaymentsClient.lookup(PAYMENT_KEY)).willReturn(new TossConfirmResult(
+                    TossConfirmResult.Type.REJECTED, null, null, "REJECT_CARD_COMPANY", "카드사에서 거절했습니다"));
+
+            // when
+            int resolved = paymentService.resolveStaleInProgressOrders();
+
+            // then
+            assertThat(resolved).isEqualTo(1);
+            then(paymentConfirmTxService).should().abortConfirm(ORDER_ID, "REJECT_CARD_COMPANY", "카드사에서 거절했습니다");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = TossConfirmResult.Type.class, names = {"UNKNOWN", "KEY_ERROR"})
+        @DisplayName("토스 조회 결과가 UNKNOWN·KEY_ERROR면 주문을 그대로 두고 확정 건수에 넣지 않는다")
+        void leavesOrderWhenOutcomeUnknownOrKeyError(TossConfirmResult.Type type) {
+            // given
+            Payment payment = inProgress(ORDER_ID, PAYMENT_KEY);
+            given(paymentRepository.findInProgressUpdatedBefore(before)).willReturn(List.of(payment));
+            given(tossPaymentsClient.lookup(PAYMENT_KEY)).willReturn(new TossConfirmResult(type, null, null, null, "사유"));
+
+            // when
+            int resolved = paymentService.resolveStaleInProgressOrders();
+
+            // then
+            assertThat(resolved).isZero();
+            then(paymentConfirmTxService).shouldHaveNoInteractions();
+        }
+
+        @Test
+        @DisplayName("한 주문의 반영이 실패해도 나머지 주문은 반영하고 성공한 건수만 돌려준다")
+        void continuesWhenOneOrderFails() {
+            // given
+            Payment failing = inProgress(ORDER_ID, PAYMENT_KEY);
+            Payment next = inProgress("order-2", "tgen_2");
+            given(paymentRepository.findInProgressUpdatedBefore(before)).willReturn(List.of(failing, next));
+            TossConfirmResult approved = new TossConfirmResult(TossConfirmResult.Type.APPROVED, METHOD, APPROVED_AT, null, null);
+            given(tossPaymentsClient.lookup(PAYMENT_KEY)).willReturn(approved);
+            given(tossPaymentsClient.lookup("tgen_2")).willReturn(approved);
+            // 첫 주문의 반영에서 DB 오류가 났다고 정해 둔다
+            given(paymentConfirmTxService.completeConfirm(ORDER_ID, METHOD, APPROVED_AT))
+                    .willThrow(new RuntimeException("DB 오류"));
+
+            // when
+            int resolved = paymentService.resolveStaleInProgressOrders();
+
+            // then
+            assertThat(resolved).isEqualTo(1);
+            then(paymentConfirmTxService).should().completeConfirm("order-2", METHOD, APPROVED_AT);
+        }
+        @Test
+        @DisplayName("한 주문의 토스 조회가 예외로 끝나도 나머지 주문은 반영하고 성공한 건수만 돌려준다")
+        void continuesWhenOneLookupThrows() {
+            // given
+            Payment failing = inProgress(ORDER_ID, PAYMENT_KEY);
+            Payment next = inProgress("order-2", "tgen_2");
+            given(paymentRepository.findInProgressUpdatedBefore(before)).willReturn(List.of(failing, next));
+            // 첫 주문의 조회가 lookup이 잡지 않는 예외로 끝났다고 정해 둔다 (예: 승인 시각 형식이 달라 해석 실패)
+            given(tossPaymentsClient.lookup(PAYMENT_KEY)).willThrow(new RuntimeException("응답 해석 실패"));
+            given(tossPaymentsClient.lookup("tgen_2"))
+                    .willReturn(new TossConfirmResult(TossConfirmResult.Type.APPROVED, METHOD, APPROVED_AT, null, null));
+
+            // when
+            int resolved = paymentService.resolveStaleInProgressOrders();
+
+            // then
+            assertThat(resolved).isEqualTo(1);
+            then(paymentConfirmTxService).should().completeConfirm("order-2", METHOD, APPROVED_AT);
+            then(paymentConfirmTxService).should(never()).completeConfirm(eq(ORDER_ID), any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("결제 상태를 조회할 때")
+    class WhenGettingPayment {
+
+        @Test
+        @DisplayName("본인 주문이면 그 주문을 돌려준다")
+        void returnsOwnPayment() {
+            // given
+            Payment stored = Payment.ready(USER_ID, ChargeAmount.KRW_5000);
+            given(paymentRepository.findByOrderId(stored.getOrderId())).willReturn(Optional.of(stored));
+
+            // when
+            Payment result = paymentService.getMyPayment(USER_ID, stored.getOrderId());
+
+            // then
+            assertThat(result).isSameAs(stored);
+        }
+
+        @Test
+        @DisplayName("주문이 없으면 PAY_ORDER_NOT_FOUND 예외를 던진다")
+        void throwsWhenOrderNotFound() {
+            // given
+            given(paymentRepository.findByOrderId(ORDER_ID)).willReturn(Optional.empty());
+
+            // when & then
+            assertThatThrownBy(() -> paymentService.getMyPayment(USER_ID, ORDER_ID))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.PAY_ORDER_NOT_FOUND);
+        }
+
+        @Test
+        @DisplayName("남의 주문이면 PAY_ORDER_NOT_FOUND 예외를 던진다")
+        void throwsWhenOrderOfOtherUser() {
+            // given
+            Payment othersOrder = Payment.ready(OTHER_USER_ID, ChargeAmount.KRW_5000);
+            given(paymentRepository.findByOrderId(othersOrder.getOrderId())).willReturn(Optional.of(othersOrder));
+
+            // when & then
+            assertThatThrownBy(() -> paymentService.getMyPayment(USER_ID, othersOrder.getOrderId()))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.PAY_ORDER_NOT_FOUND);
+        }
+
     }
 }

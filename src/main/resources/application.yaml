@@ -49,6 +49,9 @@ spring:
       # 넘으면 GlobalExceptionHandler가 400 ITEM_LOGO_IMAGE_TOO_LARGE로 응답
       max-file-size: 5MB
       max-request-size: 6MB
+  jpa:
+    # OSIV 비활성화
+    open-in-view: false
 
 # 인증 메일·문의 답변 메일 발신 주소 (VERIFICATION_MAIL_FROM). 없으면 spring.mail.username을 쓴다
 verification-mail:
@@ -132,6 +135,7 @@ scheduling:
   score-flush-delay: 60s
   chat-retention-delay: 10m
   payment-cleanup-delay: 5m
+  payment-in-progress-delay: 1m
 
 # 라이벌
 rivals:
@@ -197,3 +201,20 @@ click:
   # 최소, 최대 데미지 비율, 현재 70~130%
   min-damage-rate: 70
   max-damage-rate: 130
+# 모니터링 (Prometheus). actuator는 API(8080)와 다른 관리 포트에서만 연다.
+# 운영 nginx는 8080만 프록시하므로 /actuator/prometheus가 인터넷에 열리지 않는다. 관리 포트는 모니터링 서버에만 연다
+# 로컬은 monitoring/compose.yaml의 Prometheus가 host.docker.internal:8081을 긁는다
+management:
+  server:
+    port: ${MANAGEMENT_SERVER_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      # p95·p99 응답 시간을 Prometheus에서 histogram_quantile로 계산하려고 버킷을 내보낸다
+      percentiles-histogram:
+        http.server.requests: true
