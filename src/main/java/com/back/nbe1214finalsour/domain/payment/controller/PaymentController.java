@@ -12,6 +12,7 @@ import com.back.nbe1214finalsour.global.security.AuthUser;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -77,12 +78,14 @@ public class PaymentController implements PaymentApiDocs {
         return ApiResponse.ok(new PaymentStatusResponse(payment));
     }
 
+    // 결제 내역. 내 주문을 생성 시각 최신순으로 한 페이지 응답한다
     @GetMapping("/me")
-    public ApiResponse<?> getMyPayments(
+    public ApiResponse<PaymentHistoryResponse> getMyPayments(
             @AuthenticationPrincipal AuthUser user,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
-        return null;
+        Page<Payment> payments = paymentService.getMyPayments(user.userId(), page, size);
+        return ApiResponse.ok(new PaymentHistoryResponse(payments));
     }
 }

@@ -490,4 +490,25 @@ class PaymentControllerTest {
                 .andExpect(jsonPath("$.data.totalCount").value(3))
                 .andExpect(jsonPath("$.data.hasNext").value(true));
     }
+
+    @Test
+    @DisplayName("page·size 없이 결제 내역을 조회하면 첫 페이지를 20개씩 조회한다")
+    void getMyPaymentsUsesDefaultPageAndSize() throws Exception {
+        // given: 결제 내역이 없는 회원. 내용 0건이니 전체도 0건
+        Page<Payment> empty = new PageImpl<>(List.of(), PageRequest.of(0, 20), 0);
+        given(paymentService.getMyPayments(1L, 0, 20)).willReturn(empty);
+
+        // when
+        ResultActions result = mockMvc.perform(get("/api/v1/payments/me")
+                .header(HttpHeaders.AUTHORIZATION, bearerToken()));
+
+        // then
+        result.andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(0))
+                .andExpect(jsonPath("$.data.page").value(0))
+                .andExpect(jsonPath("$.data.size").value(20))
+                .andExpect(jsonPath("$.data.totalCount").value(0))
+                .andExpect(jsonPath("$.data.hasNext").value(false));
+        then(paymentService).should().getMyPayments(1L, 0, 20);
+    }
 }
