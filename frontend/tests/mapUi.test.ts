@@ -26,7 +26,17 @@ for (const [key, value] of Object.entries({
 })) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 dom.window.HTMLElement.prototype.scrollIntoView = function () {};
 
-const { render, screen, fireEvent, cleanup, within } = await import('@testing-library/react');
+class TestPointerEvent extends dom.window.MouseEvent {
+  pointerType: string;
+  pointerId: number;
+  constructor(type: string, init: PointerEventInit = {}) {
+    super(type, init);
+    this.pointerType = init.pointerType ?? '';
+    this.pointerId = init.pointerId ?? 0;
+  }
+}
+Object.defineProperty(dom.window, 'PointerEvent', { configurable: true, value: TestPointerEvent });
+const { render, screen, fireEvent, cleanup, within, act } = await import('@testing-library/react');
 const { MockGameProvider } = await import('../src/hooks/useMockGame');
 const { MapScreenPhone } = await import('../src/components/MapScreenPhone');
 const { MapSceneViewport } = await import('../src/components/MapSceneViewport');
@@ -106,6 +116,27 @@ const mapArea = () => screen.getByTestId('map-area');
 const resultCount = () => screen.getByTestId('school-result-count').textContent;
 const listIds = () => Array.from(screen.getByRole('list', { name: '학교 목록' }).querySelectorAll('li[data-school-id]')).map((li) => Number(li.getAttribute('data-school-id')));
 const markerIds = () => Array.from(mapArea().querySelectorAll('button[data-school-id]')).map((b) => Number(b.getAttribute('data-school-id')));
+
+test('권역 빈 곳은 단일 터치를 지연하고 두 번 터치는 취소한다', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let singles = 0; let doubles = 0;
+  render(React.createElement(MapSceneViewport, { region: '충청', animated: false, delayEmptyActivate: true,
+    onEmptyActivate: () => { singles++; }, onEmptyDoubleActivate: () => { doubles++; }, children: React.createElement('button', null, 'marker') }));
+  const area = mapArea();
+  const tap = (target: Element) => { fireEvent.pointerDown(target, { clientX: 100, clientY: 100 }); fireEvent.pointerUp(target, { clientX: 100, clientY: 100 }); };
+  tap(area);
+  act(() => { t.mock.timers.tick(299); });
+  assert.equal(singles, 0);
+  act(() => { t.mock.timers.tick(1); });
+  assert.equal(singles, 1);
+  tap(area); tap(area);
+  act(() => { t.mock.timers.tick(300); });
+  assert.equal(singles, 1);
+  assert.equal(doubles, 1);
+  tap(screen.getByRole('button', { name: 'marker' }));
+  act(() => { t.mock.timers.tick(300); });
+  assert.equal(singles, 1);
+});
 
 const sceneCallbacks = { onSelectSchool: () => {}, onClusterSelect: () => {}, serviceLayout: false };
 const renderScene = (region: (typeof MAP_REGIONS)[number], scene: React.ReactNode) =>
