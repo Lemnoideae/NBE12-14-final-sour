@@ -140,7 +140,7 @@ export const MapScreenPhone: React.FC<MapScreenPhoneProps> = ({
   const footer = panel ? <WorkspaceMapActionBar school={listed.find(school => school.id === selectedSchoolId)}
     regional={region !== '전체'} onVisit={panel.onVisit} blocked={panel.visitBlocked} /> : undefined;
   return <MapFrame key={frameKey} embedded={embedded} search={search} list={list} footer={footer}>
-    <MapSceneViewport region={region} animated={serviceLayout} onEmptyDoubleActivate={returnToNational}>
+    <MapSceneViewport region={region} animated={serviceLayout} fit={panel ? 'panel' : undefined} onEmptyDoubleActivate={returnToNational}>
       {region === '충청'
         ? <Screen2RegionMap {...sceneProps} />
         : <Screen1NationalMap {...sceneProps} schools={schools} region={region}

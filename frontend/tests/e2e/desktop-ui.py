@@ -13,7 +13,8 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
-VIEWPORTS = [(1024, 720, 1), (1280, 720, 1), (1440, 900, 1), (1920, 1080, 1), (2560, 1440, 2)]
+VIEWPORTS = [(1024, 720, 1), (1280, 720, 1), (1366, 768, 1), (1440, 730, 1), (1440, 900, 1),
+             (1536, 864, 1), (1920, 1080, 1), (2560, 1080, 1), (2560, 1440, 2)]
 CREAM = 'rgb(253, 245, 223)'
 TOLERANCE = 1  # CSS px; DOM geometry can round fractional borders
 
@@ -172,6 +173,10 @@ def mock_purchase(page):
     expect(shop.get_by_text('커피 한 잔 ·', exact=False)).to_contain_text('현재 클릭당 60점')
 
 
+# Mock baseline visible list heights at the initial, unscrolled 충청 map (CSS pixels).
+MAP_LIST_BASELINE = {(1024, 720): 2, (1280, 720): 0, (1366, 768): 0, (1440, 730): 0,
+                     (1440, 900): 62, (1536, 864): 10, (1920, 1080): 226,
+                     (2560, 1080): 226, (2560, 1440): 288}
 REGIONS = ['전체', '수도권', '강원', '충청', '영남', '호남', '제주']
 SEA = 'rgb(56, 189, 248)'
 
@@ -212,6 +217,16 @@ def chip_metrics(regions):
                 for a, b in zip(upper, lower, strict=True))
     )
     return metrics
+
+
+def map_layout_metrics(panel):
+    return panel.get_by_test_id('map-scroll-body').evaluate('''body => {
+        const area = body.querySelector('[data-testid="map-area"]').getBoundingClientRect();
+        const list = body.querySelector('.game-map-list').getBoundingClientRect();
+        const box = body.getBoundingClientRect();
+        return {ratio: area.height / area.width, height: area.height,
+            visibleList: Math.max(0, Math.min(box.bottom, list.bottom) - Math.max(box.top, list.top))};
+    }''')
 
 
 def map_background(panel):
@@ -491,6 +506,8 @@ def mock_case(browser, args, width, height, dpr):
         area = panel.get_by_test_id('map-area')
         expect(area.locator('[data-top-rank]')).to_have_count(3)
         marker = pin_metrics(area)
+        layout = map_layout_metrics(panel)
+        assert 1.219 <= layout['ratio'] <= 1.391 and layout['visibleList'] >= 0, layout
         assert marker['ranked'] == 3
         expect(area.locator('.game-map-pin-caption')).to_have_count(0)
         snapshot(page, args.out / f'{name}-national.png')
@@ -502,6 +519,10 @@ def mock_case(browser, args, width, height, dpr):
             regions.get_by_role('button', name=region, exact=True).click()
             expect(area).to_have_attribute('data-region', region)
             pins[region] = pin_metrics(area)
+            layout = map_layout_metrics(panel)
+            assert 1.219 <= layout['ratio'] <= 1.391, layout
+            if region == '충청':
+                assert layout['visibleList'] >= MAP_LIST_BASELINE[(width, height)] - 1, layout
             assert pins[region]['total'] == school_count
         caption_widths = None
         if (width, height, dpr) == (1440, 900, 1):

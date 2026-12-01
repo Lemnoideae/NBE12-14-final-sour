@@ -1041,6 +1041,15 @@
 
 /* The map itself keeps its sea background; only the workspace shell behind short lists changes. */
 [data-desktop-game] .game-map-frame[data-phone-shell='embedded'] { background: #fdf5df; }
+.game-map-panel-viewport {
+  flex: 1 100 calc(100cqw * 466 / 382);
+  min-block-size: min(260px, 100cqw * 466 / 382);
+  max-block-size: calc(100cqw * 466 / 336);
+  container-type: size;
+}
+.game-map-panel-area { block-size: 100cqh; inline-size: min(100cqw, 100cqh * 382 / 466); margin-inline: auto; }
+/* Grow the list to its cap before giving the map more than its original aspect height. */
+.game-map-panel-viewport + .game-map-list { flex: 10000 1 8.5rem; min-block-size: 5.375rem; }
 [data-desktop-game] .game-map-regions {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

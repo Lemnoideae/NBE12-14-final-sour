@@ -88,9 +88,17 @@ test('차단된 바 방문은 사유를 연결하고 실행하지 않는다', ()
   assert.deepEqual(visits, []);
 });
 
-test('단독 지도에는 조작 바가 없다', () => {
+test('단독 지도는 기존 영역과 DOM을 유지하고 패널만 높이 맞춤 래퍼를 쓴다', () => {
   mount();
   assertAbsent(screen.queryByRole('region', { name: '지도 조작 안내' }));
+  const area = screen.getByTestId('map-area');
+  assert.equal(area.className, 'flex-1 min-h-[calc(100cqw*466/382)] max-h-[calc(100cqw*466/336)] relative overflow-hidden isolate bg-[#38bdf8] select-none touch-manipulation');
+  assert.equal(area.parentElement?.classList.contains('game-map-panel-viewport'), false);
+  cleanup();
+  mountPanel();
+  const panelArea = screen.getByTestId('map-area');
+  assert.equal(panelArea.classList.contains('game-map-panel-area'), true);
+  assert.equal(panelArea.parentElement?.classList.contains('game-map-panel-viewport'), true);
 });
 
 const chip = (name: string) => within(screen.getByRole('group', { name: '권역 선택' })).getByRole('button', { name });

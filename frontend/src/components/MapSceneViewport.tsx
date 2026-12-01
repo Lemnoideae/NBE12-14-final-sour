@@ -18,8 +18,8 @@ const onControl = (target: EventTarget | null) => {
  * `onEmptyDoubleActivate` runs on a double click (mouse) or double tap (touch, pen) on a spot that is not a control, so a
  * marker, bubble or card keeps its own handling. The caller decides whether it applies to the current region.
  */
-export function MapSceneViewport({ region, animated, onEmptyDoubleActivate, children }: {
-  region: MapRegion; animated: boolean; onEmptyDoubleActivate?: () => void; children: ReactNode;
+export function MapSceneViewport({ region, animated, onEmptyDoubleActivate, children, fit }: {
+  region: MapRegion; animated: boolean; onEmptyDoubleActivate?: () => void; children: ReactNode; fit?: 'panel';
 }) {
   const sceneRef = useRef<HTMLDivElement>(null);
   const lastRegion = useRef(region);
@@ -62,11 +62,12 @@ export function MapSceneViewport({ region, animated, onEmptyDoubleActivate, chil
   }, [animated, region]);
 
   // touch-action keeps a double tap from zooming the page; pinch zoom still works.
-  return <div className={`${MAP_AREA_HEIGHT} relative overflow-hidden isolate bg-[#38bdf8] select-none touch-manipulation`} data-testid="map-area" data-region={region}
+  const area = <div className={`${fit === 'panel' ? 'game-map-panel-area' : MAP_AREA_HEIGHT} relative overflow-hidden isolate bg-[#38bdf8] select-none touch-manipulation`} data-testid="map-area" data-region={region}
     onPointerDown={(event) => { pointerType.current = event.pointerType; }}
     onPointerUp={onEmptyDoubleActivate && tap}
     // A touch double tap is judged above, whether or not the browser also sends dblclick for it.
     onDoubleClick={onEmptyDoubleActivate && ((event) => { if (pointerType.current === 'mouse' && !onControl(event.target)) onEmptyDoubleActivate(); })}>
     {animated ? <div ref={sceneRef} className="absolute inset-0" data-map-scene>{children}</div> : children}
   </div>;
+  return fit === 'panel' ? <div className="game-map-panel-viewport">{area}</div> : area;
 }
