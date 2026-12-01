@@ -57,7 +57,8 @@ public class Payment extends BaseTimeEntity {
     @Column(name = "approved_at")
     private OffsetDateTime approvedAt;
 
-    @Transient
+    // 취소 시각. 상태가 CANCELED면 반드시 있다 (ck_payment_canceled)
+    @Column(name = "canceled_at")
     private OffsetDateTime canceledAt;
 
     public static Payment ready(Long userId, ChargeAmount chargeAmount) {
