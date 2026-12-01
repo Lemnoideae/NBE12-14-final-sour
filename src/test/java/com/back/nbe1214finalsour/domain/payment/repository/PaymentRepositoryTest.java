@@ -516,6 +516,21 @@ class PaymentRepositoryTest {
         assertThat(page.hasNext()).isTrue();
     }
 
+    @Test
+    @DisplayName("생성 시각이 같으면 나중에 만든 주문(id가 큰 것)부터 가져온다")
+    void findMyPaymentsOrdersByIdWhenCreatedAtIsSame() {
+        // given: 한 트랜잭션에서 저장하면 created_at이 모두 같다 (now()는 트랜잭션 시작 시각)
+        Payment first = paymentRepository.saveAndFlush(Payment.ready(userId, ChargeAmount.KRW_5000));
+        Payment second = paymentRepository.saveAndFlush(Payment.ready(userId, ChargeAmount.KRW_5000));
+        Payment third = paymentRepository.saveAndFlush(Payment.ready(userId, ChargeAmount.KRW_5000));
+
+        // when
+        Page<Payment> page = paymentRepository.findByUserIdOrderByCreatedAtDescIdDesc(userId, PageRequest.of(0, 20));
+
+        // then
+        assertThat(page.getContent()).extracting(Payment::getOrderId)
+                .containsExactly(third.getOrderId(), second.getOrderId(), first.getOrderId());
+    }
 
     // 트리거가 채운 updated_at을 읽는다. UPDATE로 바꾸면 트리거가 now()로 덮어써서, 시각을 바꾸지 않고 읽은 값으로 기준을 정한다
     private OffsetDateTime updatedAtOf(Long paymentId) {
