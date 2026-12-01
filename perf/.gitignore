@@ -1,0 +1,7 @@
+# k6 결과 파일
+results/*
+!results/.gitkeep
+# bin/export-universities.sh가 테스트 환경 DB에서 뽑는다
+data/*
+!data/.gitkeep
+!bin/
