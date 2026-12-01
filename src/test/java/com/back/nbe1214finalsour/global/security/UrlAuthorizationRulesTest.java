@@ -241,6 +241,8 @@ class UrlAuthorizationRulesTest {
                 new Row(HttpMethod.POST, "/api/v1/payments/confirm", Auth.REQUIRED),
                 // 결제 상태 조회 (추가 명세 §3-10). 로그인 필요, 본인 주문만
                 new Row(HttpMethod.GET, "/api/v1/payments/b6f1e2d3-8a7c-4b5e-9f0a-1c2d3e4f5a6b", Auth.REQUIRED),
+                // 결제 내역 (추가 명세 §3-10). 로그인 필요, 본인 주문만
+                new Row(HttpMethod.GET, "/api/v1/payments/me", Auth.REQUIRED),
                 // 같은 경로라도 공개된 메서드만 공개
                 new Row(HttpMethod.POST, "/api/v1/clickers", Auth.REQUIRED),
                 new Row(HttpMethod.GET, "/api/v1/auth/login", Auth.REQUIRED),
