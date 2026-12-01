@@ -44,6 +44,44 @@ function mount(initialRegion: (typeof MAP_REGIONS)[number] = '전체') {
     React.createElement(MapScreenPhone, { initialRegion, onSelectSchool: (id: SchoolId) => selected.push(id) })));
   return selected;
 }
+function mountPanel(initialRegion: (typeof MAP_REGIONS)[number] = '전체', blocked?: string) {
+  const visits: SchoolId[] = [];
+  render(React.createElement(MockGameProvider, null, React.createElement(MapScreenPhone, {
+    initialRegion, panel: { onVisit: (id: SchoolId) => visits.push(id), visitBlocked: blocked },
+  })));
+  return visits;
+}
+
+test('패널 조작 바는 선택 학교 방문, 검색 제외 및 선택 해제를 반영한다', () => {
+  const visits = mountPanel('충청');
+  const bar = () => within(screen.getByRole('region', { name: '지도 조작 안내' }));
+  fireEvent.click(screen.getByRole('button', { name: /^KAIST 전국/ }));
+  assert.ok(bar().getByText('KAIST'));
+  fireEvent.click(bar().getByRole('button', { name: '선택한 학교 KAIST 방문' }));
+  assert.deepEqual(visits, [SCHOOL_ID.kaist]);
+  fireEvent.change(screen.getByRole('textbox', { name: '학교 검색' }), { target: { value: '없는학교' } });
+  assertAbsent(bar().queryByRole('button', { name: /방문/ }));
+  fireEvent.change(screen.getByRole('textbox', { name: '학교 검색' }), { target: { value: '' } });
+  fireEvent.click(within(screen.getByRole('region', { name: '학교 목록' })).getByRole('button', { name: 'KAIST' }));
+  assertAbsent(bar().queryByRole('button', { name: /방문/ }));
+});
+
+test('차단된 바 방문은 사유를 연결하고 실행하지 않는다', () => {
+  const visits = mountPanel('충청', '방문할 수 없습니다');
+  fireEvent.click(screen.getByRole('button', { name: /^KAIST 전국/ }));
+  const bar = within(screen.getByRole('region', { name: '지도 조작 안내' }));
+  const button = bar.getByRole('button', { name: '선택한 학교 KAIST 방문' });
+  assert.equal(button.getAttribute('aria-disabled'), 'true');
+  assert.equal(button.getAttribute('aria-describedby'), bar.getByText('방문할 수 없습니다').id);
+  fireEvent.click(button);
+  assert.deepEqual(visits, []);
+});
+
+test('단독 지도에는 조작 바가 없다', () => {
+  mount();
+  assertAbsent(screen.queryByRole('region', { name: '지도 조작 안내' }));
+});
+
 const chip = (name: string) => within(screen.getByRole('group', { name: '권역 선택' })).getByRole('button', { name });
 const mapArea = () => screen.getByTestId('map-area');
 const resultCount = () => screen.getByTestId('school-result-count').textContent;

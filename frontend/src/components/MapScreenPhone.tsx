@@ -10,7 +10,7 @@ import type { MapRegion } from '../data/schoolMapLayout.ts';
 import { filterSchools } from '../data/schoolDirectory';
 import { MapFrame, MapSearchHeader, SchoolListSheet, formatWorkspaceSearchStatus } from './MapParts';
 import { MapSceneViewport } from './MapSceneViewport';
-import { WorkspaceMapSchoolList } from './WorkspaceMapContents';
+import { WorkspaceMapActionBar, WorkspaceMapSchoolList } from './WorkspaceMapContents';
 import { soundManager } from '../utils/sound';
 
 /**
@@ -137,7 +137,9 @@ export const MapScreenPhone: React.FC<MapScreenPhoneProps> = ({
 
   // Keep the old scene-specific shell on comparisons; keep controls mounted in the service.
   const frameKey = serviceLayout ? 'service' : String(region === '충청');
-  return <MapFrame key={frameKey} embedded={embedded} search={search} list={list}>
+  const footer = panel ? <WorkspaceMapActionBar school={listed.find(school => school.id === selectedSchoolId)}
+    regional={region !== '전체'} onVisit={panel.onVisit} blocked={panel.visitBlocked} /> : undefined;
+  return <MapFrame key={frameKey} embedded={embedded} search={search} list={list} footer={footer}>
     <MapSceneViewport region={region} animated={serviceLayout} onEmptyDoubleActivate={returnToNational}>
       {region === '충청'
         ? <Screen2RegionMap {...sceneProps} />

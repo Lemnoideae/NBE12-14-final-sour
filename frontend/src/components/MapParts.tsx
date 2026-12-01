@@ -68,8 +68,8 @@ export function formatWorkspaceSearchStatus(workspace: boolean, query: string, c
   return count > 0 ? `${count}개교` : '검색 결과 없음';
 }
 
-export function MapFrame({ embedded, search, list, children }: {
-  embedded: boolean; search: React.ReactNode; list: React.ReactNode; children: React.ReactNode;
+export function MapFrame({ embedded, search, list, footer, children }: {
+  embedded: boolean; search: React.ReactNode; list: React.ReactNode; footer?: React.ReactNode; children: React.ReactNode;
 }) {
   return <PhoneShell embedded={embedded} background="bg-[#38bdf8]" className="game-map-frame justify-between">
     <MapScrollBody>
@@ -77,6 +77,7 @@ export function MapFrame({ embedded, search, list, children }: {
       {children}
       {embedded && list}
     </MapScrollBody>
+    {embedded && footer && <div className="shrink-0">{footer}</div>}
     {!embedded && list}
   </PhoneShell>;
 }

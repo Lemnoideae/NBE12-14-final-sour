@@ -262,7 +262,7 @@ test('PC 지역 지도에서 학교를 더블 클릭하면 방문하고, 방문�
   fireEvent.click(again);
   fireEvent.doubleClick(again);
   assert.deepEqual(blocked.selected, []);
-  assert.ok(screen.getByText('아이템 구매 처리가 끝난 뒤 방문할 수 있습니다.'));
+  assert.ok(within(screen.getByRole('region', { name: '학교 목록' })).getByText('아이템 구매 처리가 끝난 뒤 방문할 수 있습니다.'));
 });
 
 test('지역 지도 빈 곳 더블 클릭은 전체 지도로 돌아가고, 전국 지도와 지역 전환 직후는 무시한다', async (t) => {
