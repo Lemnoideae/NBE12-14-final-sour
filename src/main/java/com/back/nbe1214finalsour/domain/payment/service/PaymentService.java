@@ -11,6 +11,7 @@ import com.back.nbe1214finalsour.global.exception.BusinessException;
 import com.back.nbe1214finalsour.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -202,5 +203,9 @@ public class PaymentService {
             throw new BusinessException(ErrorCode.PAY_ORDER_NOT_FOUND);
         }
         return payment;
+    }
+
+    public Page<Payment> getMyPayments(Long userId, int page, int size) {
+        return null;
     }
 }
