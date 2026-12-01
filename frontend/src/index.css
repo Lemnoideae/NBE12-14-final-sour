@@ -1097,6 +1097,12 @@
 .game-map-regions--disclosure > button { min-block-size: 44px; }
 [data-desktop-game] .game-map-regions--disclosure { padding-block-start: .125rem; }
 [data-desktop-game] .game-map-regions--disclosure > button { min-block-size: 0; }
+@media (max-height: 56.25rem) {
+  @container (min-width: 17rem) {
+    [data-desktop-game] .game-map-regions { grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: minmax(1.75rem, auto); gap: .125rem; }
+    [data-desktop-game] .game-map-regions > button:first-child { grid-area: auto; }
+  }
+}
 .game-map-regions.game-map-regions--disclosure[hidden] { display: none; }
 .game-map-cluster-label { font-size: .8125rem; line-height: 1; white-space: nowrap; }
 [data-cluster-region='충남·대전'] .game-map-cluster-label { font-size: .75rem; letter-spacing: -.04em; }

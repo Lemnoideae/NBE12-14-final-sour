@@ -216,6 +216,10 @@ def chip_metrics(regions):
                 and abs(a['x'] - b['x']) <= TOLERANCE and abs(a['width'] - b['width']) <= TOLERANCE
                 for a, b in zip(upper, lower, strict=True))
     )
+    if metrics['rows'] == 1:
+        metrics['gridFits'] = (metrics['display'] == 'grid' and metrics['allVisible']
+            and all(abs(chip['y'] - first['y']) <= TOLERANCE for chip in rest)
+            and all(b['x'] >= a['right'] for a, b in pairwise(metrics['buttons'])))
     return metrics
 
 
