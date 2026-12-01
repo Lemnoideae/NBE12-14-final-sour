@@ -190,4 +190,8 @@ public class PaymentService {
             case UNKNOWN -> false; // 결제 여부를 아직 모른다. 다음 회차에 다시 묻는다
         };
     }
+
+    public Payment getMyPayment(Long userId, String orderId) {
+        return null;
+    }
 }

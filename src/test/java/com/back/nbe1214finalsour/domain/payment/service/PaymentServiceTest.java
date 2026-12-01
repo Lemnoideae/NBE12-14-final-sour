@@ -457,4 +457,23 @@ class PaymentServiceTest {
             then(paymentConfirmTxService).should(never()).completeConfirm(eq(ORDER_ID), any(), any());
         }
     }
+
+    @Nested
+    @DisplayName("결제 상태를 조회할 때")
+    class WhenGettingPayment {
+
+        @Test
+        @DisplayName("본인 주문이면 그 주문을 돌려준다")
+        void returnsOwnPayment() {
+            // given
+            Payment stored = Payment.ready(USER_ID, ChargeAmount.KRW_5000);
+            given(paymentRepository.findByOrderId(stored.getOrderId())).willReturn(Optional.of(stored));
+
+            // when
+            Payment result = paymentService.getMyPayment(USER_ID, stored.getOrderId());
+
+            // then
+            assertThat(result).isSameAs(stored);
+        }
+    }
 }
