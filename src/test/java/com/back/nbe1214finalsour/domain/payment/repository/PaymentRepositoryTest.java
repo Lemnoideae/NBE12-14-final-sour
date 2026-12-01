@@ -499,6 +499,24 @@ class PaymentRepositoryTest {
         assertThat(page.getTotalElements()).isEqualTo(3);
     }
 
+    @Test
+    @DisplayName("페이지 크기보다 주문이 많으면 크기만큼만 가져오고 전체 개수와 다음 페이지가 있음을 알려 준다")
+    void findMyPaymentsSplitsIntoPages() {
+        // given: 내 주문 3개
+        for (int i = 0; i < 3; i++) {
+            paymentRepository.saveAndFlush(Payment.ready(userId, ChargeAmount.KRW_5000));
+        }
+
+        // when: 한 페이지에 2개씩, 첫 페이지
+        Page<Payment> page = paymentRepository.findByUserIdOrderByCreatedAtDescIdDesc(userId, PageRequest.of(0, 2));
+
+        // then
+        assertThat(page.getContent()).hasSize(2);
+        assertThat(page.getTotalElements()).isEqualTo(3);
+        assertThat(page.hasNext()).isTrue();
+    }
+
+
     // 트리거가 채운 updated_at을 읽는다. UPDATE로 바꾸면 트리거가 now()로 덮어써서, 시각을 바꾸지 않고 읽은 값으로 기준을 정한다
     private OffsetDateTime updatedAtOf(Long paymentId) {
         return jdbcTemplate.queryForObject("SELECT updated_at FROM payment WHERE id = ?", OffsetDateTime.class, paymentId);
