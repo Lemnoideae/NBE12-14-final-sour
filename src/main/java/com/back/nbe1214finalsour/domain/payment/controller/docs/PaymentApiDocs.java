@@ -4,6 +4,7 @@ import com.back.nbe1214finalsour.domain.payment.dto.*;
 import com.back.nbe1214finalsour.global.response.ApiResponse;
 import com.back.nbe1214finalsour.global.security.AuthUser;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
@@ -105,5 +106,24 @@ public interface PaymentApiDocs {
     ApiResponse<PaymentStatusResponse> getPayment(AuthUser user, String orderId);
 
     // 검증 표시(@Valid, @Min, @Max)는 이 인터페이스에만 둔다. 구현(PaymentController)에도 붙이면 Hibernate Validator가 막는다 (HV000151)
-    ApiResponse<PaymentHistoryResponse> getMyPayments(AuthUser user, @Min(0) int page, @Min(1) @Max(100) int size);
+    @Operation(
+            summary = "결제 내역",
+            description = """
+                    내 충전 결제 주문을 생성 시각 최신순으로 한 페이지 조회한다. 충전 완료뿐 아니라 실패·만료·확인 중인 주문도 포함한다.
+
+                    - page: 0부터 시작, 기본 0 / size: 1~100, 기본 20
+                    - method는 DONE·CANCELED일 때만 값이 있다
+                    - createdAt은 KST(+09:00)
+                    """)
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+                    description = PaymentErrorDocs.HISTORY_BAD_REQUEST),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
+                    description = PaymentErrorDocs.UNAUTHORIZED)
+    })
+    ApiResponse<PaymentHistoryResponse> getMyPayments(
+            AuthUser user,
+            @Parameter(description = "페이지 번호 (0부터)", example = "0") @Min(0) int page,
+            @Parameter(description = "페이지 크기", example = "20") @Min(1) @Max(100) int size);
 }
