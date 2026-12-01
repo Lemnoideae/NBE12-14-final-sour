@@ -12,6 +12,7 @@ import com.back.nbe1214finalsour.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -205,7 +206,10 @@ public class PaymentService {
         return payment;
     }
 
+    // 결제 내역. 내 주문을 생성 시각 최신순으로 한 페이지 돌려준다 (응답 DTO 변환은 컨트롤러)
+    // page·size 범위 검증은 컨트롤러가 한다 (page 0 이상, size 1~100)
+    @Transactional(readOnly = true)
     public Page<Payment> getMyPayments(Long userId, int page, int size) {
-        return null;
+        return this.paymentRepository.findByUserIdOrderByCreatedAtDescIdDesc(userId, PageRequest.of(page, size));
     }
 }
