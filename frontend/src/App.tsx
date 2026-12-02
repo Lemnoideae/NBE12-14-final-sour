@@ -751,6 +751,7 @@ function AppContent() {
             <MockLoadGate key="map" name="학교 지도" onBack={goToMySchool}>
               <MapScreenPhone
                 collapsibleChrome
+                visitBlocked={visitBlocked}
                 context={mapContext}
                 onContextChange={setMapContext}
                 onSelectSchool={openSchool}

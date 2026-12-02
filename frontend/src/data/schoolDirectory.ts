@@ -5,6 +5,7 @@ import { INITIAL_SCHOOL_SCORE, MY_SCHOOL_ID } from './gameRules.ts';
 import { getSchoolRankings } from './mockRankings.ts';
 import { REAL_UNIVERSITIES, type UniversityItem } from './universitiesData.ts';
 import { schoolLogoStatus, type LogoStatus } from './schoolLogos.ts';
+import { ADMINISTRATIVE_REGIONS, administrativeRegionOf } from './schoolAdministrativeRegion.ts';
 import type { MapRegion, SchoolRegion } from './schoolMapLayout.ts';
 import { getCampusStage } from '../utils/gameModel.ts';
 
@@ -94,8 +95,9 @@ export function normalizeQuery(query: string): string {
 /** Region filter first, then search by name, short name, city or first syllable. Keeps rank order. */
 export function filterSchools(views: readonly SchoolView[], region: MapRegion, query: string): SchoolView[] {
   const q = normalizeQuery(query);
+  const administrative = (ADMINISTRATIVE_REGIONS as readonly string[]).includes(region);
   return views.filter((school) => {
-    if (region !== '전체' && school.filterRegion !== region) return false;
+    if (region !== '전체' && (administrative ? administrativeRegionOf(school) : school.filterRegion) !== region) return false;
     if (!q) return true;
     return [school.name, school.shortName, school.city, school.firstSyllable].some((field) => field.toLowerCase().includes(q));
   });

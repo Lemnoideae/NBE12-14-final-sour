@@ -964,3 +964,14 @@ test('SCRUM-224: 내 캠퍼스 손 안내 문구·모서리 버튼 비전파·�
   assert.deepEqual(bolds, ['30', '2'], '숫자만 굵게 표시한다');
   assert.equal(document.querySelector('.game-clicker-note')?.textContent?.trim(), '강화는 상점에서');
 });
+
+
+test('캠퍼스 응원 말풍선은 로그인 학교가 바뀌면 즉시 현재 학교 이름을 표시한다', () => {
+  render(React.createElement(MockGameProvider, null,
+    React.createElement(Probe),
+    React.createElement(CampusView, { onTap: () => {}, clickPower: 1, basePower: 1, activeStudents: 1 })));
+  assert.ok(screen.getByText('한양 파이팅! 🏛️'));
+  act(() => { latest.setPlayer({ schoolId: SCHOOL_ID.ajou, schoolName: '아주대학교' }); });
+  assert.ok(screen.getByText('아주 파이팅! 🏛️'));
+  assertAbsent(screen.queryByText('한양 파이팅! 🏛️'));
+});

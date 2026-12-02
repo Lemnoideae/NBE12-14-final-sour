@@ -65,7 +65,7 @@ export const CampusView: React.FC<CampusViewProps> = ({
   const keyGate = useRef(INITIAL_KEY_GATE);
   // Cheer uses the player's school (M4), e.g. 한양대 → "한양 파이팅!".
   const mySchool = useMySchool();
-  const cheer = `${mySchool.shortName.replace(/대$/, '')} 파이팅! 🏛️`;
+  const cheer = `${mySchool.shortName.replace(/(?:대학교|대)$/, '')} 파이팅! 🏛️`;
   const containerRef = useRef<HTMLDivElement>(null);
   const effectSequence = useRef(0);
   const ownClicks = useRef(0);
@@ -88,15 +88,15 @@ export const CampusView: React.FC<CampusViewProps> = ({
     : `직전 1초 ${activitySummary(otherActivity, (n) => `다른 학생 약 ${n}회 클릭`)}`;
   const bubbleMessage = activitySource ? apiBubble : mockBubble;
   const [showDemoHand, setShowDemoHand] = useState<boolean>(true);
-  const [studentWhisper, setStudentWhisper] = useState<{ text: string; x: number; y: number } | null>({
-    text: cheer,
+  const [studentWhisper, setStudentWhisper] = useState<{ text: string | null; x: number; y: number } | null>({
+    text: null,
     x: 48,
     y: 35,
   });
 
   // Whisper speech pool from active fictional schoolmates (no copyrighted mascots)
   const studentWhispers = [
-    cheer,
+    null,
     '도서관 3층 열람실 만석! 📚',
     '시계탑 종소리 좋다 🔔',
     '오늘 학식 꿀맛! 🍱',
@@ -303,7 +303,7 @@ export const CampusView: React.FC<CampusViewProps> = ({
               top: `${studentWhisper.y}%`,
             }}
           >
-            {studentWhisper.text}
+            {studentWhisper.text ?? cheer}
           </div>
         )}
 

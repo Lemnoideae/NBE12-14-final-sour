@@ -251,7 +251,7 @@ test('전국 지도는 좌표 없는 후보를 제외한 뒤 최대 세 학교�
 
 test('7개 권역 칩이 모두 동작하고 지도와 목록이 같은 권역을 보여 준다', () => {
   mount();
-  assertAbsent(screen.queryByRole('button', { name: '지방 선택하기' }));
+  assertAbsent(screen.queryByRole('button', { name: '지역 선택하기' }));
   const views = getSchoolViews();
   for (const region of MAP_REGIONS) {
     fireEvent.click(chip(region));

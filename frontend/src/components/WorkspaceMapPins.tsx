@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { SchoolId } from '../data/schoolIds';
 import type { SchoolView } from '../data/schoolDirectory';
-import { MAP_DESIGN_FRAME_PX, type Point } from '../data/schoolMapLayout';
+import { MAP_DESIGN_FRAME_PX, type Point, type RegionViewport } from '../data/schoolMapLayout';
 import { mapPinAnchor, placeWorkspaceMapPins, type MapPinRect } from '../utils/workspaceMapPins';
+import { isMapLand } from '../data/mapLandMask';
 import { soundManager } from '../utils/sound';
 import { SchoolBadge } from './MapParts';
 
@@ -24,8 +25,9 @@ const pinCenter = (point: Point) => ({
 });
 
 /** Fit visible controls in CSS pixels without changing the image transform or the underlying school points. */
-export function WorkspaceMapPins({ pins, selectedId, onSelect, onVisit }: {
+export function WorkspaceMapPins({ pins, selectedId, onSelect, onVisit, landViewport }: {
   pins: readonly WorkspacePin[];
+  landViewport?: RegionViewport;
   selectedId?: SchoolId;
   onSelect: (id: SchoolId) => void;
   /** Region maps: a double click visits; the clicks before it have already selected the row (plan §5-3). */
@@ -72,14 +74,14 @@ export function WorkspaceMapPins({ pins, selectedId, onSelect, onVisit }: {
       });
       // The reserve is independent of the visible caption's width and line count.
       const bottomInset = parseFloat(getComputedStyle(layer).paddingBlockEnd);
-      setPlaced(placeWorkspaceMapPins(size, geometries, avoid, bottomInset));
+      setPlaced(placeWorkspaceMapPins(size, geometries, avoid, bottomInset, landViewport && (point => isMapLand(point, size, landViewport))));
     };
     fit();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(fit);
     [layer, ...controls, ...labels, ...ranks, ...obstacles].forEach(node => observer.observe(node));
     return () => observer.disconnect();
-  }, [pins, selectedId]);
+  }, [pins, selectedId, landViewport]);
 
   const activeId = focused ?? hovered;
   const revealed = dismissed ? undefined : pins.find(({ school }) => school.id === activeId)?.school;
