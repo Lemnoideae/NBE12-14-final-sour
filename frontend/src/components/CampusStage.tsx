@@ -24,6 +24,9 @@ interface CampusStageProps {
   sign?: CampusSignInfo | null;
   /** Ticker above the frame. */
   bubble: React.ReactNode;
+  bubbleHidden?: boolean;
+  bubbleAction?: React.ReactNode;
+  bubbleActionSlot?: boolean;
   /** Blinking dot in the ticker: green for my campus, blue while spectating. */
   bubbleDot?: string;
   /**
@@ -45,6 +48,9 @@ export function CampusStage({
   level,
   sign,
   bubble,
+  bubbleHidden = false,
+  bubbleAction,
+  bubbleActionSlot = false,
   bubbleDot = '#22c55e',
   fill = false,
   sceneLabelPrefix,
@@ -58,12 +64,15 @@ export function CampusStage({
   return (
     <div className={`flex flex-col items-center w-full relative z-20 ${fill ? 'flex-1 justify-center' : ''}`}>
       {/* Speech-bubble ticker just above the campus: RPG Dialog Style */}
-      <div className="w-full flex justify-center mb-1.5 px-2 relative">
-        <div className="rpg-speech-bubble px-3 py-1 flex items-center gap-1.5 z-20 shadow-[1px_1px_0px_#261608]">
-          <span style={{ backgroundColor: bubbleDot }} className="w-2 h-2 border border-[#261608] inline-block animate-pixel-blink" />
-          <p className="font-pixel text-[11px] font-bold text-[#261608] tracking-tight flex items-center gap-1">
-            {bubble}
-          </p>
+      <div id={bubbleActionSlot || bubbleHidden ? 'campus-bubble' : undefined} className="campus-collapse w-full" data-hidden={bubbleHidden}>
+        <div inert={bubbleHidden} className="min-h-0">
+          <div className={`w-full flex justify-center mb-1.5 px-2 relative ${bubbleActionSlot ? 'items-center pr-24 min-h-11' : ''}`}>
+            <div className={`rpg-speech-bubble px-3 py-1 flex items-center gap-1.5 z-20 shadow-[1px_1px_0px_#261608] ${bubbleActionSlot ? 'min-w-0 max-w-full' : ''}`}>
+              <span style={{ backgroundColor: bubbleDot }} className="w-2 h-2 border border-[#261608] inline-block animate-pixel-blink" />
+              <p className={`font-pixel text-[11px] font-bold text-[#261608] tracking-tight ${bubbleActionSlot ? 'truncate' : 'flex items-center gap-1'}`}>{bubble}</p>
+            </div>
+            {bubbleAction}
+          </div>
         </div>
       </div>
 

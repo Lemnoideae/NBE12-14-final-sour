@@ -14,6 +14,7 @@ import { soundManager } from '../utils/sound';
 import { INITIAL_KEY_GATE, keyPressDown, keyPressUp, CLICK_KEYS } from '../utils/clickGuard';
 import { formatContribution } from '../utils/formatContribution';
 import { wobbleBuildings } from '../utils/campusWobble';
+import { useCampusGrowthRoom } from '../hooks/useCampusGrowthRoom';
 
 export interface CampusViewProps {
   /** `isCrit` is only a proposal: a returned outcome (API mode: decided by the server) overrides it. */
@@ -41,6 +42,11 @@ export interface CampusViewProps {
   realtimeScheduler?: OtherClickScheduler;
   /** The school's first-ranked department for the signboard (App); without it the board stays blank. */
   sign?: CampusSignInfo | null;
+  bubbleHidden?: boolean;
+  bubbleAction?: React.ReactNode;
+  bubbleActionSlot?: boolean;
+  measurementPaused?: boolean;
+  onGrowthRoomChange?: (room: boolean) => void;
 }
 
 export const CampusView: React.FC<CampusViewProps> = ({
@@ -59,6 +65,11 @@ export const CampusView: React.FC<CampusViewProps> = ({
   realtimeConfig,
   realtimeScheduler,
   sign,
+  bubbleHidden = false,
+  bubbleAction,
+  bubbleActionSlot = false,
+  measurementPaused = false,
+  onGrowthRoomChange,
 }) => {
   const { campus, clickNotice, state: { contribution: myContribution } } = useMockGame();
   // Keyboard clicks count on a full press and release only; held-key repeats never count (2026-11-08 지시).
@@ -67,6 +78,7 @@ export const CampusView: React.FC<CampusViewProps> = ({
   const mySchool = useMySchool();
   const cheer = `${mySchool.shortName.replace(/(?:대학교|대)$/, '')} 파이팅! 🏛️`;
   const containerRef = useRef<HTMLDivElement>(null);
+  useCampusGrowthRoom(containerRef, onGrowthRoomChange, measurementPaused);
   const effectSequence = useRef(0);
   const ownClicks = useRef(0);
   const getMyClicksSinceLastTick = useCallback(() => { const count = ownClicks.current; ownClicks.current = 0; return count; }, []);
@@ -232,6 +244,9 @@ export const CampusView: React.FC<CampusViewProps> = ({
       sign={sign}
       level={campus.level}
       bubble={bubbleMessage}
+      bubbleHidden={bubbleHidden}
+      bubbleAction={bubbleAction}
+      bubbleActionSlot={bubbleActionSlot}
       fill={fill}
       frameRef={containerRef}
       frameProps={{
