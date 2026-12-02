@@ -142,6 +142,23 @@ test('다시 확인한 결제가 실패(ABORTED)로 끝났으면 다시 확인 �
   assertAbsent(screen.queryByRole('button', { name: '결제 결과 다시 확인' }));
 });
 
+test('다시 확인했는데 아직 확인 중(IN_PROGRESS)이면 확인한 시각과 몇 분 걸릴 수 있다는 안내를 보여 주고 버튼을 남긴다', async () => {
+  // given: 결제 승인은 202(확인 중). 서버 스케줄러가 아직 토스에 조회하지 않아(202 뒤 2분 지나야 대상) 상태 조회도 IN_PROGRESS다
+  dom.window.history.replaceState(null, '', `/?payment=success&paymentKey=${PAYMENT_KEY}&orderId=${ORDER_ID}&amount=5000&paymentType=NORMAL`);
+  mount({
+    '/payments/confirm': { status: 202, data: { orderId: ORDER_ID, status: 'IN_PROGRESS' } },
+    [`/payments/${ORDER_ID}`]: { data: { orderId: ORDER_ID, orderName: '크레딧 5,000', amount: 5000, status: 'IN_PROGRESS', method: null,
+      approvedAt: null, canceledAt: null, failCode: null, failMessage: null } },
+  });
+
+  // when
+  fireEvent.click(await screen.findByRole('button', { name: '결제 결과 다시 확인' }));
+
+  // then: 화면이 그대로면 버튼이 고장 난 것처럼 보인다. 확인한 시각(KST)이 바뀌어야 눌렀다는 걸 안다
+  assert.ok(await screen.findByText(/^아직 확인 중입니다\. 확인까지 몇 분 걸릴 수 있습니다\. \(마지막 확인 오[전후] \d{1,2}:\d{2}:\d{2}\)$/u));
+  assert.ok(screen.getByRole('button', { name: '결제 결과 다시 확인' }));
+});
+
 test('토스가 결제 승인을 거절(400 PAY_CONFIRM_FAILED)하면 충전되지 않았다고 토스 거절 사유와 함께 알린다', async () => {
   // given: 결제 승인 거절. 백엔드는 data에 토스 거절 사유(PaymentRejectReason)를 담는다
   dom.window.history.replaceState(null, '', `/?payment=success&paymentKey=${PAYMENT_KEY}&orderId=${ORDER_ID}&amount=5000&paymentType=NORMAL`);
