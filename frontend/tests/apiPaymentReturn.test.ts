@@ -19,7 +19,7 @@ for (const [key, value] of Object.entries({ window: dom.window, document: dom.wi
   Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 installDialogStub(dom.window);
 dom.window.HTMLElement.prototype.scrollIntoView = function () {};
-const { render, cleanup, waitFor, screen } = await import('@testing-library/react');
+const { render, cleanup, waitFor, screen, fireEvent } = await import('@testing-library/react');
 const { default: App } = await import('../src/App');
 const { ApiProvider } = await import('../src/api/ApiProvider');
 const { createApiClient } = await import('../src/api/client');
@@ -49,16 +49,20 @@ afterEach(() => {
 after(() => { assets.deregister(); dom.window.close(); });
 
 // 로그인한 회원으로 앱 전체를 띄운다. 나간 요청은 calls에 쌓인다 (경로는 /api/v1 뒤만)
-function mount() {
+// replies로 API별 응답(상태 코드, data)을 바꿀 수 있다. 기본 결제 승인 응답은 200 DONE
+function mount(replies: Record<string, { status?: number; data: unknown }> = {}) {
   stubMatchMedia(dom.window as unknown as Window, []);
   const calls: Call[] = [];
   const client = createApiClient({ fetch: (async (input, init) => {
     const path = new URL(String(input), 'http://localhost').pathname.replace(/^\/api\/v1/u, '');
     calls.push({ path, method: init?.method, body: init?.body });
-    const responses: Record<string, unknown> = { '/users/me': profile, '/payments/confirm': confirmed,
-      '/map/universities': [], '/clickers': [], '/items/me/active': null, '/items': [], '/alliances/me': null,
-      '/rankings/universities': { items: [], myUniversity: null, hasNext: false, page: 0, size: 20, totalCount: 0 } };
-    return path in responses ? Response.json({ code: 'SUCCESS', message: '', data: responses[path] })
+    const responses: Record<string, { status?: number; data: unknown }> = { '/users/me': { data: profile },
+      '/payments/confirm': { data: confirmed }, '/map/universities': { data: [] }, '/clickers': { data: [] },
+      '/items/me/active': { data: null }, '/items': { data: [] }, '/alliances/me': { data: null },
+      '/rankings/universities': { data: { items: [], myUniversity: null, hasNext: false, page: 0, size: 20, totalCount: 0 } },
+      ...replies };
+    const reply = responses[path];
+    return reply ? Response.json({ code: 'SUCCESS', message: '', data: reply.data }, { status: reply.status ?? 200 })
       : Response.json({ code: 'NOT_FOUND', message: 'No fixture' }, { status: 404 });
   }) as typeof fetch });
   const queryClient = createQueryClient(); clients.push(queryClient);
@@ -94,5 +98,26 @@ test('결제 승인이 끝나면 충전한 크레딧과 보유 크레딧을 보�
   await waitFor(() => {
     const confirmAt = calls.findIndex((call) => call.path === '/payments/confirm');
     assert.ok(calls.slice(confirmAt + 1).some((call) => call.path === '/users/me'));
+  });
+});
+
+test('결제 승인이 확인 중(202)이면 다시 확인 버튼을 보여 주고, 다시 확인해 완료됐으면 충전 결과를 보여 주고 내 정보를 다시 불러온다', async () => {
+  // given: 결제 승인은 202(확인 중)로 끝나고, 그 사이 서버 스케줄러가 확정해 상태 조회는 DONE이다
+  dom.window.history.replaceState(null, '', `/?payment=success&paymentKey=${PAYMENT_KEY}&orderId=${ORDER_ID}&amount=5000&paymentType=NORMAL`);
+  const calls = mount({
+    '/payments/confirm': { status: 202, data: { orderId: ORDER_ID, status: 'IN_PROGRESS' } },
+    [`/payments/${ORDER_ID}`]: { data: { orderId: ORDER_ID, orderName: '크레딧 5,000', amount: 5000, status: 'DONE', method: '카드',
+      approvedAt: '2026-12-02T22:03:00+09:00', canceledAt: null, failCode: null, failMessage: null } },
+  });
+  assert.ok(await screen.findByText('결제를 확인하고 있습니다. 잠시 후 다시 확인해 주세요.'));
+
+  // when
+  fireEvent.click(screen.getByRole('button', { name: '결제 결과 다시 확인' }));
+
+  // then
+  assert.ok(await screen.findByText('5,000 크레딧을 충전했습니다.'));
+  await waitFor(() => {
+    const checkedAt = calls.findIndex((call) => call.path === `/payments/${ORDER_ID}`);
+    assert.ok(checkedAt >= 0 && calls.slice(checkedAt + 1).some((call) => call.path === '/users/me'));
   });
 });
