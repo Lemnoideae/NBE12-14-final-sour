@@ -202,3 +202,16 @@ test('결제 인증 실패 주소로 돌아오면 저장해 둔 주문번호로 
     body: JSON.stringify({ orderId: ORDER_ID, code: 'PAY_PROCESS_CANCELED', message }) }]);
   assert.equal(dom.window.location.search, '');
 });
+
+test('결제 결과 화면에서 상점으로 돌아가기를 누르면 게임 화면으로 돌아가 상점을 연다', async () => {
+  // given: 결제 승인이 끝나 충전 결과를 보고 있다
+  dom.window.history.replaceState(null, '', `/?payment=success&paymentKey=${PAYMENT_KEY}&orderId=${ORDER_ID}&amount=5000&paymentType=NORMAL`);
+  mount();
+  await screen.findByText('5,000 크레딧을 충전했습니다.');
+
+  // when
+  fireEvent.click(screen.getByRole('button', { name: '상점으로 돌아가기' }));
+
+  // then: 충전한 크레딧을 바로 쓸 수 있게 크레딧 충전 화면과 같이 상점으로 돌아간다
+  assert.ok(await screen.findByRole('dialog', { name: '캠퍼스 잡화점' }));
+});
