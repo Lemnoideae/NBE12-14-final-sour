@@ -55,8 +55,8 @@ import { ApiTestToolsNotice } from './components/AdminTestToolsPanel';
 import { DEMO_SCHOOL_NAMES, type DemoSchoolNameId } from './data/demoSchoolNames';
 import { PurchaseHistoryScreenPhone } from './components/PurchaseHistoryScreenPhone';
 import { CreditChargeScreenPhone } from './components/CreditChargeScreenPhone';
-import { PaymentResultScreenPhone } from './components/PaymentResultScreenPhone';
-import { readPaymentSuccess } from './api/tossPayments';
+import { PaymentFailScreenPhone, PaymentResultScreenPhone } from './components/PaymentResultScreenPhone';
+import { readPaymentFail, readPaymentSuccess } from './api/tossPayments';
 import { CampusStatsSheet } from './components/CampusStatsSheet';
 import { useMySchoolRank } from './hooks/useMySchoolRank';
 import { MockGameProvider, useMockGame } from './hooks/useMockGame';
@@ -100,15 +100,16 @@ function findShopNavButton() {
 }
 
 function AppContent() {
-  // 결제 인증 후 토스가 돌려보낸 주소(?payment=success…)의 값. 처음 그릴 때 한 번 읽고, 있으면 결제 결과 화면으로 시작한다
+  // 결제 인증 후 토스가 돌려보낸 주소(?payment=success… / ?payment=fail…)의 값. 처음 그릴 때 한 번 읽고, 있으면 결제 결과 화면으로 시작한다
   const [paymentSuccess] = useState(() => readPaymentSuccess(window.location.search));
-  const [view, setView] = useState<GameView>(() => paymentSuccess
+  const [paymentFail] = useState(() => readPaymentFail(window.location.search));
+  const [view, setView] = useState<GameView>(() => paymentSuccess || paymentFail
     ? { mode: 'payment_result', schoolId: null }
     : { mode: 'gameplay', schoolId: null, focusCenter: API_MODE === 'api' });
-  // 새로고침해도 결제 승인을 다시 처리하지 않도록 주소의 쿼리를 지운다
+  // 새로고침해도 결제 승인·실패 기록을 다시 처리하지 않도록 주소의 쿼리를 지운다
   useEffect(() => {
-    if (paymentSuccess) window.history.replaceState(null, '', window.location.pathname + window.location.hash);
-  }, [paymentSuccess]);
+    if (paymentSuccess || paymentFail) window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+  }, [paymentSuccess, paymentFail]);
   const { mode: viewMode, schoolId: visitSchoolId } = view;
   const setViewMode = useCallback((mode: OtherView) => {
     if (MOCK_TOOLS || SERVICE_VIEW_MODES.has(mode)) setView({ mode, schoolId: null });
@@ -861,6 +862,8 @@ function AppContent() {
             </div>
         ) : viewMode === 'payment_result' && paymentSuccess ? (
           <div className={viewWrap}><PaymentResultScreenPhone request={paymentSuccess} /></div>
+        ) : viewMode === 'payment_result' && paymentFail ? (
+          <div className={viewWrap}><PaymentFailScreenPhone fail={paymentFail} /></div>
         ) : viewMode === 'member_support' ? (
             <div className={viewWrap}>
             <SupportMemberScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} />

@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useApiClient } from '../api/ApiProvider';
 import { ApiError, errorMessage } from '../api/errors';
-import { confirmPayment, getPayment, type PaymentConfirmRequest } from '../api/payments';
+import { confirmPayment, getPayment, recordPaymentFail, type PaymentConfirmRequest } from '../api/payments';
+import { readPendingOrder } from '../api/tossPayments';
 import { userKeys } from '../api/users';
 import { PhoneShell } from './PhoneShell';
 
@@ -66,6 +67,32 @@ export function PaymentResultScreenPhone({ request }: { request: PaymentConfirmR
         {recheck.data?.status === 'ABORTED' && <p role="alert" className="text-xs text-[#7f1d1d]">
           결제가 완료되지 않아 크레딧이 충전되지 않았습니다. {recheck.data.failMessage ?? ''}
         </p>}
+      </section>
+    </PhoneShell>
+  );
+}
+
+/** 결제 인증에 실패해 돌아왔을 때의 결과. 결제 승인 전이라 돈은 나가지 않았다. 저장해 둔 주문번호로 실패를 한 번 기록한다 */
+export function PaymentFailScreenPhone({ fail }: { fail: { code: string; message: string | null } }) {
+  const client = useApiClient();
+  const { mutate } = useMutation({
+    mutationFn: (orderId: string) => recordPaymentFail(client, { orderId, code: fail.code, message: fail.message }),
+  });
+  // 실패 기록은 화면이 다시 그려져도 한 번만 보낸다. 주문번호가 없으면(저장소가 막힘) 기록 없이 안내만 한다
+  const sent = useRef(false);
+  useEffect(() => {
+    if (sent.current) return;
+    sent.current = true;
+    const orderId = readPendingOrder();
+    if (orderId) mutate(orderId);
+  }, [mutate]);
+  return (
+    <PhoneShell>
+      <header className="bg-[#faecc7] border-b-2 border-[#261608] p-2 flex items-center gap-3 shrink-0 font-pixel text-[#261608]">
+        <h1 className="text-sm font-black">크레딧 충전 결과</h1>
+      </header>
+      <section className="flex-1 p-4 font-pixel text-[#261608]">
+        <p role="alert" className="text-xs text-[#7f1d1d]">결제가 완료되지 않아 크레딧이 충전되지 않았습니다. {fail.message ?? ''}</p>
       </section>
     </PhoneShell>
   );
