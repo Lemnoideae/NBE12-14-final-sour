@@ -7,6 +7,8 @@ import { readPendingOrder } from '../api/tossPayments';
 import { userKeys } from '../api/users';
 import { PhoneShell } from './PhoneShell';
 
+// 다시 확인한 시각. 화면은 한국 시간으로 보여 준다
+const checkedAtFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', timeStyle: 'medium' });
 const BUTTON = 'pixel-plaque plaque-wood min-h-11 min-w-11 px-3 py-2 text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default';
 
 /** 결제 승인 실패 사유. 토스가 거절했으면(PAY_CONFIRM_FAILED) 서버 공통 문구 대신 data에 담긴 토스 거절 사유를 쓴다 */
@@ -61,6 +63,10 @@ export function PaymentResultScreenPhone({ request }: { request: PaymentConfirmR
         {checking && <>
           <p role="status" className="text-xs mb-2">결제를 확인하고 있습니다. 잠시 후 다시 확인해 주세요.</p>
           <button type="button" className={BUTTON} disabled={recheck.isPending} onClick={() => recheck.mutate()}>결제 결과 다시 확인</button>
+          {/* 서버 스케줄러가 202 뒤 2분이 지나야 1분 간격으로 토스에 조회해 확정하므로, 그 전에는 다시 확인해도 IN_PROGRESS다 */}
+          {recheck.data?.status === 'IN_PROGRESS' && <p role="status" className="text-xs mt-2">
+            아직 확인 중입니다. 확인까지 몇 분 걸릴 수 있습니다. (마지막 확인 {checkedAtFormat.format(recheck.submittedAt)})
+          </p>}
         </>}
         {/* 1원 = 1크레딧이라 주문 금액이 충전한 크레딧이다 */}
         {recheck.data?.status === 'DONE' && <p role="status" className="text-xs">{recheck.data.amount.toLocaleString('ko-KR')} 크레딧을 충전했습니다.</p>}
