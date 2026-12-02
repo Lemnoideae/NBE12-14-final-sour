@@ -1042,7 +1042,7 @@
 @keyframes game-hall-fade-out { from { opacity: 1; } to { opacity: 0; } }
 
 /* Campus chrome stays mounted while its interactive descendants become inert. */
-.campus-collapse { display: grid; grid-template-rows: 1fr; flex: none; }
+.campus-collapse { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; flex: none; }
 .campus-collapse[data-hidden='true'] { grid-template-rows: 0fr; }
 .campus-collapse[data-hidden='true'] > div { overflow: hidden; opacity: 0; translate: 0 -100%; }
 .campus-compact-hud { container-type: inline-size; }

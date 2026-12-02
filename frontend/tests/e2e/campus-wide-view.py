@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
@@ -8,7 +9,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[3]
-OUT = ROOT / '.agents/agent-workflow/campus-wide-view-261202/step2/pi-shots'
+OUT = Path(os.environ.get('CAMPUS_WIDE_SHOTS', ROOT / '.agents/agent-workflow/campus-wide-view-261202/step2/pi-shots'))
 OUT.mkdir(parents=True, exist_ok=True)
 spec = importlib.util.spec_from_file_location('nav', Path(__file__).with_name('bottom-nav-fixed.py'))
 assert spec is not None and spec.loader is not None
