@@ -20,14 +20,14 @@ const { timeoutManager } = await import('@tanstack/react-query');
 const { ApiProvider } = await import('../src/api/ApiProvider');
 const { createApiClient } = await import('../src/api/client');
 const { createQueryClient } = await import('../src/api/queryClient');
-const { CampusMatchScoreBand, MatchScoreBand } = await import('../src/components/MatchScoreBand');
+const { CampusMatchScoreBand, MatchScoreBand, useMinuteClock } = await import('../src/components/MatchScoreBand');
 const { useActiveMatch } = await import('../src/hooks/useActiveMatch');
 const { GameAllianceFlow } = await import('../src/components/GameAllianceFlow');
 const { GameCompetitionPanel } = await import('../src/components/GameCompetitionPanel');
 const { INITIAL_MAP_CONTEXT } = await import('../src/components/MapScreenPhone');
 const { userKeys } = await import('../src/api/users');
 const { allianceKeys } = await import('../src/api/alliances');
-const { matchScoreView } = await import('../src/utils/matchScoreView');
+const { matchScores, matchScoreView } = await import('../src/utils/matchScoreView');
 const clients: Array<ReturnType<typeof createQueryClient>> = [];
 afterEach(async () => {
   cleanup();
@@ -154,6 +154,26 @@ test('점수 표시 규칙: A·B·비당사자·0:0·종료·시각 없음', () 
   assert.equal(matchScoreView({ ...data, aScore: 0, bScore: 0 }, 25, now)?.ratio, 50);
   assert.equal(matchScoreView(data, 25, now + 3 * 3600_000)?.status, '정산 대기 중');
   assert.equal(matchScoreView({ ...data, endedAt: null }, 25, now)?.status, '종료 시각 확인 중');
+});
+
+test('점수 계산은 현재 시각 없이 우리 기준 점수와 비율만 돌려준다', () => {
+  assert.deepEqual(matchScores(match, 25), { myScore: 40, opponentScore: 25, ratio: 40 / 65 * 100 });
+  assert.deepEqual(matchScores(match, 26), { myScore: 25, opponentScore: 40, ratio: 25 / 65 * 100 });
+  assert.equal(matchScores(match, 99), null);
+});
+
+test('띠 시계: 숨겼다가 다시 보이면 1분을 기다리지 않고 현재 시각으로 맞춘다', (t: TestContext) => {
+  let clock = Date.parse('2030-01-01T00:00:00Z');
+  t.mock.method(Date, 'now', () => clock);
+  function Probe({ shown }: { shown: boolean }) {
+    return React.createElement('output', { 'data-testid': 'clock' }, String(useMinuteClock(shown)));
+  }
+  const view = render(React.createElement(Probe, { shown: true }));
+  assert.equal(screen.getByTestId('clock').textContent, String(clock));
+  view.rerender(React.createElement(Probe, { shown: false }));
+  clock += 5 * 60_000;
+  view.rerender(React.createElement(Probe, { shown: true }));
+  assert.equal(screen.getByTestId('clock').textContent, String(clock));
 });
 
 test('띠: 이름, 점수, 시간, 우열 막대와 접근 가능한 버튼', () => {

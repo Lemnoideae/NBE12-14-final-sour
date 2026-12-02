@@ -404,7 +404,7 @@ function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }:
     <GamePanelTabs label="대결 메뉴" compact tabs={MATCH_PANELS} selected={panel} onSelect={choose}>
       {(tab) => <div className="flex flex-col gap-2">{tab === 'live' ? <>
         {liveNotice && <p role="status" className={`${BOX} text-xs`}>{liveNotice}</p>}
-        {active.data && scheduled.data && !active.data.pages[0].items.length && !scheduled.data.pages[0].items.length && <p className="text-xs">진행 중이거나 예정된 대결이 없어요</p>}
+        {active.data && scheduled.data && !active.data.pages[0]?.items.length && !scheduled.data.pages[0]?.items.length && <p className="text-xs">진행 중이거나 예정된 대결이 없어요</p>}
         {(!active.isSuccess || active.data.pages.some((page) => page.items.length > 0)) && <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'IN_PROGRESS' }} title="진행 중 대결" selected={liveId} onSelect={showLive} />}
         {(!scheduled.isSuccess || scheduled.data.pages.some((page) => page.items.length > 0)) && <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'SCHEDULED' }} title="예정된 대결" selected={liveId} onSelect={showLive} />}
         {liveId !== null && <MatchCard key={liveId} userId={userId} matchId={liveId} alliance={alliance} visible={visible} now={now}

@@ -29,15 +29,22 @@ const subscribeVisibility = (onChange: () => void) => {
 };
 const isVisible = () => document.visibilityState === 'visible';
 
-function SignedInScoreBand({ userId, onOpen }: { userId: number; onOpen: () => void }) {
-  const visible = useSyncExternalStore(subscribeVisibility, isVisible, () => false);
-  const score = useActiveMatch(userId, visible);
+/** Current time, refreshed every minute while visible and immediately when the screen becomes visible again. */
+export function useMinuteClock(visible: boolean) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!visible) return;
+    setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(timer);
   }, [visible]);
+  return now;
+}
+
+function SignedInScoreBand({ userId, onOpen }: { userId: number; onOpen: () => void }) {
+  const visible = useSyncExternalStore(subscribeVisibility, isVisible, () => false);
+  const score = useActiveMatch(userId, visible);
+  const now = useMinuteClock(visible);
   return score ? <MatchScoreBand score={score} onOpen={onOpen} now={now} /> : null;
 }
 
