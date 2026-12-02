@@ -31,9 +31,8 @@ const assets = registerHooks({ load(url, context, nextLoad) {
   return nextLoad(url, context);
 } });
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost', pretendToBeVisual: true });
-// 브라우저처럼 sessionStorage도 전역에 둔다 (결제 인증 전에 orderId를 저장하는 곳)
 for (const [key, value] of Object.entries({ window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
-  HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, sessionStorage: dom.window.sessionStorage, IS_REACT_ACT_ENVIRONMENT: true,
+  HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true,
 })) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 const { render, screen, fireEvent, cleanup, waitFor } = await import('@testing-library/react');
 const { ApiProvider } = await import('../src/api/ApiProvider');
@@ -44,7 +43,6 @@ const clients: Array<ReturnType<typeof createQueryClient>> = [];
 afterEach(() => {
   cleanup();
   tossCalls.length = 0;
-  window.sessionStorage.clear();
   for (const client of clients.splice(0)) {
     // MutationCache.clear()는 주문 생성 요청 기록을 지우면서 5분짜리 정리 타이머를 남겨 node가 끝나지 않는다.
     // destroy()로 타이머까지 끈다 (apiSignup.test.ts와 같은 방식)

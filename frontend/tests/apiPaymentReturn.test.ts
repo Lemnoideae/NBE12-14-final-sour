@@ -16,7 +16,7 @@ const assets = registerHooks({ load(url, context, nextLoad) {
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/', pretendToBeVisual: true });
 for (const [key, value] of Object.entries({ window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
   HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window),
-  cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window), sessionStorage: dom.window.sessionStorage, IS_REACT_ACT_ENVIRONMENT: true }))
+  cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window), IS_REACT_ACT_ENVIRONMENT: true }))
   Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 installDialogStub(dom.window);
 dom.window.HTMLElement.prototype.scrollIntoView = function () {};
@@ -45,7 +45,6 @@ afterEach(() => {
     client.clear();
   }
   dom.window.history.replaceState(null, '', '/');
-  dom.window.sessionStorage.clear();
 });
 after(() => { assets.deregister(); dom.window.close(); });
 
@@ -217,8 +216,7 @@ test('결제 결과 화면에서 상점으로 돌아가기를 누르면 게임 �
 
 test('결제 인증 실패 화면에서 상점으로 돌아가기를 누르면 게임 화면으로 돌아가 상점을 연다', async () => {
   // given: 토스 결제창에서 결제를 취소해 failUrl로 돌아와 실패 안내를 보고 있다
-  dom.window.sessionStorage.setItem('sour.payment.orderId', ORDER_ID);
-  dom.window.history.replaceState(null, '', `/?payment=fail&code=PAY_PROCESS_CANCELED&message=${encodeURIComponent('사용자에 의해 결제가 취소되었습니다.')}&orderId=${ORDER_ID}`);
+  dom.window.history.replaceState(null, '', `/?payment=fail&orderId=${ORDER_ID}&code=PAY_PROCESS_CANCELED&message=${encodeURIComponent('사용자에 의해 결제가 취소되었습니다.')}`);
   mount({ '/payments/fail': { data: { orderId: ORDER_ID, status: 'ABORTED' } } });
   await screen.findByRole('alert');
 
