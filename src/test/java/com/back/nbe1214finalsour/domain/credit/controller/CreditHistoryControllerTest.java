@@ -9,6 +9,9 @@ import com.back.nbe1214finalsour.global.security.*;
 import com.back.nbe1214finalsour.global.security.jwt.JwtProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -22,8 +25,10 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -125,5 +130,33 @@ class CreditHistoryControllerTest {
                 .andExpect(jsonPath("$.data.hasNext").value(false))
                 .andExpect(jsonPath("$.data.creditBalance").value(0));
         then(creditHistoryService).should().getMyHistory(1L, 0, 20);
+    }
+
+    // 범위를 벗어난 page·size와 오류가 나야 하는 파라미터. 경계 바로 바깥 값 (page 0 이상, size 1~100)
+    static Stream<Arguments> invalidPageRequests() {
+        return Stream.of(
+                arguments("page -1", "-1", "20", "page"),
+                arguments("size 0", "0", "0", "size"),
+                arguments("size 101", "0", "101", "size"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidPageRequests")
+    @DisplayName("page가 음수거나 size가 1~100 밖이면 400 COMMON_INVALID_INPUT과 그 파라미터 오류를 응답하고 조회하지 않는다")
+    void getMyHistoryRejectsOutOfRangePage(String caseName, String page, String size, String expectedField) throws Exception {
+        // given: 스텁이 없다
+
+        // when
+        ResultActions result = mockMvc.perform(get("/api/v1/credits/me/history")
+                .param("page", page)
+                .param("size", size)
+                .header(HttpHeaders.AUTHORIZATION, bearerToken()));
+
+        // then
+        result.andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"))
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].field").value(expectedField));
+        then(creditHistoryService).shouldHaveNoInteractions();
     }
 }
