@@ -1,5 +1,6 @@
 package com.back.nbe1214finalsour.domain.credit.controller;
 
+import com.back.nbe1214finalsour.domain.credit.controller.docs.CreditHistoryApiDocs;
 import com.back.nbe1214finalsour.domain.credit.dto.CreditHistoryResponse;
 import com.back.nbe1214finalsour.domain.credit.service.CreditHistoryResult;
 import com.back.nbe1214finalsour.domain.credit.service.CreditHistoryService;
@@ -15,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/credits")
 @RequiredArgsConstructor
-public class CreditHistoryController {
+public class CreditHistoryController implements CreditHistoryApiDocs {
 
     private final CreditHistoryService creditHistoryService;
 
