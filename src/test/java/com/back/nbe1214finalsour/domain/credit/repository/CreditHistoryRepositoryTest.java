@@ -269,4 +269,24 @@ class CreditHistoryRepositoryTest {
                 .containsExactly(oldest.getId());
         assertThat(second.hasNext()).isFalse();
     }
+
+    @Test
+    @DisplayName("생성 시각이 같으면 나중에 만든 내역(id가 큰 것)부터 가져온다")
+    void findPageByUserIdOrdersByIdWhenCreatedAtIsSame() {
+        // given: 한 트랜잭션에서 저장하면 created_at이 모두 같다 (now()는 트랜잭션 시작 시각). 잔액은 7,800 → 3,900 → 0
+        CreditHistory first = creditHistoryRepository.saveAndFlush(
+                CreditHistory.use(userId, userItemId, 3900L, 7800L, null));
+        CreditHistory second = creditHistoryRepository.saveAndFlush(
+                CreditHistory.use(userId, insertLogoUserItem(userId), 3900L, 3900L, null));
+        CreditHistory third = creditHistoryRepository.saveAndFlush(
+                CreditHistory.use(userId, insertLogoUserItem(userId), 3900L, 0L, null));
+        entityManager.clear();
+
+        // when
+        Page<CreditHistoryRow> page = creditHistoryRepository.findPageByUserId(userId, PageRequest.of(0, 20));
+
+        // then
+        assertThat(page.getContent()).extracting(CreditHistoryRow::creditHistoryId)
+                .containsExactly(third.getId(), second.getId(), first.getId());
+    }
 }
