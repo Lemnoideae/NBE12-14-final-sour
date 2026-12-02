@@ -9,6 +9,7 @@ import com.back.nbe1214finalsour.domain.payment.exception.PaymentConfirmRejected
 import com.back.nbe1214finalsour.domain.payment.repository.PaymentRepository;
 import com.back.nbe1214finalsour.global.exception.BusinessException;
 import com.back.nbe1214finalsour.global.exception.ErrorCode;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,7 @@ import org.mockito.quality.Strictness;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -52,6 +54,8 @@ class PaymentServiceTest {
     private static final String METHOD = "카드";
     private static final OffsetDateTime APPROVED_AT = OffsetDateTime.parse("2026-11-27T16:00:00+09:00");
     private static final Instant NOW = Instant.parse("2026-11-29T01:00:00Z");
+    // 서비스가 넘기는 회차당 상한. 운영 설정 scheduling.payment-in-progress-limit의 기본값과 같게 둔다
+    private static final int LIMIT = 50;
 
     @Spy
     private Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
@@ -359,6 +363,12 @@ class PaymentServiceTest {
         // 서비스가 계산할 기준 시각: 고정 시계(NOW)에서 2분 전
         private final OffsetDateTime before = OffsetDateTime.ofInstant(NOW, ZoneOffset.UTC).minusMinutes(2);
 
+        // @InjectMocks는 @Value를 채우지 않으므로 설정값(상한)을 직접 넣는다
+        @BeforeEach
+        void setLimit() {
+            ReflectionTestUtils.setField(paymentService, "inProgressResolveLimit", LIMIT);
+        }
+
         // 리포지토리가 돌려줄 IN_PROGRESS 주문. 서비스는 주문번호와 결제 키만 읽는다
         private Payment inProgress(String orderId, String paymentKey) {
             Payment payment = mock(Payment.class);
@@ -372,7 +382,7 @@ class PaymentServiceTest {
         void completesApprovedOrder() {
             // given
             Payment payment = inProgress(ORDER_ID, PAYMENT_KEY);
-            given(paymentRepository.findInProgressUpdatedBefore(before)).willReturn(List.of(payment));
+            given(paymentRepository.findInProgressUpdatedBefore(before, LIMIT)).willReturn(List.of(payment));
             given(tossPaymentsClient.lookup(PAYMENT_KEY))
                     .willReturn(new TossConfirmResult(TossConfirmResult.Type.APPROVED, METHOD, APPROVED_AT, null, null));
 
@@ -389,7 +399,7 @@ class PaymentServiceTest {
         void abortsRejectedOrder() {
             // given
             Payment payment = inProgress(ORDER_ID, PAYMENT_KEY);
-            given(paymentRepository.findInProgressUpdatedBefore(before)).willReturn(List.of(payment));
+            given(paymentRepository.findInProgressUpdatedBefore(before, LIMIT)).willReturn(List.of(payment));
             given(tossPaymentsClient.lookup(PAYMENT_KEY)).willReturn(new TossConfirmResult(
                     TossConfirmResult.Type.REJECTED, null, null, "REJECT_CARD_COMPANY", "카드사에서 거절했습니다"));
 
@@ -407,7 +417,7 @@ class PaymentServiceTest {
         void leavesOrderWhenOutcomeUnknownOrKeyError(TossConfirmResult.Type type) {
             // given
             Payment payment = inProgress(ORDER_ID, PAYMENT_KEY);
-            given(paymentRepository.findInProgressUpdatedBefore(before)).willReturn(List.of(payment));
+            given(paymentRepository.findInProgressUpdatedBefore(before, LIMIT)).willReturn(List.of(payment));
             given(tossPaymentsClient.lookup(PAYMENT_KEY)).willReturn(new TossConfirmResult(type, null, null, null, "사유"));
 
             // when
@@ -424,7 +434,7 @@ class PaymentServiceTest {
             // given
             Payment failing = inProgress(ORDER_ID, PAYMENT_KEY);
             Payment next = inProgress("order-2", "tgen_2");
-            given(paymentRepository.findInProgressUpdatedBefore(before)).willReturn(List.of(failing, next));
+            given(paymentRepository.findInProgressUpdatedBefore(before, LIMIT)).willReturn(List.of(failing, next));
             TossConfirmResult approved = new TossConfirmResult(TossConfirmResult.Type.APPROVED, METHOD, APPROVED_AT, null, null);
             given(tossPaymentsClient.lookup(PAYMENT_KEY)).willReturn(approved);
             given(tossPaymentsClient.lookup("tgen_2")).willReturn(approved);
@@ -445,7 +455,7 @@ class PaymentServiceTest {
             // given
             Payment failing = inProgress(ORDER_ID, PAYMENT_KEY);
             Payment next = inProgress("order-2", "tgen_2");
-            given(paymentRepository.findInProgressUpdatedBefore(before)).willReturn(List.of(failing, next));
+            given(paymentRepository.findInProgressUpdatedBefore(before, LIMIT)).willReturn(List.of(failing, next));
             // 첫 주문의 조회가 lookup이 잡지 않는 예외로 끝났다고 정해 둔다 (예: 승인 시각 형식이 달라 해석 실패)
             given(tossPaymentsClient.lookup(PAYMENT_KEY)).willThrow(new RuntimeException("응답 해석 실패"));
             given(tossPaymentsClient.lookup("tgen_2"))

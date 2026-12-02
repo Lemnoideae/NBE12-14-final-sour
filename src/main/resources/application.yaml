@@ -139,6 +139,9 @@ scheduling:
   chat-retention-delay: 10m
   payment-cleanup-delay: 5m
   payment-in-progress-delay: 1m
+  # IN_PROGRESS 정리 한 회차에 토스로 조회하는 최대 주문 수 (= 토스로 나가는 동시 요청 수). 50은 임시값
+  # 토스 반복 요청 차단(FORBIDDEN_CONSECUTIVE_REQUEST)이 잦으면 환경 변수로 낮추고 재시작한다 (빌드 불필요)
+  payment-in-progress-limit: ${PAYMENT_IN_PROGRESS_LIMIT:50}
 
 # 라이벌
 rivals:

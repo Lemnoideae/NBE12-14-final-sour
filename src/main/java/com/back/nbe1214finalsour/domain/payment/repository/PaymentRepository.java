@@ -101,16 +101,19 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     int expireReadyBefore(@Param("before") OffsetDateTime before);
 
     /**
-     * IN_PROGRESS가 된 시각이 기준 시각보다 이전인 주문을 찾는다. 승인 결과를 모른 채 남은 주문을 토스에 다시 묻기 위해 쓴다.
+     * IN_PROGRESS가 된 시각이 기준 시각보다 이전인 주문을 오래된 순으로 최대 limit건 찾는다. 승인 결과를 모른 채 남은 주문을 토스에 다시 묻기 위해 쓴다.
      * updated_at은 IN_PROGRESS로 바뀐 시각이다 (startIfReady 때 트리거가 채움).
+     * 정렬이 없으면 어떤 행이 잘릴지 정해지지 않아 오래된 주문이 계속 밀릴 수 있어서 오래된 순으로 자른다.
      */
     @Query(value = """
             SELECT *
               FROM payment
              WHERE status = 'IN_PROGRESS'
                AND updated_at < :before
+             ORDER BY updated_at
+             LIMIT :limit
             """, nativeQuery = true)
-    List<Payment> findInProgressUpdatedBefore(@Param("before") OffsetDateTime before);
+    List<Payment> findInProgressUpdatedBefore(@Param("before") OffsetDateTime before, @Param("limit") int limit);
 
     /**
      * 회원의 결제 주문을 생성 시각 최신순으로 한 페이지 가져온다 (결제 내역). 생성 시각이 같으면 id가 큰 것부터.

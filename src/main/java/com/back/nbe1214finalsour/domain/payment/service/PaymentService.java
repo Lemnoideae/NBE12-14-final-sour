@@ -11,6 +11,7 @@ import com.back.nbe1214finalsour.global.exception.BusinessException;
 import com.back.nbe1214finalsour.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -37,6 +38,12 @@ public class PaymentService {
     // IN_PROGRESS 정리 기준 (IN_PROGRESS가 된 시각부터). 승인 요청은 최대 90초(연결 30초 + 읽기 60초) 걸리므로,
     // 그보다 길게 잡아 아직 토스 응답을 기다리는 요청은 건드리지 않는다
     private static final Duration IN_PROGRESS_RESOLVE_AFTER = Duration.ofMinutes(2);
+
+
+    // IN_PROGRESS 정리 한 회차에 가져오는 최대 주문 수. 주문마다 토스 조회를 동시에 보내므로 이 값이 곧 토스로 나가는 동시 요청 수다.
+    // 남은 주문은 다음 회차(1분 뒤)에 이어서 처리한다. 운영 중 조정할 수 있게 설정으로 뺐다 (application.yaml 참고)
+    @Value("${scheduling.payment-in-progress-limit}")
+    private int inProgressResolveLimit;
 
     private final PaymentRepository paymentRepository;
     private final PaymentConfirmTxService paymentConfirmTxService;
@@ -138,7 +145,7 @@ public class PaymentService {
     // 토스 호출이 있어 트랜잭션을 걸지 않는다. 반영은 PaymentConfirmTxService가 건마다 자기 트랜잭션으로 한다
     public int resolveStaleInProgressOrders() {
         OffsetDateTime before = OffsetDateTime.now(clock).minus(IN_PROGRESS_RESOLVE_AFTER);
-        List<Payment> payments = this.paymentRepository.findInProgressUpdatedBefore(before);
+        List<Payment> payments = this.paymentRepository.findInProgressUpdatedBefore(before, this.inProgressResolveLimit);
 
         // 주문마다 가상 스레드 하나로 토스 조회를 동시에 보낸다. try 블록이 끝날 때 close()가 모든 조회가 끝날 때까지 기다린다
         List<Future<TossConfirmResult>> lookups;
