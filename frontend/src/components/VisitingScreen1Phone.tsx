@@ -1,5 +1,5 @@
 import type { SchoolId } from '../data/schoolIds.ts';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { House, Map, Trophy } from 'lucide-react';
 import { API_MODE } from '../api/mode';
 import { soundManager } from '../utils/sound';
@@ -23,6 +23,7 @@ import { useOtherClicks } from '../hooks/useMockOtherClicks';
 import { MOCK_REALTIME_CONFIG } from '../data/mockRealtime';
 import { useUniversityActivityFeed, useUniversityActivitySource } from '../hooks/useUniversityActivity';
 import { OtherActivityParticles } from './OtherActivityParticles';
+import { CLICK_KEYS, INITIAL_KEY_GATE, keyPressDown, keyPressUp } from '../utils/clickGuard';
 
 const noOwnClicks = () => 0;
 
@@ -72,6 +73,7 @@ export function VisitCampusScreen({
   onToggleSound,
   attacks = null,
 }: VisitingScreen1PhoneProps & { visit: VisitSchool }) {
+  const keyGate = useRef(INITIAL_KEY_GATE);
   const [clickNoticeToast, setClickNoticeToast] = useState(false);
   const [isInfoOpen, setIsInfoOpen] = useState(false);
   const [localSound, setLocalSound] = useState(() => soundManager.enabled);
@@ -100,9 +102,13 @@ export function VisitCampusScreen({
     if (embedded) setIsInfoOpen(false);
   }, [embedded]);
 
+  useEffect(() => {
+    keyGate.current = INITIAL_KEY_GATE;
+  }, [attackBlocked, schoolId, actionKind, attackMode]);
+
   // Attack and assist taps show their damage like a campus click; the score itself changes on the server's answer.
-  const handleActionTap = (event: React.MouseEvent<HTMLButtonElement>) => {
-    if (!attacks || !school) return;
+  const handleActionTap = (button: HTMLButtonElement, position?: { clientX: number; clientY: number }) => {
+    if (!attacks || !school || attackBlocked || button.disabled) return;
     const outcome = attacks.tap(school.id, actionKind);
     if (!outcome) return;
     if (actionKind === 'assist') soundManager.playAssistSound(outcome.isCrit);
@@ -110,13 +116,13 @@ export function VisitCampusScreen({
     if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(outcome.isCrit ? 25 : 12);
     // Attack: the buildings shake left and right and the surroundings the opposite way.
     // Assist: only the buildings squash and stretch, as on a campus click.
-    const stage = event.currentTarget.closest('[data-campus-stage]');
+    const stage = button.closest('[data-campus-stage]');
     if (actionKind === 'attack') wobbleCampusAttack(stage, reducedMotion);
     else wobbleBuildings(stage, reducedMotion);
-    const rect = event.currentTarget.getBoundingClientRect();
-    // A keyboard press has no pointer position (detail 0): show it in the middle.
-    const x = event.detail === 0 ? rect.width / 2 : event.clientX - rect.left;
-    const y = event.detail === 0 ? rect.height / 2 : event.clientY - rect.top;
+    const rect = button.getBoundingClientRect();
+    // A keyboard press has no pointer position: show it in the middle.
+    const x = position ? position.clientX - rect.left : rect.width / 2;
+    const y = position ? position.clientY - rect.top : rect.height / 2;
     tapNumbers.add(x, y, `${actionKind === 'assist' ? '+' : '-'}${outcome.points}${outcome.isCrit ? '!' : ''}`, outcome.isCrit);
   };
 
@@ -218,7 +224,20 @@ export function VisitCampusScreen({
         {attackMode && attacks && (
           <button type="button" aria-label={`${school.name} 캠퍼스 ${CAMPUS_ACTION_LABEL[actionKind]}`} disabled={attackBlocked}
             className={`absolute inset-0 z-10 ${actionKind === 'assist' ? 'cursor-pointer' : 'cursor-crosshair'} touch-manipulation focus-visible:outline-4 focus-visible:outline-offset-[-8px] focus-visible:outline-[#facc15] disabled:cursor-not-allowed`}
-            onClick={handleActionTap} />
+            onClick={(event) => handleActionTap(event.currentTarget, event.detail === 0 ? undefined : event)}
+            onKeyDown={(event) => {
+              if (!CLICK_KEYS.includes(event.key)) return;
+              event.preventDefault();
+              keyGate.current = keyPressDown(keyGate.current, event.key, event.repeat);
+            }}
+            onKeyUp={(event) => {
+              if (!CLICK_KEYS.includes(event.key)) return;
+              event.preventDefault();
+              const result = keyPressUp(keyGate.current, event.key);
+              keyGate.current = result.gate;
+              if (result.click) handleActionTap(event.currentTarget);
+            }}
+            onBlur={() => { keyGate.current = INITIAL_KEY_GATE; }} />
         )}
         <OtherActivityParticles particles={activityParticles} lifetimeMs={MOCK_REALTIME_CONFIG.particleLifetimeMs}
           palette={ambience.particlePalette} reducedMotion={reducedMotion} />

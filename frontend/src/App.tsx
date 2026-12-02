@@ -6,6 +6,7 @@ import { CampusLibraryContext, LibraryEffectContext } from './components/Library
 import { useCampusTopDepartment } from './hooks/useCampusTopDepartment';
 import { PhoneShellVariantContext } from './components/PhoneShell';
 import { GameScreenLayout } from './components/GameScreenLayout';
+import { CampusMatchScoreBand } from './components/MatchScoreBand';
 import { useDeviceMode, useGameLayout } from './hooks/useDeviceMode';
 import { ApiEntry } from './components/ApiEntry';
 import { GameWorkspace, WorkspaceShortcut } from './components/GameWorkspace';
@@ -870,7 +871,7 @@ function AppContent() {
               embedded={wideCampus}
               mainRef={centerMain}
               fillMain={centerTab === 'campus'}
-              header={
+              header={<>
                 <TopHUD
                   schoolName={demoSchoolName}
                   schoolId={mySchool.id}
@@ -885,7 +886,9 @@ function AppContent() {
                   onOpenRankings={() => openGameTab('rankings')}
                   onOpenMap={() => openGameTab('map')}
                 />
-              }
+                {API_MODE === 'api' && viewMode === 'gameplay' && centerTab === 'campus' &&
+                  <CampusMatchScoreBand onOpen={() => openAllianceFromChat('matches')} />}
+              </>}
               previewBar={<>
                 {!wideCampus && centerTab === 'campus' && <ClickerSummaryBar
                   level={clicker.level} power={clicker.power} contribution={myContribution}

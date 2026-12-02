@@ -9,6 +9,8 @@ import {
   type AllianceApplication, type AllianceCreateRequest, type AllianceMatch, type ApplicationDecision, type MatchDecision, type MatchMemory, type SentApplication, type SentApplicationMemory,
 } from '../api/alliances';
 import { errorMessage, fieldErrorMap, isApiError } from '../api/errors';
+import { useFilteredAllianceMatches } from '../api/allianceLists';
+import { matchScoreView } from '../utils/matchScoreView';
 import { useMyInfo } from '../api/users';
 import { kstDateTimeInput, validateMatchSchedule } from '../api/matchSchedule';
 import { soundManager } from '../utils/sound';
@@ -37,7 +39,6 @@ const ALLIANCE_TABS = [
   { id: 'applications', label: '가입 신청', icon: 'detail' },
   { id: 'matches', label: '대결', icon: 'swords', tone: 'battle' },
   { id: 'search', label: '연합 찾기', icon: 'search' },
-  { id: 'history', label: '대결 이력', icon: 'history' },
 ] as const;
 type AllianceTab = typeof ALLIANCE_TABS[number]['id'];
 
@@ -59,7 +60,7 @@ export function timeLeft(iso: string, now: number): string | null {
 
 const kst = (iso: string) => `${dateFormat.format(new Date(iso))} (KST)`;
 
-export type AllianceEntry = 'create' | 'search';
+export type AllianceEntry = 'create' | 'search' | 'matches';
 export interface AllianceNavigation {
   entry: AllianceEntry;
   onArrive: () => void;
@@ -111,18 +112,20 @@ export function ApiAllianceScreenPhone({
 
 function useAllianceEntry(navigation?: AllianceNavigation) {
   const [selectedTab, setTab] = useState<AllianceTab>('overview');
-  const tab = navigation ? (navigation.entry === 'search' ? 'search' : 'overview') : selectedTab;
+  const tab = navigation ? (navigation.entry === 'search' ? 'search' : navigation.entry === 'matches' ? 'matches' : 'overview') : selectedTab;
   const overviewHeading = useRef<HTMLHeadingElement>(null);
   const searchHeading = useRef<HTMLHeadingElement>(null);
+  const matchesHeading = useRef<HTMLHeadingElement>(null);
   const createForm = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (!navigation) return;
     setTab(tab);
-    const target = navigation.entry === 'create' ? createForm.current ?? overviewHeading.current : searchHeading.current;
+    const target = navigation.entry === 'create' ? createForm.current ?? overviewHeading.current
+      : navigation.entry === 'matches' ? matchesHeading.current : searchHeading.current;
     target?.focus();
     navigation.onArrive();
   }, [navigation, tab]);
-  return { tab, setTab, overviewHeading, searchHeading, createForm };
+  return { tab, setTab, overviewHeading, searchHeading, matchesHeading, createForm };
 }
 
 function AllianceHome({ userId, universityName, applications, matches, now, invitationsEnabled, navigation }: {
@@ -134,7 +137,7 @@ function AllianceHome({ userId, universityName, applications, matches, now, invi
   const refresh = () => void membership.refetch({ cancelRefetch: false });
   const [sent, setSent] = useState(() => applications.get(userId));
   const [notice, setNotice] = useState<string | null>(null);
-  const { tab, setTab, overviewHeading, searchHeading, createForm } = useAllianceEntry(navigation);
+  const { tab, setTab, overviewHeading, searchHeading, matchesHeading, createForm } = useAllianceEntry(navigation);
   const rememberSent = (application: AllianceApplication) => {
     const next = { applicationId: application.id, allianceId: application.allianceId };
     applications.set(userId, next);
@@ -198,15 +201,10 @@ function AllianceHome({ userId, universityName, applications, matches, now, invi
         <AllianceApplicationList userId={userId} visible={visible} />
       </>;
       case 'matches': return mine
-        ? <AllianceMatches key={mine.id} userId={userId} alliance={mine} visible={visible} memory={matches} now={now} />
-        : <MatchMembershipNotice unjoined={mine === null} openAndFocus={openAndFocus} />;
+        ? <AllianceMatches key={mine.id} userId={userId} alliance={mine} visible={visible} memory={matches} now={now} headingRef={matchesHeading} />
+        : <><MatchMembershipNotice unjoined={mine === null} openAndFocus={openAndFocus} headingRef={matchesHeading} />
+          {mine === null && <MatchHistory userId={userId} visible={visible} now={now} />}</>;
       case 'search': return <AllianceSearch headingRef={searchHeading} userId={userId} now={now} mine={mine} onSent={rememberSent} />;
-      case 'history': return <>
-        <h2 className="text-sm font-black">이전 연합 대결 이력</h2>
-        <AllianceHistory userId={userId} visible={visible} detail={(alliance, matchId, close) =>
-          <MatchCard key={matchId} userId={userId} alliance={alliance} matchId={matchId} visible={visible}
-            now={now} history onMissing={close} onForget={close} />} />
-      </>;
     }
   };
 
@@ -217,10 +215,10 @@ function AllianceHome({ userId, universityName, applications, matches, now, invi
   </div>;
 }
 
-function MatchMembershipNotice({ unjoined, openAndFocus }: { unjoined: boolean; openAndFocus: (tab: AllianceTab) => void }) {
+function MatchMembershipNotice({ unjoined, openAndFocus, headingRef }: { unjoined: boolean; openAndFocus: (tab: AllianceTab) => void; headingRef: React.Ref<HTMLHeadingElement> }) {
   const target = unjoined ? 'search' : 'overview';
   return <>
-    <h2 className="text-sm font-black">연합 대결</h2>
+    <h2 id="alliance-matches" ref={headingRef} tabIndex={-1} className="text-sm font-black">연합 대결</h2>
     <div className={`${BOX} text-xs`}>
       <p>{unjoined ? '연합에 소속되면 대결을 신청하거나 받은 대결을 확인할 수 있어요.' : '연합 소속이 확인되면 대결 메뉴를 이용할 수 있어요.'}</p>
       <button type="button" className={`${BUTTON} self-start`} onClick={() => openAndFocus(target)}>
@@ -343,35 +341,87 @@ function ApplicationDecisionForm({ userId, allianceId, visible }: { userId: numb
   );
 }
 
-function AllianceMatches({ userId, alliance, visible, memory, now }: {
-  userId: number; alliance: Alliance; visible: boolean; memory: MatchMemory; now: () => number;
+type MatchPanel = 'live' | 'requests' | 'new' | 'history';
+const MATCH_PANELS: ReadonlyArray<{ id: MatchPanel; label: string }> = [
+  { id: 'live', label: '진행·예정' }, { id: 'requests', label: '신청 현황' },
+  { id: 'new', label: '새 신청' }, { id: 'history', label: '이력' },
+];
+
+function MatchHistory({ userId, visible, now }: { userId: number; visible: boolean; now: () => number }) {
+  return <><h3 className="text-sm font-black">이전 연합 대결 이력</h3>
+    <AllianceHistory userId={userId} visible={visible} detail={(alliance, matchId, close) =>
+      <MatchCard key={matchId} userId={userId} alliance={alliance} matchId={matchId} visible={visible}
+        now={now} history onMissing={close} onForget={close} />} /></>;
+}
+
+function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }: {
+  userId: number; alliance: Alliance; visible: boolean; memory: MatchMemory; now: () => number; headingRef: React.Ref<HTMLHeadingElement>;
 }) {
-  const [matchId, setMatchId] = useState(() => memory.get(userId));
-  const [notice, setNotice] = useState<string | null>(null);
-  const show = (id: number, message: string | null) => {
-    memory.set(userId, id);
-    setMatchId(id);
-    setNotice(message);
-  };
-  const forget = (message: string | null) => {
-    memory.forget(userId);
-    setMatchId(null);
-    setNotice(message);
-  };
-  return (
-    <section aria-labelledby="alliance-matches" className="flex flex-col gap-2">
-      <h2 id="alliance-matches" className="text-sm font-black">연합 대결</h2>
-      <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} selected={matchId} onSelect={(id) => show(id, null)} />
-      {notice && <p role="status" className={`${BOX} text-xs`}>{notice}</p>}
-      {matchId !== null ? (
-        <MatchCard key={matchId} userId={userId} matchId={matchId} alliance={alliance} visible={visible} now={now}
-          onMissing={() => forget(`기억해 둔 대결 #${matchId}을(를) 찾을 수 없어 지웠어요.`)} onForget={() => forget(null)} />
-      ) : null}
-      <MatchRequestForm userId={userId} allianceId={alliance.id} expiredAt={alliance.expiredAt}
-        onRequested={(match) => show(match.id, `대결 신청 #${match.id}을(를) 보냈어요.`)} now={now} />
-      <MatchLookup onLookup={(id) => show(id, null)} />
+  const [panel, setPanel] = useState<MatchPanel>('live');
+  const [liveId, setLiveId] = useState(() => memory.get(userId));
+  const [requestId, setRequestId] = useState<number | null>(null);
+  const [liveNotice, setLiveNotice] = useState<string | null>(null);
+  const [requestNotice, setRequestNotice] = useState<string | null>(null);
+  const [canceledVisited, setCanceledVisited] = useState(false);
+  const chosen = useRef(false);
+  const initialized = useRef(false);
+  const active = useFilteredAllianceMatches(userId, alliance.id, { status: 'IN_PROGRESS' }, visible);
+  const scheduled = useFilteredAllianceMatches(userId, alliance.id, { status: 'SCHEDULED' }, visible);
+  const incoming = useFilteredAllianceMatches(userId, alliance.id, { status: 'REQUESTED', direction: 'INCOMING' }, visible);
+  const activeRow = active.data?.pages[0]?.items[0];
+  const scheduledRow = scheduled.data?.pages[0]?.items[0];
+  const incomingPage = incoming.data?.pages[0];
+  const detail = useAllianceMatch(userId, activeRow?.id ?? 0, visible, visible && !!activeRow);
+  const loading = active.isPending || scheduled.isPending || incoming.isPending || (!!activeRow && detail.isPending);
+  const failed = active.isError || scheduled.isError || incoming.isError || (!!activeRow && detail.isError);
+  useEffect(() => {
+    if (!visible || loading || failed || initialized.current) return;
+    initialized.current = true;
+    if (!chosen.current) setPanel(activeRow || scheduledRow ? 'live' : incomingPage?.items.length ? 'requests' : 'new');
+  }, [visible, loading, failed, activeRow, scheduledRow, incomingPage]);
+  const choose = (next: MatchPanel) => { chosen.current = true; setPanel(next); };
+  const showLive = (id: number) => { memory.set(userId, id); setLiveId(id); choose('live'); };
+  const forgetLive = (message: string | null) => { memory.forget(userId); setLiveId(null); setLiveNotice(message); };
+  const first = activeRow && detail.data;
+  const score = first ? matchScoreView(first, alliance.id, now()) : null;
+  return <section aria-labelledby="alliance-matches" className="flex flex-col gap-2">
+    <h2 id="alliance-matches" ref={headingRef} tabIndex={-1} className="text-sm font-black">연합 대결</h2>
+    <section aria-label="대결 현황" className={`${BOX} text-xs`}>
+      {failed ? <><p role="alert">현황을 불러오지 못했어요.</p><button type="button" className={BUTTON} onClick={() => {
+        void active.refetch(); void scheduled.refetch(); void incoming.refetch(); if (activeRow) void detail.refetch();
+      }}>다시 시도</button></> : loading ? <p role="status">확인 중</p> : score && activeRow ? <>
+        <button type="button" className="flex flex-col gap-1 text-left" onClick={() => showLive(activeRow.id)}>
+          <span className="font-bold">우리 {alliance.name} {score.myScore.toLocaleString('ko-KR')} : {score.opponentScore.toLocaleString('ko-KR')} 상대 {activeRow.opponent.name}</span>
+          <span aria-hidden="true" className="block w-full h-3 bg-[#b45309]"><span className="block h-full bg-[#0369a1]" style={{ width: `${score.ratio}%` }} /></span>
+          <span>{score.status}</span>
+        </button><p>진행 중 점수는 최대 1분 늦게 반영돼요.</p>
+      </> : scheduledRow ? <button type="button" className="text-left font-bold" onClick={() => showLive(scheduledRow.id)}>
+        {scheduledRow.opponent.name} 대결 시작까지 {scheduledRow.scheduledStartAt ? timeLeft(scheduledRow.scheduledStartAt, now()) ?? '확인 중' : '확인 중'}</button>
+        : incomingPage?.items.length ? <button type="button" className="text-left font-bold" onClick={() => choose('requests')}>
+          수락 대기 {incomingPage.items.length}건{incomingPage.nextCursor ? ' 이상' : ''}</button>
+          : <><p>진행 중인 대결이 없어요</p><button type="button" className={`${BUTTON} self-start`} onClick={() => choose('new')}>새 대결 신청</button></>}
     </section>
-  );
+    <GamePanelTabs label="대결 메뉴" compact tabs={MATCH_PANELS} selected={panel} onSelect={choose}>
+      {(tab) => <div className="flex flex-col gap-2">{tab === 'live' ? <>
+        {liveNotice && <p role="status" className={`${BOX} text-xs`}>{liveNotice}</p>}
+        {active.data && scheduled.data && !active.data.pages[0]?.items.length && !scheduled.data.pages[0]?.items.length && <p className="text-xs">진행 중이거나 예정된 대결이 없어요</p>}
+        {(!active.isSuccess || active.data.pages.some((page) => page.items.length > 0)) && <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'IN_PROGRESS' }} title="진행 중 대결" selected={liveId} onSelect={showLive} />}
+        {(!scheduled.isSuccess || scheduled.data.pages.some((page) => page.items.length > 0)) && <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'SCHEDULED' }} title="예정된 대결" selected={liveId} onSelect={showLive} />}
+        {liveId !== null && <MatchCard key={liveId} userId={userId} matchId={liveId} alliance={alliance} visible={visible} now={now}
+          onMissing={() => forgetLive(`기억해 둔 대결 #${liveId}을(를) 찾을 수 없어 지웠어요.`)} onForget={() => forgetLive(null)} />}
+      </> : tab === 'requests' ? <>
+        {requestNotice && <p role="status" className={`${BOX} text-xs`}>{requestNotice}</p>}
+        <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'REQUESTED', direction: 'INCOMING' }} title="받은 대결 신청" selected={requestId} onSelect={setRequestId} />
+        <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'REQUESTED', direction: 'OUTGOING' }} title="보낸 대결 신청" selected={requestId} onSelect={setRequestId} />
+        {requestId !== null && <MatchCard key={requestId} userId={userId} matchId={requestId} alliance={alliance} visible={visible} now={now}
+          onMissing={() => setRequestId(null)} onForget={() => setRequestId(null)} />}
+        <details onToggle={(event) => { if (event.currentTarget.open) setCanceledVisited(true); }}><summary>끝난 신청(취소·거절·만료)</summary>{canceledVisited && <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'CANCELED' }} title="끝난 신청" selected={requestId} onSelect={setRequestId} />}</details>
+        <details><summary>번호로 찾기</summary><MatchLookup onLookup={setRequestId} /></details>
+      </> : tab === 'new' ? <MatchRequestForm userId={userId} allianceId={alliance.id} expiredAt={alliance.expiredAt}
+        onRequested={(match) => { setRequestId(match.id); setRequestNotice(`대결 신청 #${match.id}을(를) 보냈어요.`); choose('requests'); }} now={now} />
+        : <MatchHistory userId={userId} visible={visible} now={now} />}</div>}
+    </GamePanelTabs>
+  </section>;
 }
 
 /** What went wrong with a match request or decision, for every code AllianceMatchService can answer. */
@@ -560,6 +610,7 @@ function MatchCard({ userId, matchId, alliance, visible, now, history = false, o
             {match.startedAt && <><dt>시작</dt><dd>{kst(match.startedAt)}</dd></>}
             {match.endedAt && <><dt>{match.status === 'FINISHED' ? '종료' : '종료 예정'}</dt><dd>{kst(match.endedAt)}</dd></>}
             {match.status === 'IN_PROGRESS' && match.endedAt && <><dt>남은 시간</dt><dd>{timeLeft(match.endedAt, now()) ?? '곧 정산돼요'}</dd></>}
+            {match.status === 'IN_PROGRESS' && <><dt>현재 점수</dt><dd>{match.aScore.toLocaleString()} : {match.bScore.toLocaleString()}</dd></>}
             {match.status === 'FINISHED' && <>
               <dt>점수</dt><dd>{match.aScore.toLocaleString()} : {match.bScore.toLocaleString()}</dd>
               <dt>결과</dt><dd data-testid="match-result">
@@ -570,7 +621,7 @@ function MatchCard({ userId, matchId, alliance, visible, now, history = false, o
             </>}
           </dl>
           {match.status === 'SCHEDULED' && <p>예약을 수락했어요. 시작 여부는 서버가 결정하며 15초마다 다시 확인해요. 수락한 예약은 취소할 수 없어요.</p>}
-          {match.status === 'IN_PROGRESS' && <p>진행 중 점수는 대결이 끝나면 정산돼 표시돼요.</p>}
+          {match.status === 'IN_PROGRESS' && <p>진행 중 점수는 최대 1분 늦게 반영돼요.</p>}
           {match.status === 'CANCELED' && <p>신청 취소, 거절, 수락 마감 경과 또는 예약 시작 조건 불충족으로 끝난 대결이에요.</p>}
           {side === null && <p>우리 연합(#{allianceId})의 대결이 아니에요. 보기만 할 수 있어요.</p>}
           {!history && match.status === 'REQUESTED' && side && <MatchActions key={match.id} userId={userId} match={match} side={side} />}
