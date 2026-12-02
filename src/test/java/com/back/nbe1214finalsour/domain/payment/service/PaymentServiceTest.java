@@ -9,6 +9,7 @@ import com.back.nbe1214finalsour.domain.payment.exception.PaymentConfirmRejected
 import com.back.nbe1214finalsour.domain.payment.repository.PaymentRepository;
 import com.back.nbe1214finalsour.global.exception.BusinessException;
 import com.back.nbe1214finalsour.global.exception.ErrorCode;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,7 @@ import org.mockito.quality.Strictness;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -52,7 +54,7 @@ class PaymentServiceTest {
     private static final String METHOD = "카드";
     private static final OffsetDateTime APPROVED_AT = OffsetDateTime.parse("2026-11-27T16:00:00+09:00");
     private static final Instant NOW = Instant.parse("2026-11-29T01:00:00Z");
-    // 서비스가 넘기는 회차당 상한 (PaymentService.IN_PROGRESS_RESOLVE_LIMIT)
+    // 서비스가 넘기는 회차당 상한. 운영 설정 scheduling.payment-in-progress-limit의 기본값과 같게 둔다
     private static final int LIMIT = 50;
 
     @Spy
@@ -360,6 +362,12 @@ class PaymentServiceTest {
 
         // 서비스가 계산할 기준 시각: 고정 시계(NOW)에서 2분 전
         private final OffsetDateTime before = OffsetDateTime.ofInstant(NOW, ZoneOffset.UTC).minusMinutes(2);
+
+        // @InjectMocks는 @Value를 채우지 않으므로 설정값(상한)을 직접 넣는다
+        @BeforeEach
+        void setLimit() {
+            ReflectionTestUtils.setField(paymentService, "inProgressResolveLimit", LIMIT);
+        }
 
         // 리포지토리가 돌려줄 IN_PROGRESS 주문. 서비스는 주문번호와 결제 키만 읽는다
         private Payment inProgress(String orderId, String paymentKey) {

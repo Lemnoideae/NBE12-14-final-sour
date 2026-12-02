@@ -27,7 +27,7 @@ class PaymentRepositoryTest {
 
     private static final String PAYMENT_KEY = "tgen_20261127160000AbCd1";
     private static final OffsetDateTime EXPIRE_BEFORE = OffsetDateTime.parse("2026-11-29T10:00:00+09:00");
-    // IN_PROGRESS 정리 상한. 운영 값(PaymentService.IN_PROGRESS_RESOLVE_LIMIT)과 같게 둔다
+    // IN_PROGRESS 정리 상한. 운영 설정 scheduling.payment-in-progress-limit의 기본값과 같게 둔다
     private static final int IN_PROGRESS_LIMIT = 50;
 
     @Autowired
