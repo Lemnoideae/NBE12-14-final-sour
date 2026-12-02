@@ -50,20 +50,21 @@ afterEach(() => {
 after(() => { assets.deregister(); dom.window.close(); });
 
 // 로그인한 회원으로 앱 전체를 띄운다. 나간 요청은 calls에 쌓인다 (경로는 /api/v1 뒤만)
-// replies로 API별 응답(상태 코드, data)을 바꿀 수 있다. 기본 결제 승인 응답은 200 DONE
-function mount(replies: Record<string, { status?: number; data: unknown }> = {}) {
+// replies로 API별 응답(상태 코드, 응답 코드·메시지, data)을 바꿀 수 있다. 기본 결제 승인 응답은 200 DONE
+type Reply = { status?: number; code?: string; message?: string; data: unknown };
+function mount(replies: Record<string, Reply> = {}) {
   stubMatchMedia(dom.window as unknown as Window, []);
   const calls: Call[] = [];
   const client = createApiClient({ fetch: (async (input, init) => {
     const path = new URL(String(input), 'http://localhost').pathname.replace(/^\/api\/v1/u, '');
     calls.push({ path, method: init?.method, body: init?.body });
-    const responses: Record<string, { status?: number; data: unknown }> = { '/users/me': { data: profile },
+    const responses: Record<string, Reply> = { '/users/me': { data: profile },
       '/payments/confirm': { data: confirmed }, '/map/universities': { data: [] }, '/clickers': { data: [] },
       '/items/me/active': { data: null }, '/items': { data: [] }, '/alliances/me': { data: null },
       '/rankings/universities': { data: { items: [], myUniversity: null, hasNext: false, page: 0, size: 20, totalCount: 0 } },
       ...replies };
     const reply = responses[path];
-    return reply ? Response.json({ code: 'SUCCESS', message: '', data: reply.data }, { status: reply.status ?? 200 })
+    return reply ? Response.json({ code: reply.code ?? 'SUCCESS', message: reply.message ?? '', data: reply.data }, { status: reply.status ?? 200 })
       : Response.json({ code: 'NOT_FOUND', message: 'No fixture' }, { status: 404 });
   }) as typeof fetch });
   const queryClient = createQueryClient(); clients.push(queryClient);
@@ -139,4 +140,17 @@ test('다시 확인한 결제가 실패(ABORTED)로 끝났으면 다시 확인 �
   const alert = await screen.findByRole('alert');
   assert.equal(alert.textContent, '결제가 완료되지 않아 크레딧이 충전되지 않았습니다. 토스 결제 만료');
   assertAbsent(screen.queryByRole('button', { name: '결제 결과 다시 확인' }));
+});
+
+test('토스가 결제 승인을 거절(400 PAY_CONFIRM_FAILED)하면 충전되지 않았다고 토스 거절 사유와 함께 알린다', async () => {
+  // given: 결제 승인 거절. 백엔드는 data에 토스 거절 사유(PaymentRejectReason)를 담는다
+  dom.window.history.replaceState(null, '', `/?payment=success&paymentKey=${PAYMENT_KEY}&orderId=${ORDER_ID}&amount=5000&paymentType=NORMAL`);
+
+  // when
+  mount({ '/payments/confirm': { status: 400, code: 'PAY_CONFIRM_FAILED', message: '결제 승인이 거절되었습니다.',
+    data: { tossCode: 'REJECT_CARD_COMPANY', tossMessage: '카드사에서 승인을 거절했습니다.' } } });
+
+  // then: 서버 공통 문구가 아니라 토스가 준 사유를 보여 줘야 사용자가 카드를 바꿀지 판단할 수 있다
+  const alert = await screen.findByRole('alert');
+  assert.equal(alert.textContent, '결제가 완료되지 않아 크레딧이 충전되지 않았습니다. 카드사에서 승인을 거절했습니다.');
 });
