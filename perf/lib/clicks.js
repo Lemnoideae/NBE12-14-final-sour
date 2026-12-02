@@ -11,30 +11,11 @@ import http from 'k6/http';
 import exec from 'k6/execution';
 import { check, sleep } from 'k6';
 import { Counter } from 'k6/metrics';
-import { SharedArray } from 'k6/data';
 import { BASE_URL, guardProd } from './config.js';
-import { PER_UNIVERSITY, TOTAL_ACCOUNTS } from './accounts.js';
+import { TOTAL_ACCOUNTS } from './accounts.js';
+import { PACE_SECONDS, tokenForVu, validateSessions } from './sessions.js';
 
 const CLICK_COUNT = Number(__ENV.CLICK_COUNT || 14);
-const PACE_SECONDS = 1;
-/** access 토큰 유효 시간(60분)보다 조금 짧게. 테스트 도중 만료되지 않게 한다 */
-const TOKEN_MAX_AGE_MINUTES = 55;
-const TOKENS_FILE = __ENV.TOKENS_FILE || '../data/tokens.json';
-
-function readTokensFile() {
-  try {
-    return JSON.parse(open(TOKENS_FILE));
-  } catch (e) {
-    throw new Error(`토큰 파일(${TOKENS_FILE})을 읽지 못했습니다. 먼저 perf/scenarios/clicks/tokens.js를 실행하세요. (${e})`);
-  }
-}
-
-// 파일은 VU마다가 아니라 한 번만 읽고 공유한다
-const tokenMeta = new SharedArray('token-meta', () => {
-  const { baseUrl, perUniversity, issuedAt, tokens } = readTokensFile();
-  return [{ baseUrl, perUniversity, issuedAt, count: tokens.length }];
-})[0];
-const tokens = new SharedArray('tokens', () => readTokensFile().tokens);
 
 const rateLimited = new Counter('clicks_rate_limited'); // 429: 회원당 한도 초과
 const forbidden = new Counter('clicks_forbidden'); // 403: 확인 필요 상태 등
@@ -51,26 +32,11 @@ function maxVus(scenario) {
  * 한 계정을 두 VU가 같이 쓰면 회원당 한도를 넘으므로, 최대 VU 수는 계정 수 이하여야 한다.
  */
 export function clickOptions(name, scenario) {
-  guardProd(name, maxVus(scenario));
-
-  if (tokenMeta.baseUrl !== BASE_URL) {
-    throw new Error(`토큰은 ${tokenMeta.baseUrl}에서 발급했는데 BASE_URL은 ${BASE_URL}입니다. tokens.js를 같은 BASE_URL로 다시 실행하세요.`);
-  }
-  if (tokenMeta.perUniversity !== PER_UNIVERSITY) {
-    throw new Error(`토큰은 PER_UNIVERSITY=${tokenMeta.perUniversity}로 발급했는데 지금은 ${PER_UNIVERSITY}입니다.`);
-  }
-  const ageMinutes = (Date.now() - tokenMeta.issuedAt) / 60000;
-  if (ageMinutes > TOKEN_MAX_AGE_MINUTES) {
-    throw new Error(`토큰을 발급한 지 ${Math.floor(ageMinutes)}분이 지났습니다. tokens.js를 다시 실행하세요.`);
-  }
-  if (maxVus(scenario) > tokenMeta.count) {
-    throw new Error(`최대 VU 수(${maxVus(scenario)})보다 토큰(${tokenMeta.count}개)이 적습니다. tokens.js를 같은 VUS로 다시 실행하세요.`);
-  }
+  const peakVus = maxVus(scenario);
+  guardProd(name, peakVus);
+  validateSessions(peakVus);
   if (CLICK_COUNT < 1 || CLICK_COUNT > 14) {
     throw new Error('CLICK_COUNT는 1~14여야 합니다 (1초 간격 × 60초 ≤ 900클릭 한도).');
-  }
-  if (maxVus(scenario) > TOTAL_ACCOUNTS) {
-    throw new Error(`최대 VU 수(${maxVus(scenario)})가 계정 수(${TOTAL_ACCOUNTS})보다 많습니다. VUS나 PER_UNIVERSITY를 확인하세요.`);
   }
 
   return {
@@ -87,7 +53,7 @@ export function clickOptions(name, scenario) {
 
 /** VU 자기 계정(tokens[VU 번호 - 1])으로 클릭 배치 1번을 보내고, 1초 간격이 되도록 남은 시간만 쉰다 */
 export function clickOnce() {
-  const token = tokens[exec.vu.idInTest - 1];
+  const token = tokenForVu(exec.vu.idInTest);
   const startedAt = Date.now();
   const res = http.post(
     `${BASE_URL}/api/v1/clicks`,
