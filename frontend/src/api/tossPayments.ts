@@ -16,19 +16,17 @@ export function resolveTossClientKey(env: Readonly<Record<string, unknown>> | un
  */
 export const PENDING_PAYMENT_ORDER_KEY = 'sour.payment.orderId';
 
-/** 저장소가 막혀 있어도(브라우저 설정 등) 결제 인증은 그대로 진행한다 */
-export function rememberPendingOrder(orderId: string, storage: () => Storage | undefined = () => globalThis.sessionStorage): void {
-  try { storage()?.setItem(PENDING_PAYMENT_ORDER_KEY, orderId); } catch { /* 결제 인증은 계속한다 */ }
-}
-
 /** 결제 인증 실패로 돌아왔을 때 실패 기록에 쓸 주문번호. 없거나 저장소가 막혀 있으면 null */
 export function readPendingOrder(storage: () => Storage | undefined = () => globalThis.sessionStorage): string | null {
   try { return storage()?.getItem(PENDING_PAYMENT_ORDER_KEY) ?? null; } catch { return null; }
 }
 
-/** 결제 인증 후 토스가 돌려보낼 주소. 앱은 index.html 하나라 루트 주소 뒤에 표시를 붙인다. 토스는 이 뒤에 결과 값을 덧붙인다 */
-export function paymentReturnUrls(origin: string): { successUrl: string; failUrl: string } {
-  return { successUrl: `${origin}/?payment=success`, failUrl: `${origin}/?payment=fail` };
+/**
+ * 결제 인증 후 토스가 돌려보낼 주소. 앱은 index.html 하나라 루트 주소 뒤에 표시를 붙인다. 토스는 이 뒤에 결과 값을 덧붙인다.
+ * 토스는 일부 에러에서 failUrl에 orderId를 주지 않으므로, 실패 기록(PaymentFailRequest.orderId)에 쓸 주문 생성 응답의 orderId를 failUrl에 넣는다
+ */
+export function paymentReturnUrls(origin: string, orderId: string): { successUrl: string; failUrl: string } {
+  return { successUrl: `${origin}/?payment=success`, failUrl: `${origin}/?payment=fail&orderId=${encodeURIComponent(orderId)}` };
 }
 
 /**

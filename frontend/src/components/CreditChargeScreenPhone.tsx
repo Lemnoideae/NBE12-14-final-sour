@@ -5,7 +5,7 @@ import { ChevronLeft } from 'lucide-react';
 import { useApiClient, useAuthSession } from '../api/ApiProvider';
 import { errorMessage } from '../api/errors';
 import { CHARGE_AMOUNTS, createPaymentOrder, type PaymentOrder } from '../api/payments';
-import { paymentReturnUrls, rememberPendingOrder, resolveTossClientKey } from '../api/tossPayments';
+import { paymentReturnUrls, resolveTossClientKey } from '../api/tossPayments';
 import { PhoneShell } from './PhoneShell';
 
 const BUTTON = 'pixel-plaque plaque-wood min-h-11 min-w-11 px-3 py-2 text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default';
@@ -76,11 +76,10 @@ function PaymentWidgets({ clientKey, order }: { clientKey: string; order: Paymen
         })();
         return () => { active = false; };
     }, [clientKey, order.amount]);
-    // 결제 인증 시작. 토스 결제창으로 페이지를 떠나므로, 돌아와서 쓸 orderId를 먼저 저장한다
+    // 결제 인증 시작. 실패로 돌아왔을 때 쓸 orderId는 failUrl에 담는다
     const pay = () => {
         if (!widgets) return;
-        rememberPendingOrder(order.orderId);
-        void widgets.requestPayment({ orderId: order.orderId, orderName: order.orderName, ...paymentReturnUrls(window.location.origin) });
+        void widgets.requestPayment({ orderId: order.orderId, orderName: order.orderName, ...paymentReturnUrls(window.location.origin, order.orderId) });
     };
     return (
         <>
