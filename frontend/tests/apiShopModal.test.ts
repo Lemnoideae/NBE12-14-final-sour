@@ -40,18 +40,22 @@ const payments = [
 const clients: Array<ReturnType<typeof createQueryClient>> = [];
 afterEach(() => { cleanup(); for (const client of clients.splice(0)) client.clear(); });
 after(() => { assets.deregister(); dom.window.close(); });
-function mount(wideQuery?: EventTarget & { matches: boolean }, buy?: () => Promise<Response>) {
+// paymentList: 내 결제 내역 전체. /payments/me는 page 쿼리에 맞춰 20건씩 잘라 준다
+function mount(wideQuery?: EventTarget & { matches: boolean }, buy?: () => Promise<Response>, paymentList = payments) {
   if (wideQuery) Object.defineProperty(dom.window, 'matchMedia', { configurable: true, value: (query: string) => query === GAME_WIDE_QUERY ? wideQuery : Object.assign(new dom.window.EventTarget(), { matches: false }) });
   else stubMatchMedia(dom.window as unknown as Window, []);
   const client = createApiClient({ fetch: (async (input) => {
-    const path = new URL(String(input), 'http://localhost').pathname.replace(/^\/api\/v1/u, '');
+    const url = new URL(String(input), 'http://localhost');
+    const path = url.pathname.replace(/^\/api\/v1/u, '');
     if (path.endsWith('/purchase') && buy) return buy();
+    const page = Number(url.searchParams.get('page') ?? 0);
     const responses: Record<string, unknown> = { '/users/me': profile,
       '/map/universities': [{ rank: 1, universityId: 5, name: '서울대학교', logoUrl: null, totalScore: 100, libraries: [] }],
       '/universities/5': { id: 5, name: '서울대학교', logoUrl: null, totalScore: 100, rank: 1, rankChange: 0,
         memberCount: 1, topDepartments: [], topContributors: [], isMyUniversity: false, isMyAlly: false },
       '/clickers': [], '/items/me/active': null, '/items': [item], '/alliances/me': null, '/rankings/universities': { items: [], myUniversity: null, hasNext: false, page: 0, size: 20, totalCount: 0 },
-      '/payments/me': { items: payments, page: 0, size: 20, totalCount: payments.length, hasNext: false } };
+      '/payments/me': { items: paymentList.slice(page * 20, page * 20 + 20), page, size: 20, totalCount: paymentList.length,
+        hasNext: (page + 1) * 20 < paymentList.length } };
     return path in responses ? Response.json({ code: 'SUCCESS', message: '', data: responses[path] })
       : Response.json({ code: 'NOT_FOUND', message: 'No fixture' }, { status: 404 });
   }) as typeof fetch });
@@ -248,4 +252,30 @@ test('상점에서 결제 내역을 누르면 크레딧 결제 내역을 최신�
   assert.equal(rows.length, 2);
   for (const text of ['크레딧 5,000', '5,000원', '충전 완료', '카드']) assert.ok(rows[0].textContent?.includes(text), text);
   for (const text of ['크레딧 2,500', '2,500원', '결제 실패']) assert.ok(rows[1].textContent?.includes(text), text);
+});
+
+test('결제 내역이 20건을 넘으면 다음 페이지로 나머지를 보고 이전 페이지로 처음 20건에 돌아온다', async () => {
+  // given: 결제 21건. 최신 20건은 충전 완료 2,500원, 가장 오래된 1건은 기간 만료 5,000원 (서버는 최신순으로 20건씩 준다)
+  const many = Array.from({ length: 21 }, (_, index) => ({
+    orderId: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+    orderName: index === 20 ? '크레딧 5,000' : '크레딧 2,500', amount: index === 20 ? 5000 : 2500,
+    status: index === 20 ? 'EXPIRED' : 'DONE', method: index === 20 ? null : '카드',
+    createdAt: new Date(Date.UTC(2026, 11, 2, 12, 0) - index * 60_000).toISOString(),
+  }));
+  mount(undefined, undefined, many);
+  fireEvent.click(screen.getByRole('navigation', { name: '주요 메뉴' }).querySelector('button')!);
+  fireEvent.click(within(await screen.findByRole('dialog', { name: '캠퍼스 잡화점' })).getByRole('button', { name: '결제 내역' }));
+  await waitFor(() => assert.equal(within(screen.getByRole('list', { name: '결제 내역' })).getAllByRole('listitem').length, 20));
+
+  // when
+  fireEvent.click(screen.getByRole('button', { name: '다음 페이지' }));
+
+  // then: 2페이지에는 남은 1건, 이전 페이지로 돌아가면 다시 20건
+  await waitFor(() => {
+    const rows = within(screen.getByRole('list', { name: '결제 내역' })).getAllByRole('listitem');
+    assert.equal(rows.length, 1);
+    assert.ok(rows[0].textContent?.includes('기간 만료'));
+  });
+  fireEvent.click(screen.getByRole('button', { name: '이전 페이지' }));
+  await waitFor(() => assert.equal(within(screen.getByRole('list', { name: '결제 내역' })).getAllByRole('listitem').length, 20));
 });
