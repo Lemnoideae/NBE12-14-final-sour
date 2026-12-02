@@ -538,4 +538,32 @@ class PaymentRepositoryTest {
     private OffsetDateTime updatedAtOf(Long paymentId) {
         return jdbcTemplate.queryForObject("SELECT updated_at FROM payment WHERE id = ?", OffsetDateTime.class, paymentId);
     }
+
+
+    // IN_PROGRESS 주문을 IN_PROGRESS가 된 시각(updated_at)을 정해서 넣는다. 주문번호를 돌려준다
+    // 트리거는 UPDATE에만 걸려서, INSERT로 넣으면 지정한 updated_at이 그대로 남는다
+    // 주문은 IN_PROGRESS가 되기 조금 전에 만들어지므로 created_at은 updated_at 5초 전으로 둔다
+    private String insertInProgress(String orderId, OffsetDateTime updatedAt) {
+        jdbcTemplate.update("""
+                INSERT INTO payment (order_id, order_name, user_id, amount, status, payment_key, created_at, updated_at)
+                VALUES (?, '크레딧 5,000', ?, 5000, 'IN_PROGRESS', ?, ?, ?)
+                """, orderId, userId, "tgen_" + orderId, updatedAt.minusSeconds(5), updatedAt);
+        return orderId;
+    }
+
+    @Test
+    @DisplayName("기준 시각보다 이전에 IN_PROGRESS가 된 주문을 오래된 순으로 가져온다")
+    void findInProgressUpdatedBeforeReturnsOldestFirst() {
+        // given: 넣는 순서(id 순서)와 IN_PROGRESS가 된 시각 순서를 다르게 둔다. id순이 아니라 시각순인지 보기 위함
+        String middle = insertInProgress("in-progress-middle", OffsetDateTime.parse("2026-12-02T14:01:00+09:00"));
+        String newest = insertInProgress("in-progress-newest", OffsetDateTime.parse("2026-12-02T14:02:00+09:00"));
+        String oldest = insertInProgress("in-progress-oldest", OffsetDateTime.parse("2026-12-02T14:00:00+09:00"));
+
+        // when
+        List<Payment> found = paymentRepository.findInProgressUpdatedBefore(
+                OffsetDateTime.parse("2026-12-02T14:03:00+09:00"), IN_PROGRESS_LIMIT);
+
+        // then
+        assertThat(found).extracting(Payment::getOrderId).containsExactly(oldest, middle, newest);
+    }
 }
