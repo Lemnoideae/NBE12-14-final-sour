@@ -62,6 +62,8 @@ export function CreditChargeScreenPhone({ onBack, onGoToLogin, tossClientKey = r
  */
 function PaymentWidgets({ clientKey, order }: { clientKey: string; order: PaymentOrder }) {
     const [widgets, setWidgets] = useState<TossPaymentsWidgets | null>(null);
+    // 토스가 결제 요청을 막은 이유 (예: 약관 미동의). PC 결제창은 이런 실패를 failUrl이 아니라 requestPayment의 실패로 알린다
+    const [payError, setPayError] = useState<string | null>(null);
     useEffect(() => {
         let active = true;
         void (async () => {
@@ -79,7 +81,9 @@ function PaymentWidgets({ clientKey, order }: { clientKey: string; order: Paymen
     // 결제 인증 시작. 실패로 돌아왔을 때 쓸 orderId는 failUrl에 담는다
     const pay = () => {
         if (!widgets) return;
-        void widgets.requestPayment({ orderId: order.orderId, orderName: order.orderName, ...paymentReturnUrls(window.location.origin, order.orderId) });
+        setPayError(null);
+        widgets.requestPayment({ orderId: order.orderId, orderName: order.orderName, ...paymentReturnUrls(window.location.origin, order.orderId) })
+            .catch((error: unknown) => setPayError(error instanceof Error ? error.message : String(error)));
     };
     return (
         <>
@@ -88,6 +92,7 @@ function PaymentWidgets({ clientKey, order }: { clientKey: string; order: Paymen
             {widgets && <button type="button" className={`${BUTTON} w-full mt-2`} onClick={pay}>
                 {order.amount.toLocaleString('ko-KR')}원 결제하기
             </button>}
+            {payError && <p role="alert" className="text-xs mt-2 text-[#7f1d1d]">{payError}</p>}
         </>
     );
 }
