@@ -3,19 +3,26 @@
 ```text
 perf/
 ├── bin/
-│   └── export-universities.sh  # 테스트 계정이 들어간 학교 100곳의 도메인 → data/universities.csv
-├── data/                       # universities.csv, tokens.json (커밋하지 않음)
+│   ├── export-universities.sh  # 테스트 계정 학교 100곳 → data/universities.csv
+│   └── export-attack-targets.sh # 소속 학교 ID → 공격 대상 학교 ID
+├── data/                       # universities.csv, tokens.json, attack-targets.csv (커밋하지 않음)
 ├── lib/
 │   ├── config.js               # BASE_URL, 운영 보호 장치
 │   ├── accounts.js             # VU → 학교·계정 이메일
-│   └── clicks.js               # 클릭 시나리오 공통: 토큰 파일 검사, 한도 검사, 임계값, 요청 1번
+│   ├── sessions.js             # 사전 발급 토큰, 요청 간격 공통 설정
+│   ├── clicks.js               # 클릭 단독 요청과 임계값
+│   └── mixed.js                # 클릭·공격 교대 요청과 임계값
 ├── scenarios/
-│   └── clicks/                 # POST /api/v1/clicks
-│       ├── tokens.js           # access 토큰 미리 발급 → data/tokens.json (먼저 실행)
-│       ├── smoke.js            # 스크립트·계정 확인
-│       ├── load.js             # 부하 테스트
-│       ├── spike.js            # 스파이크 테스트
-│       └── stress.js           # 스트레스 테스트 (운영 불가)
+│   ├── clicks/                 # POST /api/v1/clicks
+│   │   ├── tokens.js           # 두 종류의 테스트에 쓸 access 토큰을 미리 발급
+│   │   ├── smoke.js            # 스크립트·계정 확인
+│   │   ├── load.js             # 부하 테스트
+│   │   ├── spike.js            # 스파이크 테스트
+│   │   └── stress.js           # 스트레스 테스트 (운영 불가)
+│   └── mixed/                  # POST /api/v1/clicks + /api/v1/attacks
+│       ├── smoke.js            # 6 VU, 1분
+│       └── load.js             # 기본 50 VU까지 2분 증가, 10분 유지, 30초 감소
+├── tests/                      # 로컬 HTTP 모형 서버로 시나리오 계약 검증
 └── results/                    # 결과 JSON (커밋하지 않음)
 ```
 
@@ -37,7 +44,7 @@ perf/
 
 ## 준비
 
-1. k6 설치: `brew install k6`. 도메인 목록을 뽑으려면 `psql`도 필요하다: `brew install libpq`
+1. k6 설치: `brew install k6`. **검증 버전은 k6 v2.4.0**이다. `k6 version`으로 확인한다. 기본 데이터 경로는 스크립트를 어디서 불러오든 `perf/lib/` 기준으로 고정하기 위해 [`import.meta.resolve()`](https://grafana.com/docs/k6/latest/javascript-api/import.meta/resolve/)를 사용한다. 이 기능이 없는 구버전(k6 v0.53.0 미만)은 지원하지 않는다. 도메인 목록을 뽑으려면 `psql`도 필요하다: `brew install libpq`.
 2. 대상 서버에 테스트 계정을 만든다 (위 환경 변수로 서버를 시작)
 3. 그 서버의 DB에서 학교 도메인 목록을 뽑는다. 이메일이 DB의 학교 도메인으로 정해지기 때문이다
 
@@ -112,6 +119,26 @@ VU 1개가 계정 1개를 쓰고 1초에 한 번 요청한다. 회원당 한도(
 
 기준(처음 값, 측정 후 조정): 클릭 실패율 1% 미만, p95 300ms 미만, p99 1초 미만.
 429나 403이 한 건이라도 나오면 계정이 막히기 전에 바로 멈춘다.
+
+## 클릭·공격 5:5 혼합 테스트
+
+**격리된 로컬·스테이징 전용**이다. 학교 점수와 개인 공격 점수가 바뀐다. 알려진 운영 도메인은 `ALLOW_PROD=1`로도 실행할 수 없다. WAS뿐 아니라 PostgreSQL과 Redis도 운영과 공유하지 않는지 먼저 확인한다.
+
+1. 위의 계정·도메인 준비를 마친 뒤, 같은 격리 DB에서 `MIXED_TEST_ENV=1 bash perf/bin/export-attack-targets.sh`를 실행한다 (`DATABASE_URL`, `psql` 필요). 결과는 헤더 없는 `소속 학교 ID,대상 학교 ID` 목록이다. 자기 학교와 현재 동맹을 제외하고 다음 공개 학교를 골라 분산한다. 테스트 중 학교 소속이나 동맹 관계를 바꾸지 않는다.
+2. 대상 학교 점수에 초기값을 준비한다. 권장 방법은 **전용 앱을 멈춘 상태**에서 PostgreSQL의 대상 `university.total_score`를 채운 뒤, **새 전용 Redis**로 앱을 시작하고 `rank:univ`에 점수가 올라왔는지 확인하는 것이다. 이미 랭킹이 있는 Redis로 앱만 재시작하면 기존 점수를 유지한다. 계산할 때는 대상별 공격 VU 수 × VU당 최대 공격 횟수 × 1회 최대 피해량보다 여유 있게 잡고, 다음 실행은 같은 시작 스냅샷에서 재개한다. 운영 DB나 Redis에서 이 절차를 실행하지 않는다.
+3. 최신 `tokens.js`로 최대 VU 수만큼 토큰을 다시 발급한다. 혼합 테스트는 로그인 당시의 실제 학교 ID도 읽으므로 이전 토큰 파일은 쓸 수 없다. 발급 시작부터 종료까지 55분 안에 들어오도록 실행한다.
+
+```bash
+# BASE_URL과 PER_UNIVERSITY는 세 명령에서 같게 설정한다 (미지정 시 localhost:8080, 50).
+k6 run -e VUS=50 perf/scenarios/clicks/tokens.js
+k6 run -e MIXED_TEST_ENV=1 --summary-export perf/results/mixed-smoke.json perf/scenarios/mixed/smoke.js
+k6 run -e MIXED_TEST_ENV=1 -e VUS=50 --summary-export perf/results/mixed-load.json perf/scenarios/mixed/load.js
+```
+
+- **5:5는 발송한 HTTP 요청 수 기준**이다. VU마다 계정 1개를 고정하고 두 액션을 교대한다. 홀수·짝수 VU가 서로 다른 액션으로 시작한다. 한 계정의 요청 시작 간격은 최소 1초이며 `CLICK_COUNT` 기본값은 12, 허용 범위는 정수 1~14다. `VUS`는 두 액션을 합친 값이며 부하에서는 짝수만 받는다. 스모크는 고정 6 VU다. `TARGETS_FILE`을 지정하면 기본 `perf/data/attack-targets.csv` 대신 그 파일을 읽는다 (절대 경로 권장).
+- 공격 비중 48~52%(램프·종료 구간의 차이 허용), API별 실패율 1% 미만·p95 300ms 미만·p99 1초 미만을 초기 기준으로 둔다. `200`이어도 본문·학교 ID·수락 수가 다르거나 공격 피해가 0이면 실패다. 0 피해는 별도 집계하며 한 건도 허용하지 않는다. 401·403·429는 즉시 중단한다.
+- `mixed_successful_requests{name:clicks}`와 `{name:attacks}`의 `rate`는 전체 실행의 API별 성공 RPS다. **지속 처리량은 유지 구간**에서 Grafana의 API별 실제 RPS·p95와 함께 판단한다. VU 수가 목표 RPS는 아니다. 앱 CPU·GC, HikariCP 대기, PostgreSQL의 동맹 조회 지연도 같은 시간 구간에서 본다. 스모크 후 50 → 100 → 200 VU처럼 별도 실행으로 늘린다.
+- 로컬 모형 서버 회귀 검증: `python3 perf/tests/mixed_test.py` (k6 필요, 실서버에는 요청하지 않음).
 
 ## 운영 보호 장치
 

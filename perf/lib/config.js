@@ -9,7 +9,7 @@ export function isProd(url) {
   // k6에는 전역 URL이 없어 호스트를 직접 꺼낸다
   const match = /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]*@)?([^:/?#]+)/i.exec(url);
   if (!match) throw new Error(`BASE_URL 형식이 잘못됐습니다: ${url}`);
-  const host = match[1].toLowerCase();
+  const host = match[1].toLowerCase().replace(/\.$/, '');
   return host === PROD_DOMAIN || host.endsWith(`.${PROD_DOMAIN}`);
 }
 

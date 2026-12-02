@@ -10,7 +10,7 @@ export const TOTAL_ACCOUNTS = UNIVERSITIES * PER_UNIVERSITY;
 
 // perf/bin/export-universities.sh가 만든다. 한 줄에 도메인 하나, 학교 번호 순
 const domains = new SharedArray('university-domains', () =>
-  open(__ENV.DOMAINS_FILE || '../data/universities.csv')
+  open(__ENV.DOMAINS_FILE || import.meta.resolve('../data/universities.csv'))
     .split('\n')
     .map((line) => line.trim().toLowerCase())
     .filter((line) => line.length > 0),

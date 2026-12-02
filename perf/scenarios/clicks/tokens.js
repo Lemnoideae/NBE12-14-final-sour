@@ -2,7 +2,7 @@
 //
 // 서버의 로그인 IP 한도(AuthIpRateLimiter, IP당 10분 30회)는 비밀번호 확인이 끝날 때까지 진행 중인 로그인도 실패로 센다.
 // 그래서 IP 하나에서 로그인을 한꺼번에 보내면 429가 난다. 여기서는 LOGIN_CONCURRENCY(10)개씩만 동시에 보낸다.
-// 토큰 유효 시간은 60분이라, 발급 후 55분 안에 클릭 시나리오를 실행해야 한다(lib/clicks.js가 검사).
+// 토큰 유효 시간은 60분이라, 발급 후 55분 안에 시나리오를 실행해야 한다(lib/sessions.js가 검사).
 //
 //   k6 run -e BASE_URL=... -e PER_UNIVERSITY=50 perf/scenarios/clicks/tokens.js    (저장소 루트에서 실행)
 import http from 'k6/http';
@@ -19,8 +19,8 @@ guardProd('tokens', 0);
 if (!PASSWORD) {
   throw new Error('DEV_ACCOUNT_PASSWORD 환경 변수가 필요합니다 (서버와 같은 값).');
 }
-if (COUNT > TOTAL_ACCOUNTS) {
-  throw new Error(`VUS(${COUNT})가 계정 수(${TOTAL_ACCOUNTS})보다 많습니다.`);
+if (!Number.isInteger(COUNT) || COUNT < 1 || COUNT > TOTAL_ACCOUNTS) {
+  throw new Error(`VUS는 1~${TOTAL_ACCOUNTS} 범위의 정수여야 합니다 (지금 ${COUNT}).`);
 }
 
 export const options = {
@@ -50,6 +50,7 @@ export function setup() {
   }
 
   const tokens = [];
+  const universityIds = [];
   const startedAt = Date.now();
   for (let i = 0; i < emails.length; i += i === 0 ? 1 : LOGIN_CONCURRENCY) {
     const chunk = emails.slice(i, i === 0 ? 1 : i + LOGIN_CONCURRENCY);
@@ -63,7 +64,12 @@ export function setup() {
       if (res.status !== 200) {
         throw new Error(`로그인 실패 ${chunk[k]}: HTTP ${res.status} ${res.body}`);
       }
-      tokens.push(res.json('data.accessToken'));
+      const { accessToken, user } = res.json('data');
+      if (typeof accessToken !== 'string' || !accessToken || !Number.isSafeInteger(user?.universityId) || user.universityId < 1) {
+        throw new Error(`로그인 응답에 access 토큰 또는 학교 ID가 없습니다 (VU ${i + k + 1}).`);
+      }
+      tokens.push(accessToken);
+      universityIds.push(user.universityId);
     });
     if (tokens.length % 500 < chunk.length) {
       console.log(`[tokens] ${tokens.length}/${COUNT}`);
@@ -74,8 +80,9 @@ export function setup() {
   return {
     baseUrl: BASE_URL,
     perUniversity: PER_UNIVERSITY,
-    issuedAt: Date.now(),
+    issuedAt: startedAt,
     tokens,
+    universityIds,
   };
 }
 
@@ -88,6 +95,6 @@ export function handleSummary(data) {
   }
   return {
     [OUT_FILE]: JSON.stringify(issued),
-    stdout: `[tokens] ${issued.tokens.length}개를 ${OUT_FILE}에 저장했습니다. 55분 안에 클릭 시나리오를 실행하세요.\n`,
+    stdout: `[tokens] ${issued.tokens.length}개를 ${OUT_FILE}에 저장했습니다. 55분 안에 부하 시나리오를 실행하세요.\n`,
   };
 }
