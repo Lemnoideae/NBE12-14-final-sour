@@ -43,6 +43,7 @@ const clients: Array<ReturnType<typeof createQueryClient>> = [];
 afterEach(() => {
   cleanup();
   tossCalls.length = 0;
+  window.sessionStorage.clear();
   for (const client of clients.splice(0)) {
     // MutationCache.clear()는 주문 생성 요청 기록을 지우면서 5분짜리 정리 타이머를 남겨 node가 끝나지 않는다.
     // destroy()로 타이머까지 끈다 (apiSignup.test.ts와 같은 방식)
@@ -129,4 +130,19 @@ test('주문을 만들면 그 주문 금액으로 결제위젯(결제수단·약
     ['renderPaymentMethods', { selector: '#payment-method', variantKey: 'DEFAULT' }],
     ['renderAgreement', { selector: '#agreement', variantKey: 'AGREEMENT' }],
   ]);
+});
+
+test('결제하기를 누르면 주문번호를 저장하고 그 주문으로 토스 결제 인증을 시작한다', async () => {
+  // given: 5,000원 주문을 만들어 결제위젯이 그려진 상태
+  mount(() => ok({ orderId: ORDER_ID, orderName: '크레딧 5,000', amount: 5000 }, 201));
+  fireEvent.click(screen.getByRole('button', { name: '5,000원' }));
+
+  // when
+  fireEvent.click(await screen.findByRole('button', { name: '5,000원 결제하기' }));
+
+  // then: 결제 인증으로 페이지를 떠나기 전에 orderId를 저장한다 (실패 기록 API는 failUrl이 아니라 이 값을 쓴다)
+  await waitFor(() => assert.equal(tossCalls.length, 6));
+  assert.equal(window.sessionStorage.getItem('sour.payment.orderId'), ORDER_ID);
+  assert.deepEqual(tossCalls[5], ['requestPayment', { orderId: ORDER_ID, orderName: '크레딧 5,000',
+    successUrl: 'http://localhost/?payment=success', failUrl: 'http://localhost/?payment=fail' }]);
 });
