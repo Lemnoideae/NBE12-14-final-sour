@@ -24,6 +24,8 @@ export interface ItemShopView {
   effectFetching: boolean;
   effectNextRefreshAt: number | null;
   balance: number | null;
+  /** 보유 크레딧 (MyInfoResponse.creditBalance). 비로그인이면 null */
+  creditBalance: number | null;
   pending: boolean;
   error: string | null;
   status: string | null;
@@ -196,6 +198,7 @@ export function useApiItemShopController(gate: ClickUpgradeGate): ItemShopView {
       });
     },
     balance: signedIn ? me.data?.totalContribScore ?? null : null,
+    creditBalance: signedIn ? me.data?.creditBalance ?? null : null,
     pending: phase === 'buying' || phase === 'checking', error, status, receipt, disabledReason,
     purchase: (id) => { void buy(id); }, reconcile: phase === 'uncertain' ? () => { void reconcile(); } : null,
   };

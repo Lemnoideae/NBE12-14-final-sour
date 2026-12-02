@@ -24,6 +24,8 @@ import { MOCK_REALTIME_CONFIG } from '../data/mockRealtime';
 import { useUniversityActivityFeed, useUniversityActivitySource } from '../hooks/useUniversityActivity';
 import { OtherActivityParticles } from './OtherActivityParticles';
 import { CLICK_KEYS, INITIAL_KEY_GATE, keyPressDown, keyPressUp } from '../utils/clickGuard';
+import { useCampusGrowthRoom } from '../hooks/useCampusGrowthRoom';
+import { CompactCampusHud } from './CompactCampusHud';
 
 const noOwnClicks = () => 0;
 
@@ -44,6 +46,14 @@ interface VisitingScreen1PhoneProps {
   onToggleSound?: () => void;
   /** API-only attack queue, kept at App root so navigation cannot retarget or drop a batch (SCRUM-168). */
   attacks?: CampusAttacks | null;
+  wideApplied?: boolean;
+  wideEnabled?: boolean;
+  wideControls?: string;
+  wideRestoreRef?: React.Ref<HTMLButtonElement>;
+  onWideRestore?: () => void;
+  wideExpandAction?: React.ReactNode;
+  measurementPaused?: boolean;
+  onGrowthRoomChange?: (room: boolean) => void;
 }
 
 /**
@@ -72,8 +82,18 @@ export function VisitCampusScreen({
   soundEnabled,
   onToggleSound,
   attacks = null,
+  wideApplied = false,
+  wideEnabled = false,
+  wideControls = '',
+  wideRestoreRef,
+  onWideRestore = () => {},
+  wideExpandAction,
+  measurementPaused = false,
+  onGrowthRoomChange,
 }: VisitingScreen1PhoneProps & { visit: VisitSchool }) {
   const keyGate = useRef(INITIAL_KEY_GATE);
+  const frameRef = useRef<HTMLDivElement>(null);
+  useCampusGrowthRoom(frameRef, onGrowthRoomChange, measurementPaused, visit.status === 'ready' && !!visit.school);
   const [clickNoticeToast, setClickNoticeToast] = useState(false);
   const [isInfoOpen, setIsInfoOpen] = useState(false);
   const [localSound, setLocalSound] = useState(() => soundManager.enabled);
@@ -161,8 +181,8 @@ export function VisitCampusScreen({
       embedded={embedded}
       mainRef={mainRef}
       fillMain
-      header={
-        <TopHUD
+      header={<>
+        <div id={wideEnabled ? 'campus-hud' : undefined} className="campus-collapse" data-hidden={wideApplied}><div inert={wideApplied} className="min-h-0"><TopHUD
           mode="visit"
           onBack={onBackToMap}
           onOpenSchoolInfo={serviceVisit ? (embedded ? onOpenDetails : () => setIsInfoOpen(true)) : undefined}
@@ -174,8 +194,9 @@ export function VisitCampusScreen({
           soundEnabled={soundEnabled ?? localSound}
           onToggleSound={toggleSound}
           onOpenRankings={() => onNavigateTab('rankings')}
-        />
-      }
+        /></div></div>
+        {wideApplied && <CompactCampusHud mode="visit" schoolName={school.name} schoolInitial={school.firstSyllable} schoolId={school.id} badgeColor={school.badgeColor} score={school.score} rank={school.rank} controls={wideControls} buttonRef={wideRestoreRef} onRestore={onWideRestore} />}
+      </>}
       previewBar={attackMode && attacks
         ? <VisitAttackBar attacks={attacks} schoolId={school.id} onBackToMySchool={onBackToMySchool} kind={actionKind} compact={serviceVisit} />
         : <SpectatorBar mySchoolShortName={visit.mySchoolShortName} onBackToMySchool={onBackToMySchool} compact={serviceVisit} />}
@@ -213,16 +234,22 @@ export function VisitCampusScreen({
         level={school.campusLevel}
         sign={visitSign}
         fill
+        frameRef={frameRef}
+        bubbleHidden={wideApplied}
+        bubbleActionSlot={wideEnabled}
+        bubbleAction={wideExpandAction}
         bubble={attackMode ? <span>{CAMPUS_ACTION_LABEL[actionKind]} 모드 · 서버 응답으로 점수 반영</span> : <LiveClicksEmpty />}
         bubbleDot="#0284c7"
         sceneLabelPrefix={school.name}
         frameProps={{
           ...(serviceVisit ? { 'data-campus-ui': '' } : {}),
+          ...{ 'data-visit-frame': '' },
+          tabIndex: -1,
           ...(!attackMode ? { role: 'button', 'aria-label': `${school.name} 캠퍼스 (관전 모드)`, onClick: handleCampusClick } : {}),
         }}
       >
         {attackMode && attacks && (
-          <button type="button" aria-label={`${school.name} 캠퍼스 ${CAMPUS_ACTION_LABEL[actionKind]}`} disabled={attackBlocked}
+          <button type="button" data-visit-action aria-label={`${school.name} 캠퍼스 ${CAMPUS_ACTION_LABEL[actionKind]}`} disabled={attackBlocked}
             className={`absolute inset-0 z-10 ${actionKind === 'assist' ? 'cursor-pointer' : 'cursor-crosshair'} touch-manipulation focus-visible:outline-4 focus-visible:outline-offset-[-8px] focus-visible:outline-[#facc15] disabled:cursor-not-allowed`}
             onClick={(event) => handleActionTap(event.currentTarget, event.detail === 0 ? undefined : event)}
             onKeyDown={(event) => {

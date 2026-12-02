@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import type { SchoolId } from './data/schoolIds';
 import { TopHUD } from './components/TopHUD';
+import { CompactCampusHud } from './components/CompactCampusHud';
+import { useCampusWideControls } from './hooks/useCampusWideControls';
+import { Maximize2 } from 'lucide-react';
 import { CampusView } from './components/CampusView';
 import { CampusLibraryContext, LibraryEffectContext } from './components/LibraryBonusContext';
 import { useCampusTopDepartment } from './hooks/useCampusTopDepartment';
@@ -55,6 +58,10 @@ import { AdminScreenPhone } from './components/AdminScreenPhone';
 import { ApiTestToolsNotice } from './components/AdminTestToolsPanel';
 import { DEMO_SCHOOL_NAMES, type DemoSchoolNameId } from './data/demoSchoolNames';
 import { PurchaseHistoryScreenPhone } from './components/PurchaseHistoryScreenPhone';
+import { CreditChargeScreenPhone } from './components/CreditChargeScreenPhone';
+import { PaymentFailScreenPhone, PaymentResultScreenPhone } from './components/PaymentResultScreenPhone';
+import { PaymentHistoryScreenPhone } from './components/PaymentHistoryScreenPhone';
+import { readPaymentFail, readPaymentSuccess } from './api/tossPayments';
 import { CampusStatsSheet } from './components/CampusStatsSheet';
 import { useMySchoolRank } from './hooks/useMySchoolRank';
 import { MockGameProvider, useMockGame } from './hooks/useMockGame';
@@ -77,12 +84,12 @@ import { MOCK_TOOLS } from './utils/mockTools';
 import { Smartphone, Gamepad2, Layers, Trophy, ShoppingBag, MapPin, Image as ImageIcon, Compass, MessageSquare, BookOpen, Sparkles, Wrench } from 'lucide-react';
 
 /** Service flow screens (M5-D). Demo tools and design comparisons are left out of the 44px touch areas. */
-const SERVICE_VIEW_MODES = new Set<string>(['gameplay', 'signup', 'login', 'single_map', 'visiting', 'ranking', 'shop', 'alliance_apply', 'current_alliance', 'battle_apply', 'battle_status', 'support_guest', 'my_info', 'purchase_history', 'member_support', 'nickname', 'password', 'withdrawal', 'admin']);
+const SERVICE_VIEW_MODES = new Set<string>(['gameplay', 'signup', 'login', 'single_map', 'visiting', 'ranking', 'shop', 'alliance_apply', 'current_alliance', 'battle_apply', 'battle_status', 'support_guest', 'my_info', 'purchase_history', 'credit_charge', 'payment_result', 'payment_history', 'member_support', 'nickname', 'password', 'withdrawal', 'admin']);
 /** Sign-up: the backend in API mode (SCRUM-151), the mock onboarding otherwise. */
 const SignupScreen = selectByMode<React.FC<{ onGoToCampus: () => void; onGoToLogin?: () => void }>>({ api: ApiSignupPhone, mock: OnboardingPhone });
 type OtherView = AllianceScreen | 'ranking_screens' | 'our_guestbook_screens' | 'visiting_screens' | 'chat_screens' | 'single_map'
   | 'map_screens' | 'map_illustration' | 'ranking' | 'spritesheet' | 'onboarding' | 'signup' | 'login' | 'gameplay'
-  | 'support_guest' | 'my_info' | 'purchase_history' | 'member_support' | 'nickname' | 'password' | 'withdrawal' | 'admin';
+  | 'support_guest' | 'my_info' | 'purchase_history' | 'credit_charge' | 'payment_result' | 'payment_history' | 'member_support' | 'nickname' | 'password' | 'withdrawal' | 'admin';
 type GameView = ({ mode: 'visiting'; schoolId: SchoolId }
   | { mode: 'shop'; schoolId: SchoolId | null } // Retain the campus under the shop, irrespective of viewport.
   | { mode: OtherView; schoolId: null }) & { focusCenter?: boolean; allianceEntry?: AllianceEntry; openShopOnArrival?: boolean };
@@ -98,7 +105,16 @@ function findShopNavButton() {
 }
 
 function AppContent() {
-  const [view, setView] = useState<GameView>({ mode: 'gameplay', schoolId: null, focusCenter: API_MODE === 'api' });
+  // 결제 인증 후 토스가 돌려보낸 주소(?payment=success… / ?payment=fail…)의 값. 처음 그릴 때 한 번 읽고, 있으면 결제 결과 화면으로 시작한다
+  const [paymentSuccess] = useState(() => readPaymentSuccess(window.location.search));
+  const [paymentFail] = useState(() => readPaymentFail(window.location.search));
+  const [view, setView] = useState<GameView>(() => paymentSuccess || paymentFail
+    ? { mode: 'payment_result', schoolId: null }
+    : { mode: 'gameplay', schoolId: null, focusCenter: API_MODE === 'api' });
+  // 새로고침해도 결제 승인·실패 기록을 다시 처리하지 않도록 주소의 쿼리를 지운다
+  useEffect(() => {
+    if (paymentSuccess || paymentFail) window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+  }, [paymentSuccess, paymentFail]);
   const { mode: viewMode, schoolId: visitSchoolId } = view;
   const setViewMode = useCallback((mode: OtherView) => {
     if (MOCK_TOOLS || SERVICE_VIEW_MODES.has(mode)) setView({ mode, schoolId: null });
@@ -151,6 +167,15 @@ function AppContent() {
   const [activeStudents, setActiveStudents] = useState<number>(37);
   const [activeTab, setActiveTab] = useState<Exclude<NavTab, 'shop' | 'map'>>('campus');
   const centerTab = wideCampus ? 'campus' : activeTab;
+  const visitingCampus = viewMode === 'visiting';
+  const { applied: campusWideApplied, hasRoom: campusHasRoom, measurementPaused: campusMeasurementPaused,
+    expandButton, restoreButton, onGrowthRoomChange, changeWide: changeCampusWide } = useCampusWideControls(
+    !wideCampus && ((viewMode === 'gameplay' && centerTab === 'campus') || visitingCampus), visitingCampus,
+  );
+  const controls = `campus-profile campus-hud campus-bubble${visitingCampus ? '' : ' campus-chat'}`;
+  const campusExpandAction = !wideCampus && !campusWideApplied && campusHasRoom
+    ? <button ref={expandButton} type="button" aria-expanded="true" aria-controls={controls} onClick={() => changeCampusWide(true)} className="absolute right-0 top-1/2 -translate-y-1/2 z-30 min-w-11 min-h-11 flex items-center justify-center gap-1 font-pixel text-xs font-bold bg-[#fdf5df] border-2 border-[#261608]"><Maximize2 size={16} aria-hidden="true" />넓게 보기</button>
+    : undefined;
   const setLibraryActive = campusClicks.library?.setActive;
   useLayoutEffect(() => {
     const update = () => setLibraryActive?.(viewMode === 'gameplay' && centerTab === 'campus' && document.visibilityState === 'visible');
@@ -619,12 +644,14 @@ function AppContent() {
     <UniversityActivityContext.Provider value={activitySource}>
     <AllianceNavProvider value={allianceNav}>
       <div data-desktop-game={wideCampus ? '' : undefined} className={`w-full flex flex-col items-center justify-start select-none text-[#261608] ${backdrop}`}>
+        <div id="campus-profile" className="campus-collapse w-full" data-hidden={campusWideApplied}><div inert={campusWideApplied} className="min-h-0">
         <GameProfileBar mode={API_MODE} serviceChrome={serviceChrome} nickname={playerInfo.nickname} onCampus={goToMySchool} onNavigate={setViewMode}
           tools={MOCK_TOOLS && <button type="button" aria-haspopup="dialog" className="game-workspace-action shrink-0"
             onClick={(event) => { event.currentTarget.focus(); setIsMockMenuOpen(true); soundManager.playTabSound(); }}>
             {serviceChrome && <Wrench className="size-4 shrink-0" aria-hidden="true" />}
             <span className="game-top-bar-text">테스트 도구</span>
           </button>} />
+        </div></div>
         {API_MODE === 'api' && <ApiPlayerSync getPendingScore={campusClicks.getPendingScore} />}
         {API_MODE === 'api' && <ApiSchoolScoreSync getPendingScore={campusClicks.getPendingScore} isSending={campusClicks.isSending} />}
         {API_MODE === 'api' && <ApiTestToolsNotice schoolName={schoolNameTest} />}
@@ -738,6 +765,14 @@ function AppContent() {
                 embedded={wideCampus}
                 mainRef={centerMain}
                 attacks={campusAttacks}
+                wideApplied={campusWideApplied}
+                wideEnabled={!wideCampus}
+                wideControls={controls}
+                wideRestoreRef={restoreButton}
+                onWideRestore={() => changeCampusWide(false)}
+                wideExpandAction={campusExpandAction}
+                measurementPaused={campusMeasurementPaused}
+                onGrowthRoomChange={onGrowthRoomChange}
                 onBackToMap={goToMap}
                 onBackToMySchool={goToMySchool}
                 onNavigateTab={navigateTab}
@@ -836,14 +871,42 @@ function AppContent() {
         ) : viewMode === 'withdrawal' ? (
           <div className={viewWrap}><WithdrawalScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} /></div>
         ) : viewMode === 'purchase_history' ? (
+            <div className={viewWrap}>
+              <PurchaseHistoryScreenPhone onBack={() => {
+                setActiveTab('campus');
+                setView({ mode: 'gameplay', schoolId: null, openShopOnArrival: true });
+              }} onGoToLogin={() => setViewMode('login')} />
+            </div>
+        ) : viewMode === 'credit_charge' ? (
+            <div className={viewWrap}>
+              <CreditChargeScreenPhone onBack={() => {
+                setActiveTab('campus');
+                setView({ mode: 'gameplay', schoolId: null, openShopOnArrival: true });
+              }} onGoToLogin={() => setViewMode('login')} />
+            </div>
+        ) : viewMode === 'payment_history' ? (
+            <div className={viewWrap}>
+              <PaymentHistoryScreenPhone onBack={() => {
+                setActiveTab('campus');
+                setView({ mode: 'gameplay', schoolId: null, openShopOnArrival: true });
+              }} />
+            </div>
+        ) : viewMode === 'payment_result' && paymentSuccess ? (
           <div className={viewWrap}>
-            <PurchaseHistoryScreenPhone onBack={() => {
+            <PaymentResultScreenPhone request={paymentSuccess} onBack={() => {
               setActiveTab('campus');
               setView({ mode: 'gameplay', schoolId: null, openShopOnArrival: true });
-            }} onGoToLogin={() => setViewMode('login')} />
+            }} />
+          </div>
+        ) : viewMode === 'payment_result' && paymentFail ? (
+          <div className={viewWrap}>
+            <PaymentFailScreenPhone fail={paymentFail} onBack={() => {
+              setActiveTab('campus');
+              setView({ mode: 'gameplay', schoolId: null, openShopOnArrival: true });
+            }} />
           </div>
         ) : viewMode === 'member_support' ? (
-          <div className={viewWrap}>
+            <div className={viewWrap}>
             <SupportMemberScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} />
           </div>
         ) : viewMode === 'admin' ? (
@@ -872,6 +935,7 @@ function AppContent() {
               mainRef={centerMain}
               fillMain={centerTab === 'campus'}
               header={<>
+                <div id="campus-hud" className="campus-collapse" data-hidden={campusWideApplied}><div inert={campusWideApplied} className="min-h-0">
                 <TopHUD
                   schoolName={demoSchoolName}
                   schoolId={mySchool.id}
@@ -886,6 +950,8 @@ function AppContent() {
                   onOpenRankings={() => openGameTab('rankings')}
                   onOpenMap={() => openGameTab('map')}
                 />
+                </div></div>
+                {campusWideApplied && <CompactCampusHud schoolName={demoSchoolName} schoolId={mySchool.id} schoolInitial={demoSchoolNameId === 'default' ? mySchool.firstSyllable : demoSchoolName.charAt(0)} badgeColor={mySchool.badgeColor} score={schoolScore} rank={rank} controls={controls} buttonRef={restoreButton} onRestore={() => changeCampusWide(false)} />}
                 {API_MODE === 'api' && viewMode === 'gameplay' && centerTab === 'campus' &&
                   <CampusMatchScoreBand onOpen={() => openAllianceFromChat('matches')} />}
               </>}
@@ -895,7 +961,7 @@ function AppContent() {
                   canUpgrade={clicker.api?.canUpgrade ?? false}
                   onClick={() => { setIsStatsSheetOpen(true); soundManager.playTabSound(); }}
                 />}
-                {!wideCampus && <ChatPreviewBar
+                {!wideCampus && <div id="campus-chat" className="campus-collapse" data-hidden={campusWideApplied}><div inert={campusWideApplied} className="min-h-0"><ChatPreviewBar
                   latestSender={API_MODE === 'api' ? '교내 채팅' : '새벽코딩러'}
                   latestMessage={API_MODE === 'api' ? '열어서 대화하기' : '도서관 앞 클릭 모임 ㄱㄱ'}
                   unreadCount={API_MODE === 'api' ? 0 : 12}
@@ -903,7 +969,7 @@ function AppContent() {
                     setIsChatSheetOpen(true);
                     soundManager.playTabSound();
                   }}
-                />}
+                /></div></div>}
               </>}
               nav={wideCampus ? (
                 <nav aria-label="캠퍼스 메뉴" className="game-center-nav">
@@ -984,6 +1050,11 @@ function AppContent() {
                   <CampusLibraryContext.Provider value={campusClicks.library?.display ?? null}>
                   <CampusView
                     sign={campusSign}
+                    bubbleHidden={campusWideApplied}
+                    bubbleActionSlot={!wideCampus}
+                    measurementPaused={campusMeasurementPaused}
+                    onGrowthRoomChange={onGrowthRoomChange}
+                    bubbleAction={campusExpandAction}
                     guestbookBadge={API_MODE === 'api' ? null : 'N 5'}
                     onTap={handleCampusTap}
                     clickPower={clickPower}
@@ -1023,7 +1094,9 @@ function AppContent() {
         {API_MODE === 'api' && shopOpen && <BottomSheetDialog label="캠퍼스 잡화점" onClose={closeShop}
           placement={gameLayout === 'wide' ? 'center' : 'sheet'} restoreFocus={() => findShopNavButton() ?? centerMain.current}>
           <ShopScreenPhone embedded onNavigateTab={navigateTab} onConfirmationChange={setPurchaseConfirming}
-            onOpenPurchaseHistory={() => setView({ mode: 'purchase_history', schoolId: null })} />
+            onOpenPurchaseHistory={() => setView({ mode: 'purchase_history', schoolId: null })}
+            onOpenCreditCharge={() => setView({ mode: 'credit_charge', schoolId: null })}
+            onOpenPaymentHistory={() => setView({ mode: 'payment_history', schoolId: null })} />
         </BottomSheetDialog>}
         {/* SCRUM-121: one bot check for every screen that sends my campus clicks. */}
         {API_MODE === 'mock' && game.botCheckOpen && <BotCheckDialog onVerified={game.completeBotCheck} onClose={game.closeBotCheck} />}
