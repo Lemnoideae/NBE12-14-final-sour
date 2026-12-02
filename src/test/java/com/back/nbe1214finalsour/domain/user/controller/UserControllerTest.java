@@ -201,7 +201,7 @@ class UserControllerTest {
     private static MyInfoResponse myInfo(String nickname, String profileImageUrl) {
         return new MyInfoResponse(1024L, nickname, "student@snu.ac.kr", Role.USER, UserStatus.ACTIVE, profileImageUrl,
                 new UniversityInfo(12L, "서울대학교", null), new DepartmentInfo(301L, "컴퓨터공학부"),
-                new ClickerInfo(1L, 10, 300L), 0, 0);
+                new ClickerInfo(1L, 10, 300L), 0, 0, 0);
     }
 
     // ===== 비밀번호 변경 (SCRUM-78) =====

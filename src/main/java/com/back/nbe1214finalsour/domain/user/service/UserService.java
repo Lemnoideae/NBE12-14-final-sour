@@ -77,7 +77,8 @@ public class UserService {
                 new DepartmentInfo(department.getId(), department.getName()),
                 clickerInfo(userClickerLevelCache.find(userId).orElse(user.getClickerId())),
                 contribScore,
-                attackScore);
+                attackScore,
+                user.getCreditBalance());
     }
 
     /**

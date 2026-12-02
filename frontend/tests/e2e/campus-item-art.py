@@ -14,7 +14,7 @@ def serve(page, level, balance=1000, upgrade_status=200):
                'profileImageUrl': None, 'university': {'id': 8, 'name': '한양대학교', 'logoUrl': None},
                'department': {'id': 1, 'name': '공학과'}, 'clicker': {'level': level, 'clickPower': level,
                                                                  'nextLevelRequiredScore': None if level >= 10 else 200},
-               'totalContribScore': balance, 'totalAttackScore': 0}
+               'totalContribScore': balance, 'totalAttackScore': 0, 'creditBalance': 0}
     items = [{'id': id_, 'name': name, 'content': '검증용 효과', 'type': 'MULTIPLIER', 'payType': 'CONTRIBUTION',
               'price': price, 'durationSeconds': duration} for name, id_, price, duration in DRINKS]
     items += [{**items[0], 'id': 5, 'name': '새 음료'},

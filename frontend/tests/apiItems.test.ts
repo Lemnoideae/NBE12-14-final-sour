@@ -39,7 +39,7 @@ after(() => { assets.deregister(); dom.window.close(); });
 const ME: MyInfo = {
   id: 10, nickname: '구매학생', email: 'test@hanyang.ac.kr', role: 'USER', status: 'ACTIVE', profileImageUrl: null,
   university: { id: 1, name: '한양대학교', logoUrl: null }, department: { id: 7, name: '컴퓨터소프트웨어학부' },
-  clicker: { level: 11, clickPower: 7, nextLevelRequiredScore: 50 }, totalContribScore: 80, totalAttackScore: 0,
+  clicker: { level: 11, clickPower: 7, nextLevelRequiredScore: 50 }, totalContribScore: 80, totalAttackScore: 0, creditBalance: 0,
 };
 const COFFEE: ShopItem = { id: 801, name: '서버 커피', content: '서버에서 정한 효과', type: 'MULTIPLIER', payType: 'CONTRIBUTION', price: 70, durationSeconds: 60 };
 const CREDIT: ShopItem = { id: 802, name: '서버 로고', content: '크레딧 상품', type: 'LOGO_PROFILE', payType: 'CREDIT', price: 400, durationSeconds: null };

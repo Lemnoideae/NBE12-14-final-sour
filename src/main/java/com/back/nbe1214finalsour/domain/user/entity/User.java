@@ -86,6 +86,14 @@ public class User extends BaseTimeEntity {
     @Column(name = "total_attack_score", nullable = false, updatable = false)
     private Long totalAttackScore;
 
+    /**
+     * DB가 원본이며 {@code JdbcCreditWallet}의 조건부 UPDATE로 증감한다. JPA는 쓰지 않는다.
+     * 같은 트랜잭션에서 JDBC로 바꾸면 이 값은 이전 값일 수 있다.
+     */
+    @Generated
+    @Column(name = "credit_balance", nullable = false, updatable = false)
+    private Long creditBalance;
+
     @Column(name = "logo_url", length = 500)
     private String logoUrl;
 

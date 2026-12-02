@@ -30,7 +30,7 @@ const { soundManager } = await import('../src/utils/sound');
 soundManager.enabled = false;
 const profile = { id: 30, nickname: '학생', email: 'test@example.test', role: 'USER', status: 'ACTIVE', profileImageUrl: null,
   university: { id: 8, name: '한양대학교', logoUrl: null }, department: { id: 1, name: '공학과' },
-  clicker: { level: 1, clickPower: 1, nextLevelRequiredScore: 10 }, totalContribScore: 1000, totalAttackScore: 0 };
+  clicker: { level: 1, clickPower: 1, nextLevelRequiredScore: 10 }, totalContribScore: 1000, totalAttackScore: 0, creditBalance: 0 };
 const item = { id: 711, name: '아메리카노', content: '효과', type: 'MULTIPLIER', payType: 'CONTRIBUTION', price: 250, durationSeconds: 60 };
 const clients: Array<ReturnType<typeof createQueryClient>> = [];
 afterEach(() => { cleanup(); for (const client of clients.splice(0)) client.clear(); });
