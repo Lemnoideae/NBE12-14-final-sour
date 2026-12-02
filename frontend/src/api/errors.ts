@@ -74,6 +74,7 @@ export class ApiError extends Error {
   readonly code: string;
   readonly serverMessage: string | null;
   readonly fieldErrors: readonly FieldErrorDetail[];
+  readonly data: unknown = null;
 
   constructor(init: ApiErrorInit) {
     const serverMessage = init.serverMessage ?? null;
