@@ -82,22 +82,27 @@ export interface PaymentHistoryResponse {
     hasNext: boolean;
 }
 
+/** 충전 주문 생성. 허용 금액(2,500·5,000·10,000)이 아니면 400 PAY_INVALID_AMOUNT */
 export function createPaymentOrder(client: ApiClient, amount: number, signal?: AbortSignal): Promise<PaymentOrder> {
-    throw new Error('미구현: createPaymentOrder');
+    return client.request('/payments', { method: 'POST', body: { amount }, signal });
 }
 
+/** 결제 승인. 200이면 DONE, 202면 IN_PROGRESS(확인 중). 성공 페이지 새로고침으로 다시 보내도 충전은 한 번만 된다 */
 export function confirmPayment(client: ApiClient, request: PaymentConfirmRequest, signal?: AbortSignal): Promise<PaymentConfirmResult> {
-    throw new Error('미구현: confirmPayment');
+    return client.request('/payments/confirm', { method: 'POST', body: request, signal });
 }
 
+/** 결제 인증 실패·취소 기록. 이미 기록된 주문이면 처음 기록을 유지하고 같은 200 */
 export function recordPaymentFail(client: ApiClient, request: PaymentFailRequest, signal?: AbortSignal): Promise<PaymentFailed> {
-    throw new Error('미구현: recordPaymentFail');
+    return client.request('/payments/fail', { method: 'POST', body: request, signal });
 }
 
+/** 본인 주문 하나의 현재 상태. 없거나 남의 주문이면 404 PAY_ORDER_NOT_FOUND */
 export function getPayment(client: ApiClient, orderId: string, signal?: AbortSignal): Promise<PaymentDetail> {
-    throw new Error('미구현: getPayment');
+    return client.get(`/payments/${encodeURIComponent(orderId)}`, { signal });
 }
 
+/** 결제 내역. 서버 순서(생성 시각 최신순)를 그대로 쓴다 */
 export function getMyPayments(client: ApiClient, page = 0, signal?: AbortSignal): Promise<PaymentHistoryResponse> {
-    throw new Error('미구현: getMyPayments');
+    return client.get('/payments/me', { query: { page, size: 20 }, signal });
 }
