@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { ChevronLeft } from 'lucide-react';
 import { useApiClient } from '../api/ApiProvider';
+import { errorMessage } from '../api/errors';
 import { CHARGE_AMOUNTS, createPaymentOrder } from '../api/payments';
 import { PhoneShell } from './PhoneShell';
 
@@ -28,6 +29,7 @@ export function CreditChargeScreenPhone({ onBack }: { onBack: () => void }) {
                             onClick={() => order.mutate(amount)}>{amount.toLocaleString('ko-KR')}원</button>
                     ))}
                 </div>
+                {order.isError && <p role="alert" className="text-xs mt-3 text-[#7f1d1d]">주문을 만들지 못했습니다. {errorMessage(order.error)}</p>}
                 {order.data && <p role="status" className="text-xs mt-3">{order.data.orderName} · {order.data.amount.toLocaleString('ko-KR')}원</p>}
             </section>
         </PhoneShell>
