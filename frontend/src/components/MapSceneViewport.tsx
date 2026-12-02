@@ -18,9 +18,9 @@ const onControl = (target: EventTarget | null) => {
  * `onEmptyDoubleActivate` runs on a double click (mouse) or double tap (touch, pen) on a spot that is not a control, so a
  * marker, bubble or card keeps its own handling. The caller decides whether it applies to the current region.
  */
-export function MapSceneViewport({ region, animated, onEmptyDoubleActivate, onEmptyActivate, delayEmptyActivate = false, children, overlay, fit }: {
+export function MapSceneViewport({ region, animated, onEmptyDoubleActivate, onEmptyActivate, delayEmptyActivate = false, children, overlay, listPage, listPageOpen = false, fit }: {
   region: MapRegion; animated: boolean; onEmptyDoubleActivate?: () => void; onEmptyActivate?: () => void;
-  delayEmptyActivate?: boolean; children: ReactNode; overlay?: ReactNode; fit?: 'panel';
+  delayEmptyActivate?: boolean; children: ReactNode; overlay?: ReactNode; listPage?: ReactNode; listPageOpen?: boolean; fit?: 'panel' | 'service';
 }) {
   const sceneRef = useRef<HTMLDivElement>(null);
   const lastRegion = useRef(region);
@@ -30,7 +30,7 @@ export function MapSceneViewport({ region, animated, onEmptyDoubleActivate, onEm
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const cancelPending = () => { clearTimeout(pending.current); pending.current = undefined; lastTap.current = undefined; };
   useEffect(() => () => { clearTimeout(pending.current); }, []);
-  useEffect(() => { cancelPending(); }, [region]);
+  useEffect(() => { cancelPending(); }, [region, listPageOpen]);
   const isOverlay = (event: PointerEvent<HTMLDivElement>) => [...event.currentTarget.querySelectorAll('[data-map-overlay], [data-testid="map-top3-card"]')].some(node => {
     const rect = node.getBoundingClientRect();
     return event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom;
@@ -70,7 +70,7 @@ export function MapSceneViewport({ region, animated, onEmptyDoubleActivate, onEm
     lastRegion.current = region;
     const scene = sceneRef.current;
     if (!animated || !scene?.animate || !window.matchMedia) return;
-    const motion = mapRegionMotion(previous, region);
+    const motion = mapRegionMotion(previous, region, true);
     if (!motion) return;
     const preference = window.matchMedia('(prefers-reduced-motion: no-preference)');
     if (!preference.matches) return;
@@ -86,21 +86,23 @@ export function MapSceneViewport({ region, animated, onEmptyDoubleActivate, onEm
       animation.cancel();
       preference.removeEventListener('change', stopOnPreferenceChange);
     };
-  }, [animated, region]);
+  }, [animated, region, listPageOpen]);
 
   // touch-action keeps a double tap from zooming the page; pinch zoom still works.
-  const area = <div className={`${fit === 'panel' ? 'game-map-panel-area' : MAP_AREA_HEIGHT} relative overflow-hidden isolate bg-[#38bdf8] select-none touch-manipulation`} data-testid="map-area" data-region={region}
+  const area = <div className={`${fit ? 'game-map-panel-area' : MAP_AREA_HEIGHT} relative overflow-hidden isolate bg-[#38bdf8] select-none touch-manipulation`} data-testid="map-area" data-region={region} data-list-page-open={listPageOpen}
     onPointerDown={(event) => {
+      if (listPageOpen) return;
       pointerType.current = event.pointerType;
       if (onEmptyActivate && !onControl(event.target) && !isOverlay(event)) down.current = { time: performance.now(), x: event.clientX, y: event.clientY, pointerId: event.pointerId };
       else if (onEmptyActivate) { down.current = undefined; cancelPending(); }
     }}
-    onPointerUp={onEmptyActivate ? activate : onEmptyDoubleActivate && tap}
+    onPointerUp={listPageOpen ? undefined : onEmptyActivate ? activate : onEmptyDoubleActivate && tap}
     onPointerCancel={onEmptyActivate ? () => { down.current = undefined; cancelPending(); } : undefined}
     // A touch double tap is judged above, whether or not the browser also sends dblclick for it.
-    onDoubleClick={!onEmptyActivate && onEmptyDoubleActivate ? (event) => { if (pointerType.current === 'mouse' && !onControl(event.target)) onEmptyDoubleActivate(); } : undefined}>
-    {animated ? <div ref={sceneRef} className="absolute inset-0" data-map-scene>{children}</div> : children}
-    {overlay}
+    onDoubleClick={!listPageOpen && !onEmptyActivate && onEmptyDoubleActivate ? (event) => { if (pointerType.current === 'mouse' && !onControl(event.target)) onEmptyDoubleActivate(); } : undefined}>
+    {!listPageOpen && (animated ? <div ref={sceneRef} className="absolute inset-0" data-map-scene>{children}</div> : children)}
+    {!listPageOpen && overlay}
+    {listPage}
   </div>;
-  return fit === 'panel' ? <div className="game-map-panel-viewport">{area}</div> : area;
+  return fit ? <div className={`game-map-panel-viewport${fit === 'service' ? ' game-map-service-viewport' : ''}`}>{area}</div> : area;
 }

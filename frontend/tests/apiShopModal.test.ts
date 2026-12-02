@@ -99,9 +99,10 @@ test('구매 확인과 진열대는 wide 전환에도 유지되고 제거된 진
 test('구매 확인 중에만 방문을 막으며 방문 화면 위에서 상점을 닫아도 방문이 유지된다', async () => {
   const wide = Object.assign(new dom.window.EventTarget(), { matches: true });
   mount(wide);
+  fireEvent.click(await screen.findByRole('button', { name: /^학교 목록 펼치기/ }));
   const list = await screen.findByRole('region', { name: '학교 목록' });
   fireEvent.click(await within(list).findByRole('button', { name: '서울대학교' }));
-  const visit = within(list).getByRole('button', { name: '서울대학교 방문' });
+  const visit = screen.getByRole('button', { name: '선택한 학교 서울대학교 방문' });
   assert.equal(visit.getAttribute('aria-disabled'), 'false');
   const nav = screen.getByRole('navigation', { name: '캠퍼스 메뉴' });
   const shopButton = within(nav).getByRole('button', { name: '상점' });
@@ -177,9 +178,10 @@ test('상점 기여도 심볼과 구매 내역 왕복, 닫은 뒤 초점 복귀'
 test('방문 중 상점에서 구매 내역을 보면 돌아올 때 내 캠퍼스를 연다', async () => {
   const wide = Object.assign(new dom.window.EventTarget(), { matches: true });
   mount(wide);
+  fireEvent.click(await screen.findByRole('button', { name: /^학교 목록 펼치기/ }));
   const list = await screen.findByRole('region', { name: '학교 목록' });
   fireEvent.click(await within(list).findByRole('button', { name: '서울대학교' }));
-  fireEvent.click(within(list).getByRole('button', { name: '서울대학교 방문' }));
+  fireEvent.click(screen.getByRole('button', { name: '선택한 학교 서울대학교 방문' }));
   await screen.findByTestId('visit-tag');
   fireEvent.click(within(screen.getByRole('navigation', { name: '캠퍼스 메뉴' })).getByRole('button', { name: '상점' }));
   fireEvent.click(within(await screen.findByRole('dialog', { name: '캠퍼스 잡화점' })).getByRole('button', { name: '구매 내역' }));

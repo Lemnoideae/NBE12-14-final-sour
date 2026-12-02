@@ -6,10 +6,14 @@ import { WorkspaceMapPins } from './WorkspaceMapPins';
 import { MapTopThreeCard, MapTopThreeDots } from './MapTopThree';
 import { mapFramePercent } from '../utils/workspaceMapPins';
 import { MapLayer, SchoolMarker, SchoolBadge, RankRibbon, type MapSceneProps } from './MapParts.tsx';
+import { administrativeRegionOf, countAdministrativeRegions, childMapRegions } from '../data/schoolAdministrativeRegion.ts';
 import { countByRegion, getTopSchools, type SchoolView } from '../data/schoolDirectory.ts';
 import {
   MAP_CLUSTERS,
+  SERVICE_MAP_CLUSTERS,
+  SERVICE_BROAD_CLUSTERS,
   NATIONAL_PLACEMENTS,
+  SERVICE_NATIONAL_PLACEMENTS,
   REGION_TO_FILTER,
   SLOT_OFFSETS_PX,
   nationalRibbonPoint,
@@ -17,14 +21,13 @@ import {
   regionViewport,
   regionMarkerPx,
   type MapRegion,
-  type SchoolFilterRegion,
 } from '../data/schoolMapLayout.ts';
 
 interface Screen1NationalMapProps extends MapSceneProps {
-  /** '전체' shows region bubbles and the TOP 3; any other region except 충청 zooms the map (decision D2). */
-  region: Exclude<MapRegion, '충청'>;
+  /** Service broad regions show child bubbles; leaf regions show schools. Legacy 충청 has its own scene. */
+  region: MapRegion;
   schools: readonly SchoolView[];
-  onClusterSelect: (region: SchoolFilterRegion) => void;
+  onClusterSelect: (region: MapRegion) => void;
   serviceLayout: boolean;
 }
 
@@ -32,20 +35,30 @@ export const Screen1NationalMap: React.FC<Screen1NationalMapProps> = ({
   schools, region, regionSchools, selectedSchoolId, onClusterSelect, onSelectSchool, onVisitSchool, embedded: workspace, serviceLayout,
 }) => {
   const isNational = region === '전체';
-  const hint = isNational ? '지역을 눌러 대학을 확인하세요' : '학교를 눌러 선택하세요';
+  const children = serviceLayout ? childMapRegions(region) : [];
+  const showClusters = isNational || children.length > 0;
+  const hint = showClusters ? '지역을 눌러 대학을 확인하세요' : '학교를 눌러 선택하세요';
   const counts = countByRegion(schools);
+  const administrativeCounts = countAdministrativeRegions(schools);
+  const clusters = serviceLayout
+    ? isNational
+      ? SERVICE_BROAD_CLUSTERS.map(cluster => ({ ...cluster, count: schools.filter(school => school.filterRegion === cluster.region).length, target: cluster.region, own: (school: SchoolView) => school.filterRegion === cluster.region }))
+      : SERVICE_MAP_CLUSTERS.filter(cluster => children.includes(cluster.region)).map(cluster => ({ ...cluster, count: administrativeCounts.get(cluster.region) ?? 0, target: cluster.region, own: (school: SchoolView) => administrativeRegionOf(school) === cluster.region }))
+    : MAP_CLUSTERS.map(cluster => ({ ...cluster, count: counts.get(cluster.region) ?? 0, target: REGION_TO_FILTER[cluster.region], own: (school: SchoolView) => school.region === cluster.region }));
   const mySchool = schools.find((school) => school.isMySchool);
-  const viewport = isNational ? undefined : regionViewport(region as SchoolFilterRegion);
+  const viewport = isNational ? undefined : regionViewport(region, serviceLayout);
+  const placements = serviceLayout ? SERVICE_NATIONAL_PLACEMENTS : NATIONAL_PLACEMENTS;
+  const responsivePins = workspace || (serviceLayout && !isNational);
   // Choose only drawable candidates, in the same rank/tie order as the list. Search never changes highlights.
   const topSchools = isNational ? getTopSchools(schools.filter((school) => school.isTop3 && nationalRibbonPoint(school.id)), 3) : [];
   // Service national map (plan §5-2): the TOP 3 go to a fixed card with medal dots on the map, so no ribbon or pin
   // competes with the region bubbles and the own-school tag.
   const topCard = serviceLayout && isNational;
   const cardSchools = topCard ? getTopSchools(schools.filter((school) => school.isTop3), 3) : [];
-  const highlighted = new Set((isNational ? topSchools : regionSchools.filter((school) => school.isTop3 && NATIONAL_PLACEMENTS[school.id]).slice(0, 3)).map((school) => school.id));
-  const pins = workspace ? (viewport ? regionSchools : topCard ? [] : topSchools).flatMap(school => {
+  const highlighted = new Set((isNational ? topSchools : regionSchools.filter((school) => school.isTop3 && placements[school.id]).slice(0, 3)).map((school) => school.id));
+  const pins = responsivePins && !(!isNational && showClusters) ? (viewport ? regionSchools : topCard ? [] : topSchools).flatMap(school => {
     const ribbonPoint = viewport ? undefined : nationalRibbonPoint(school.id);
-    const point = viewport ? regionMarkerPx(school.id, viewport) : ribbonPoint && mapFramePercent(ribbonPoint);
+    const point = viewport ? regionMarkerPx(school.id, viewport, serviceLayout) : ribbonPoint && mapFramePercent(ribbonPoint);
     return point ? [{ school, point, highlighted: highlighted.has(school.id) }] : [];
   }) : [];
 
@@ -64,23 +77,25 @@ export const Screen1NationalMap: React.FC<Screen1NationalMapProps> = ({
         </div>
 
         <div className="absolute inset-0 z-20 pointer-events-auto">
-          {isNational &&
-            MAP_CLUSTERS.map((cluster) => {
-              const count = counts.get(cluster.region) ?? 0;
-              const hasMySchool = mySchool?.region === cluster.region;
+          {showClusters &&
+            clusters.filter(cluster => !serviceLayout || cluster.count > 0).map((cluster) => {
+              const count = cluster.count;
+              const hasMySchool = mySchool !== undefined && cluster.own(mySchool);
+              const hasMedals = topCard && cardSchools.some(cluster.own);
               return (
                 <button
                   type="button"
                   key={cluster.id}
-                  aria-label={`${cluster.region} 대학 ${count}개, ${REGION_TO_FILTER[cluster.region]} 확대`}
+                  aria-label={`${cluster.region} 대학 ${count}개, ${cluster.target} 확대`}
                   data-cluster-region={cluster.region}
+                  data-has-top3={hasMedals || undefined}
                   data-no-touch44
                   onClick={() => {
                     soundManager.playTabSound();
-                    onClusterSelect(REGION_TO_FILTER[cluster.region]);
+                    onClusterSelect(cluster.target);
                   }}
                   className="absolute transform -translate-x-1/2 -translate-y-1/2 cursor-pointer z-30 group hover:scale-105 active:scale-95 transition-transform"
-                  style={{ left: `${cluster.x}%`, top: `${cluster.y}%` }}
+                  style={{ left: `${viewport ? projectToViewport(cluster, viewport).x : cluster.x}%`, top: `${viewport ? projectToViewport(cluster, viewport).y : cluster.y}%` }}
                 >
                   {hasMySchool && (
                     <div className="absolute inset-0 -m-1.5 rounded-full border-2 border-[#facc15] animate-ping opacity-85 pointer-events-none" />
@@ -95,7 +110,7 @@ export const Screen1NationalMap: React.FC<Screen1NationalMapProps> = ({
                     </div>
                   )}
                   <div
-                    className={`${cluster.size} rounded-full border-2 border-[#261608] shadow-[2px_2px_0px_#261608] flex items-center justify-center font-pixel font-black ${serviceLayout ? 'game-map-cluster-label' : cluster.fontSize} text-center leading-tight transition-all`}
+                    className={`${cluster.size} rounded-full border-2 border-[#261608] shadow-[2px_2px_0px_#261608] flex items-center justify-center font-pixel font-black ${serviceLayout ? `game-map-cluster-label${isNational ? '' : ' game-map-child-cluster-label'}` : cluster.fontSize} text-center leading-tight transition-all`}
                     style={{ backgroundColor: cluster.bg, color: cluster.textColor }}
                   >
                     {serviceLayout ? <span>{cluster.region}<small>{count}</small></span> : <span className="px-0.5">{cluster.region} {count}</span>}
@@ -138,7 +153,7 @@ export const Screen1NationalMap: React.FC<Screen1NationalMapProps> = ({
               );
             })}
 
-          {!workspace && viewport &&
+          {!responsivePins && viewport && !showClusters &&
             regionSchools.map((school) => {
               const placement = NATIONAL_PLACEMENTS[school.id];
               if (!placement) return null;
@@ -161,10 +176,11 @@ export const Screen1NationalMap: React.FC<Screen1NationalMapProps> = ({
             })}
         </div>
         </MapLayer>
-        {workspace ? (
+        {responsivePins && (
           <WorkspaceMapPins key={region} pins={pins} selectedId={selectedSchoolId} onSelect={onSelectSchool}
-            onVisit={viewport ? onVisitSchool : undefined} />
-        ) : (
+            onVisit={viewport ? onVisitSchool : undefined} landViewport={serviceLayout ? viewport : undefined} />
+        )}
+        {!workspace && (
           <div data-map-overlay className={`absolute bottom-2 z-25 pointer-events-none ${
             serviceLayout && isNational ? 'game-map-national-hint right-2' : 'left-1/2 -translate-x-1/2'
           }`}>

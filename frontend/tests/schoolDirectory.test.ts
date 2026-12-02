@@ -214,3 +214,13 @@ test('로고 자산이 없는 학교는 모두 임시 배지 상태로 표시된
   assert.equal(placeholders, 144);
   assert.equal(schoolLogoStatus(999_999), 'placeholder');
 });
+
+
+test('서비스 시·도 검색은 대표 지역을 구분하고 순위 순서를 유지한다', () => {
+  const views = getSchoolViews();
+  assert.deepEqual(filterSchools(views, '대전', 'KAIST').map(s => s.id), [SCHOOL_ID.kaist]);
+  assert.deepEqual(filterSchools(views, '충남', 'KAIST'), []);
+  assert.deepEqual(filterSchools(views, '서울', ''), views.filter(s => s.region === '서울'));
+  assert.deepEqual(filterSchools(views, '광주', ''), views.filter(s => s.region === '전라' && s.city === '광주'));
+  assert.deepEqual(filterSchools(views, '세종', ''), []);
+});

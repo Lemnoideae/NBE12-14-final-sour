@@ -1,34 +1,28 @@
 import type { SchoolId } from '../data/schoolIds';
 import type { SchoolView } from '../data/schoolDirectory';
-import { NATIONAL_PLACEMENTS, nationalRibbonPoint } from '../data/schoolMapLayout';
+import { SERVICE_BROAD_CLUSTERS } from '../data/schoolMapLayout';
 import { soundManager } from '../utils/sound';
 
 /** Gold, silver and bronze by rank number, so tied ranks share a colour. */
 const MEDAL_BG: Record<number, string> = { 1: '#facc15', 2: '#cbd5e1', 3: '#f59e0b' };
 const medalBg = (rank: number) => MEDAL_BG[rank] ?? MEDAL_BG[3];
 
-/** Dots closer than this (in map percent) are spread sideways so each stays visible. */
-const NEAR_PERCENT = 3;
-const SPREAD_PX = 14;
-
-/**
- * Service national map (plan §5-2): the TOP 3 schools are small medal dots at their school position, and their names
- * and ranks live in a fixed card instead of ribbons on the map. Dots are decorative and never take a click, so a
- * region bubble under one stays selectable.
- */
+/** Decorative medals are anchored to the owning broad-region bubble, not individual campus coordinates. */
 export function MapTopThreeDots({ schools }: { schools: readonly SchoolView[] }) {
-  const placed: { x: number; y: number }[] = [];
   return <div className="absolute inset-0 z-35 pointer-events-none" aria-hidden="true" data-testid="map-top3-dots">
     {schools.map((school) => {
-      const point = NATIONAL_PLACEMENTS[school.id]?.point ?? nationalRibbonPoint(school.id);
-      if (!point) return null;
-      const near = placed.filter((other) => Math.abs(other.x - point.x) < NEAR_PERCENT && Math.abs(other.y - point.y) < NEAR_PERCENT).length;
-      placed.push(point);
-      return <span key={school.id} data-top3-dot={school.rank}
-        className="absolute w-3.5 h-3.5 rounded-full border-2 border-[#261608] shadow-[1px_1px_0px_#261608] grid place-items-center font-pixel text-[8px] font-black leading-none text-[#261608]"
-        style={{ left: `${point.x}%`, top: `${point.y}%`, translate: `calc(-50% + ${near * SPREAD_PX}px) -50%`, backgroundColor: medalBg(school.rank) }}>
-        {school.rank}
-      </span>;
+      const cluster = SERVICE_BROAD_CLUSTERS.find(item => item.region === school.filterRegion);
+      if (!cluster) return null;
+      const group = schools.filter(item => item.filterRegion === cluster.region);
+      const offset = (group.findIndex(item => item.id === school.id) - (group.length - 1) / 2) * 18;
+      return <div key={school.id} className={`absolute ${cluster.size} -translate-x-1/2 -translate-y-1/2`}
+        style={{ left: `${cluster.x}%`, top: `${cluster.y}%` }}>
+        <span data-top3-dot={school.rank} data-top3-region={cluster.region}
+          className="absolute bottom-full mb-0.5 left-1/2 w-4 h-4 rounded-full border-2 border-[#261608] shadow-[1px_1px_0px_#261608] grid place-items-center font-pixel text-[9px] font-black leading-none text-[#261608]"
+          style={{ translate: `calc(-50% + ${offset}px) 0`, backgroundColor: medalBg(school.rank) }}>
+          {school.rank}
+        </span>
+      </div>;
     })}
   </div>;
 }
