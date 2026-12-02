@@ -8,7 +8,8 @@ import { assertAbsent } from './helpers/domAssert';
 // 토스 SDK 호출 기록. 가짜 SDK(아래)가 여기에 [함수 이름, 인자]를 쌓는다
 const tossCalls: unknown[] = [];
 Object.assign(globalThis, { __tossCalls: tossCalls });
-// 토스 SDK를 토스 서버에 접속하지 않고 호출만 기록하는 가짜로 바꾼다
+// 토스 SDK를 토스 서버에 접속하지 않고 호출만 기록하는 가짜로 바꾼다.
+// globalThis.__tossRequestError가 있으면 requestPayment가 그 에러로 실패한다 (토스는 약관 미동의·결제창 취소를 이렇게 알린다)
 const FAKE_TOSS_SDK = `
 export const ANONYMOUS = '@@ANONYMOUS';
 export async function loadTossPayments(clientKey) {
@@ -20,7 +21,10 @@ export async function loadTossPayments(clientKey) {
       async setAmount(amount) { log.push(['setAmount', amount]); },
       async renderPaymentMethods(options) { log.push(['renderPaymentMethods', options]); return {}; },
       async renderAgreement(options) { log.push(['renderAgreement', options]); return {}; },
-      async requestPayment(options) { log.push(['requestPayment', options]); },
+      async requestPayment(options) {
+        log.push(['requestPayment', options]);
+        if (globalThis.__tossRequestError) throw globalThis.__tossRequestError;
+      },
     };
   } };
 }`;
@@ -43,6 +47,7 @@ const clients: Array<ReturnType<typeof createQueryClient>> = [];
 afterEach(() => {
   cleanup();
   tossCalls.length = 0;
+  delete (globalThis as { __tossRequestError?: unknown }).__tossRequestError;
   for (const client of clients.splice(0)) {
     // MutationCache.clear()는 주문 생성 요청 기록을 지우면서 5분짜리 정리 타이머를 남겨 node가 끝나지 않는다.
     // destroy()로 타이머까지 끈다 (apiSignup.test.ts와 같은 방식)
@@ -144,4 +149,21 @@ test('결제하기를 누르면 주문 생성 때 받은 주문번호를 failUrl
   assert.deepEqual(tossCalls[5], ['requestPayment', { orderId: ORDER_ID, orderName: '크레딧 5,000',
     successUrl: 'http://localhost/?payment=success', failUrl: `http://localhost/?payment=fail&orderId=${ORDER_ID}` }]);
   assert.equal(window.sessionStorage.length, 0);
+});
+
+test('토스가 결제 요청을 막으면(약관 미동의) 토스 안내를 보여 주고 같은 주문으로 다시 결제할 수 있게 둔다', async () => {
+  // given: 5,000원 주문의 결제위젯이 그려졌고, 구매자가 필수 약관 동의를 껐다 (토스가 requestPayment를 이 에러로 실패시킨다)
+  const calls = mount(() => ok({ orderId: ORDER_ID, orderName: '크레딧 5,000', amount: 5000 }, 201));
+  fireEvent.click(screen.getByRole('button', { name: '5,000원' }));
+  const pay = await screen.findByRole('button', { name: '5,000원 결제하기' });
+  Object.assign(globalThis, { __tossRequestError: Object.assign(new Error('필수 약관에 동의해주세요.'), { code: 'NEED_AGREEMENT_WITH_REQUIRED_TERMS' }) });
+
+  // when
+  fireEvent.click(pay);
+
+  // then: 약관에 동의하면 같은 주문으로 결제할 수 있으므로 주문을 실패로 기록하지 않고 결제하기 버튼을 남긴다
+  const alert = await screen.findByRole('alert');
+  assert.equal(alert.textContent, '필수 약관에 동의해주세요.');
+  assert.ok(screen.getByRole('button', { name: '5,000원 결제하기' }));
+  assert.ok(!calls.some((call) => call.path.endsWith('/payments/fail')));
 });
