@@ -176,6 +176,74 @@ test('말풍선 줄 높이는 버튼 유무에 관계없이 같다', () => {
   } finally { globalThis.ResizeObserver = original; }
 });
 
+test('내 캠퍼스에서 접은 선택은 방문에서도 적용되고 방문 복원이 내 캠퍼스에도 반영된다', () => {
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: '넓게 보기' }));
+  fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '지도' }));
+  fireEvent.click(screen.getByRole('button', { name: '부산대학교 방문' }));
+  assert.equal(document.getElementById('campus-profile')?.dataset.hidden, 'true');
+  assert.ok(screen.getByRole('button', { name: '원래대로' }));
+  for (const id of ['campus-profile', 'campus-hud', 'campus-bubble']) {
+    const area = document.getElementById(id);
+    assert.equal(area?.dataset.hidden, 'true');
+    assert.ok(area?.firstElementChild?.hasAttribute('inert'));
+  }
+  assert.ok(screen.getByText('방문 중', { selector: '.campus-compact-hud span' }));
+  assert.ok(!screen.getByTestId('spectator-bar').closest('[inert]'));
+  assert.ok(!screen.getByRole('navigation', { name: '주요 메뉴' }).closest('[inert]'));
+  assert.ok(screen.getByRole('button', { name: /캠퍼스 \(관전 모드\)/ }));
+  for (const id of ['visit-tag', 'visit-score', 'visit-rank']) {
+    const nodes = screen.getAllByTestId(id);
+    assert.equal(nodes.length, 1);
+    assert.ok(nodes[0].closest('[inert]'));
+  }
+  fireEvent.click(screen.getByRole('button', { name: '원래대로' }));
+  assert.equal(document.getElementById('campus-hud')?.dataset.hidden, 'false');
+  fireEvent.click(screen.getByRole('button', { name: '넓게 보기' }));
+  fireEvent.click(screen.getByRole('button', { name: '내 학교로 돌아가기' }));
+  assert.ok(screen.getByRole('button', { name: '원래대로' }));
+  fireEvent.click(screen.getByRole('button', { name: '원래대로' }));
+  assert.ok(screen.getByRole('button', { name: '넓게 보기' }));
+});
+
+test('방문 접힘 중 다른 탭으로 이동하면 상단 바를 다시 표시한다', () => {
+  mount();
+  fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '지도' }));
+  fireEvent.click(screen.getByRole('button', { name: '부산대학교 방문' }));
+  fireEvent.click(screen.getByRole('button', { name: '넓게 보기' }));
+  fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '순위' }));
+  assert.equal(document.getElementById('campus-profile')?.dataset.hidden, 'false');
+  assertAbsent(screen.queryByRole('button', { name: '원래대로' }));
+});
+
+test('방문에서 여유가 사라지면 포커스가 관전 프레임으로 이동한다', () => {
+  const original = globalThis.ResizeObserver;
+  let notify: (() => void) | undefined;
+  let height = 300;
+  class Observer {
+    constructor(private callback: ResizeObserverCallback) {}
+    observe(target: Element) {
+      if (!target.hasAttribute('data-visit-frame')) return;
+      Object.defineProperty(target, 'getBoundingClientRect', { configurable: true, value: () => ({ width: 366, height }) });
+      notify = () => this.callback([], this as unknown as ResizeObserver);
+      notify();
+    }
+    unobserve() {}
+    disconnect() {}
+  }
+  globalThis.ResizeObserver = Observer as unknown as typeof ResizeObserver;
+  try {
+    mount();
+    fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '지도' }));
+    fireEvent.click(screen.getByRole('button', { name: '부산대학교 방문' }));
+    screen.getByRole('button', { name: '넓게 보기' }).focus();
+    height = 390;
+    act(() => notify?.());
+    assertAbsent(screen.queryByRole('button', { name: '넓게 보기' }));
+    assertSameNode(document.activeElement, screen.getByRole('button', { name: /캠퍼스 \(관전 모드\)/ }));
+  } finally { globalThis.ResizeObserver = original; }
+});
+
 test('한 줄 HUD는 점수 포맷과 순위 없음을 표시한다', () => {
   const props = { schoolName: '한양대학교', schoolInitial: '한', schoolId: SCHOOL_ID.hanyang, badgeColor: '#fff', score: 1234567, rank: 5, controls: 'hud', onRestore() {} };
   const tree = (rank: number | null) => React.createElement(SharedImageProvider, null, React.createElement(CompactCampusHud, { ...props, rank }));

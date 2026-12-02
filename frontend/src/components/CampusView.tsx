@@ -14,7 +14,7 @@ import { soundManager } from '../utils/sound';
 import { INITIAL_KEY_GATE, keyPressDown, keyPressUp, CLICK_KEYS } from '../utils/clickGuard';
 import { formatContribution } from '../utils/formatContribution';
 import { wobbleBuildings } from '../utils/campusWobble';
-import { hasCampusGrowthRoom } from '../utils/campusWideView';
+import { useCampusGrowthRoom } from '../hooks/useCampusGrowthRoom';
 
 export interface CampusViewProps {
   /** `isCrit` is only a proposal: a returned outcome (API mode: decided by the server) overrides it. */
@@ -78,18 +78,7 @@ export const CampusView: React.FC<CampusViewProps> = ({
   const mySchool = useMySchool();
   const cheer = `${mySchool.shortName.replace(/(?:대학교|대)$/, '')} 파이팅! 🏛️`;
   const containerRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const frame = containerRef.current;
-    if (!frame || !onGrowthRoomChange || measurementPaused || typeof ResizeObserver === 'undefined') return;
-    const measure = () => {
-      const { width, height } = frame.getBoundingClientRect();
-      if (width > 0 && height > 0) onGrowthRoomChange(hasCampusGrowthRoom(width, height));
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(frame);
-    measure();
-    return () => observer.disconnect();
-  }, [onGrowthRoomChange, measurementPaused]);
+  useCampusGrowthRoom(containerRef, onGrowthRoomChange, measurementPaused);
   const effectSequence = useRef(0);
   const ownClicks = useRef(0);
   const getMyClicksSinceLastTick = useCallback(() => { const count = ownClicks.current; ownClicks.current = 0; return count; }, []);

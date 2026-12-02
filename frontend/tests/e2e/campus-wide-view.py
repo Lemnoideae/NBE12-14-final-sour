@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[3]
-OUT = ROOT / '.agents/agent-workflow/campus-wide-view-261202/step1/pi-shots'
+OUT = ROOT / '.agents/agent-workflow/campus-wide-view-261202/step2/pi-shots'
 OUT.mkdir(parents=True, exist_ok=True)
 spec = importlib.util.spec_from_file_location('nav', Path(__file__).with_name('bottom-nav-fixed.py'))
 assert spec is not None and spec.loader is not None
@@ -47,6 +47,33 @@ def fixture(active, clicks, fail_click=False):
 
 def dimensions(page):
     return page.locator('[data-my-campus]').evaluate('e => { const r=e.getBoundingClientRect(); return {height:r.height,width:r.width,max:(r.width-8)*392/358+8}; }')
+
+def visit_fixture(ally, actions):
+    def handle(route):
+        path = urlsplit(route.request.url).path.removeprefix('/api/v1')
+        if path in ('/attacks', '/assists'):
+            count = route.request.post_data_json['clickCount']
+            actions.append((path, count))
+            data = {'acceptedClicks': count, 'damage': 1, 'assistScore': 1, 'multiplier': 1, 'isRival': False,
+                    'targetUniversity': {'id': 5, 'name': '서울대학교', 'totalScore': 1000, 'rank': 1},
+                    'myAttackScore': 1, 'myContribScore': 1000, 'criticalIndex': [], 'damageRateIndex': []}
+        elif path == '/universities/5':
+            data = {'id': 5, 'name': '서울대학교', 'logoUrl': None, 'totalScore': 1000, 'rank': 1, 'memberCount': 0,
+                    'topDepartments': [], 'topContributors': [], 'isMyUniversity': False, 'isMyAlly': ally, 'rankChange': None}
+        else:
+            return fixture(False, [])(route)
+        route.fulfill(json={'code': 'SUCCESS', 'message': '', 'data': data})
+    return handle
+
+def visit_dimensions(page):
+    return page.locator('[data-visit-frame]').evaluate('e => { const r=e.getBoundingClientRect(); return {height:r.height,width:r.width,max:(r.width-8)*392/358+8}; }')
+
+def open_collapsed_visit(page):
+    nav.tab(page, '지도')
+    page.get_by_role('textbox', name='학교 검색').fill('서울대학교')
+    page.get_by_role('list', name='학교 목록').get_by_text('서울대학교', exact=True).tap()
+    page.get_by_role('button', name='선택한 학교 서울대학교 방문').tap()
+    expect(page.get_by_role('button', name='원래대로')).to_be_visible()
 
 BASE_STYLES = {
     ('api', 393): {'minBlockSize': '48px', 'paddingTop': '0px', 'paddingRight': '8px', 'paddingBottom': '0px', 'paddingLeft': '8px', 'marginBlockEnd': '0px', 'flex': '0 0 auto'},
@@ -151,4 +178,56 @@ with sync_playwright() as p:
     assert page.get_by_role('alert').evaluate("e => !e.closest('[inert]')")
     print('PASS alert remains visible outside inert regions', flush=True)
     page.close()
+    for ally in (False, True):
+        action_name = '지원' if ally else '공격'
+        endpoint = '/assists' if ally else '/attacks'
+        for width, height in [(320, 568), (393, 660), (360, 740), (390, 844)]:
+            page = browser.new_page(viewport={'width': width, 'height': height}, has_touch=True, is_mobile=True, reduced_motion='reduce')
+            actions = []
+            page.route('**/api/v1/**', visit_fixture(ally, actions))
+            page.goto('http://127.0.0.1:3320/', wait_until='networkidle')
+            nav.open_route(page, '방문')
+            button = page.get_by_role('button', name='넓게 보기')
+            before = visit_dimensions(page)
+            shown = button.is_visible()
+            after = None
+            page.screenshot(path=str(OUT / f'visit-{action_name}-{width}-before.png'))
+            if width in (320, 393):
+                assert shown, before
+                button.tap()
+                expect(page.get_by_role('button', name='원래대로')).to_be_focused()
+                for area in ('campus-profile', 'campus-hud', 'campus-bubble'):
+                    expect(page.locator('#' + area)).to_have_attribute('data-hidden', 'true')
+                    assert page.locator('#' + area + ' > div').get_attribute('inert') is not None
+                expect(page.get_by_test_id('visit-attack-bar')).to_be_visible()
+                expect(page.get_by_test_id('visit-nav-buttons')).to_be_visible()
+                expect(page.get_by_role('navigation', name='주요 메뉴')).to_be_visible()
+                page.wait_for_timeout(350)
+                after = visit_dimensions(page)
+                page.screenshot(path=str(OUT / f'visit-{action_name}-{width}-after.png'))
+                if width == 393:
+                    assert after['height'] >= after['max'] * .95, (before, after)
+                target = page.get_by_role('button', name=f'서울대학교 캠퍼스 {action_name}')
+                with page.expect_response(lambda response, expected=endpoint: urlsplit(response.url).path.endswith(expected)):
+                    target.tap(position={'x': 120, 'y': 120})
+                assert actions == [(endpoint, 1)], actions
+            else:
+                assert not shown, before
+            print(json.dumps({'visit': action_name, 'width': width, 'height': height, 'before': before, 'shown': shown, 'after': after}, ensure_ascii=False), flush=True)
+            page.close()
+        page = browser.new_page(viewport={'width': 393, 'height': 660}, has_touch=True, is_mobile=True, reduced_motion='no-preference')
+        page.route('**/api/v1/**', visit_fixture(ally, []))
+        page.goto('http://127.0.0.1:3320/', wait_until='networkidle')
+        page.get_by_role('button', name='넓게 보기').click()
+        open_collapsed_visit(page)
+        page.wait_for_timeout(600)
+        page.get_by_role('button', name='원래대로').focus()
+        page.keyboard.press('Enter')
+        samples = []
+        for elapsed in range(0, 1001, 50):
+            page.wait_for_timeout(elapsed - (samples[-1][0] if samples else 0))
+            samples.append((elapsed, page.evaluate("() => document.activeElement?.getAttribute('aria-controls')?.includes('campus-profile') && document.activeElement?.textContent?.includes('넓게 보기')")))
+        print(json.dumps({'visit': action_name, 'motion': 'no-preference', 'focus': samples}, ensure_ascii=False), flush=True)
+        assert all(value for _, value in samples), samples
+        page.close()
     browser.close()

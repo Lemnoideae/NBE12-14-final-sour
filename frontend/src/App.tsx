@@ -2,7 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useR
 import type { SchoolId } from './data/schoolIds';
 import { TopHUD } from './components/TopHUD';
 import { CompactCampusHud } from './components/CompactCampusHud';
-import { useCampusWideView } from './hooks/useCampusWideView';
+import { useCampusWideControls } from './hooks/useCampusWideControls';
 import { Maximize2 } from 'lucide-react';
 import { CampusView } from './components/CampusView';
 import { CampusLibraryContext, LibraryEffectContext } from './components/LibraryBonusContext';
@@ -154,42 +154,15 @@ function AppContent() {
   const [activeStudents, setActiveStudents] = useState<number>(37);
   const [activeTab, setActiveTab] = useState<Exclude<NavTab, 'shop' | 'map'>>('campus');
   const centerTab = wideCampus ? 'campus' : activeTab;
-  const { wide: campusWide, setWide: setCampusWide } = useCampusWideView();
-  const campusWideApplied = campusWide && !wideCampus && viewMode === 'gameplay' && centerTab === 'campus';
-  const [campusHasRoom, setCampusHasRoom] = useState(true);
-  const [campusMeasurementPaused, setCampusMeasurementPaused] = useState(false);
-  const expandButton = useRef<HTMLButtonElement>(null);
-  const restoreButton = useRef<HTMLButtonElement>(null);
-  const focusWideButton = useRef(false);
-  const controls = 'campus-profile campus-hud campus-bubble campus-chat';
-  const onGrowthRoomChange = useCallback((room: boolean) => {
-    if (campusWideApplied || campusMeasurementPaused) return;
-    if (!room && document.activeElement === expandButton.current) {
-      document.querySelector<HTMLElement>('[data-my-campus]')?.focus({ preventScroll: true });
-    }
-    setCampusHasRoom(room);
-  }, [campusWideApplied, campusMeasurementPaused]);
-  useEffect(() => {
-    if (!campusMeasurementPaused) return;
-    const timer = setTimeout(() => setCampusMeasurementPaused(false), 300);
-    return () => clearTimeout(timer);
-  }, [campusMeasurementPaused]);
-  useLayoutEffect(() => {
-    if (!focusWideButton.current) return;
-    focusWideButton.current = false;
-    (campusWideApplied ? restoreButton : expandButton).current?.focus({ preventScroll: true });
-  }, [campusWideApplied]);
-  const changeCampusWide = (value: boolean) => {
-    focusWideButton.current = true;
-    if (value) {
-      const profile = document.querySelector<HTMLDetailsElement>('#campus-profile details.game-profile');
-      if (profile) profile.open = false;
-      setCampusMeasurementPaused(false);
-    } else {
-      setCampusMeasurementPaused(true);
-    }
-    setCampusWide(value);
-  };
+  const visitingCampus = viewMode === 'visiting';
+  const { applied: campusWideApplied, hasRoom: campusHasRoom, measurementPaused: campusMeasurementPaused,
+    expandButton, restoreButton, onGrowthRoomChange, changeWide: changeCampusWide } = useCampusWideControls(
+    !wideCampus && ((viewMode === 'gameplay' && centerTab === 'campus') || visitingCampus), visitingCampus,
+  );
+  const controls = `campus-profile campus-hud campus-bubble${visitingCampus ? '' : ' campus-chat'}`;
+  const campusExpandAction = !wideCampus && !campusWideApplied && campusHasRoom
+    ? <button ref={expandButton} type="button" aria-expanded="true" aria-controls={controls} onClick={() => changeCampusWide(true)} className="absolute right-0 top-1/2 -translate-y-1/2 z-30 min-w-11 min-h-11 flex items-center justify-center gap-1 text-xs font-bold bg-[#fdf5df] border-2 border-[#261608]"><Maximize2 size={16} aria-hidden="true" />넓게 보기</button>
+    : undefined;
   const setLibraryActive = campusClicks.library?.setActive;
   useLayoutEffect(() => {
     const update = () => setLibraryActive?.(viewMode === 'gameplay' && centerTab === 'campus' && document.visibilityState === 'visible');
@@ -779,6 +752,14 @@ function AppContent() {
                 embedded={wideCampus}
                 mainRef={centerMain}
                 attacks={campusAttacks}
+                wideApplied={campusWideApplied}
+                wideEnabled={!wideCampus}
+                wideControls={controls}
+                wideRestoreRef={restoreButton}
+                onWideRestore={() => changeCampusWide(false)}
+                wideExpandAction={campusExpandAction}
+                measurementPaused={campusMeasurementPaused}
+                onGrowthRoomChange={onGrowthRoomChange}
                 onBackToMap={goToMap}
                 onBackToMySchool={goToMySchool}
                 onNavigateTab={navigateTab}
@@ -1032,7 +1013,7 @@ function AppContent() {
                     bubbleActionSlot={!wideCampus}
                     measurementPaused={campusMeasurementPaused}
                     onGrowthRoomChange={onGrowthRoomChange}
-                    bubbleAction={!wideCampus && !campusWideApplied && campusHasRoom ? <button ref={expandButton} type="button" aria-expanded="true" aria-controls={controls} onClick={() => changeCampusWide(true)} className="absolute right-0 top-1/2 -translate-y-1/2 z-30 min-w-11 min-h-11 flex items-center justify-center gap-1 text-xs font-bold bg-[#fdf5df] border-2 border-[#261608]"><Maximize2 size={16} aria-hidden="true" />넓게 보기</button> : undefined}
+                    bubbleAction={campusExpandAction}
                     guestbookBadge={API_MODE === 'api' ? null : 'N 5'}
                     onTap={handleCampusTap}
                     clickPower={clickPower}

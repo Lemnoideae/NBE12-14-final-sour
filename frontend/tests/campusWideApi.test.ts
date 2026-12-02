@@ -4,6 +4,7 @@ import { registerHooks } from 'node:module';
 import React from 'react';
 import { JSDOM } from 'jsdom';
 import { installDialogStub } from './helpers/dialogStub';
+import { assertAbsent, assertSameNode } from './helpers/domAssert';
 
 const assets = registerHooks({ load(url, context, nextLoad) {
   if (/\/api\/mode\.ts$/.test(url)) return { format: 'module', source: 'export const API_MODE = "api"; export function selectByMode(impl) { return impl.api; }', shortCircuit: true };
@@ -18,7 +19,7 @@ for (const [key, value] of Object.entries({ window: dom.window, document: dom.wi
 }
 dom.window.HTMLElement.prototype.scrollIntoView = function () {};
 installDialogStub(dom.window);
-const { render, screen, fireEvent, cleanup, waitFor } = await import('@testing-library/react');
+const { render, screen, fireEvent, cleanup, waitFor, within, act } = await import('@testing-library/react');
 const { default: App } = await import('../src/App');
 const { ApiProvider } = await import('../src/api/ApiProvider');
 const { createApiClient } = await import('../src/api/client');
@@ -37,6 +38,97 @@ const queryClient = createQueryClient();
 queryClient.setDefaultOptions({ queries: { retry: false } });
 afterEach(async () => { cleanup(); await queryClient.cancelQueries(); queryClient.clear(); dom.window.localStorage.clear(); });
 after(() => { assets.deregister(); dom.window.close(); });
+
+test('접힌 방문 화면에서 버튼은 공격하지 않고 키 누름은 뗄 때 한 번만 공격한다', async () => {
+  const calls: number[] = [];
+  const client = createApiClient({ fetch: (async (input, init) => {
+    const path = new URL(String(input), 'http://localhost').pathname;
+    if (path.endsWith('/attacks')) {
+      const body = JSON.parse(String(init?.body));
+      calls.push(body.clickCount);
+      if (calls.length === 3) return new Response(JSON.stringify({ code: 'TOO_MANY_REQUESTS', message: '제한' }), { status: 429 });
+      return ok({ acceptedClicks: body.clickCount, damage: 1, multiplier: 1, isRival: false,
+        targetUniversity: { id: 5, name: '서울대학교', totalScore: 999, rank: 1 }, myAttackScore: 1, criticalIndex: [], damageRateIndex: [] });
+    }
+    if (path.endsWith('/users/me')) return ok(user);
+    if (path.endsWith('/map/universities')) return ok([{ rank: 1, universityId: 5, name: '서울대학교', logoUrl: null, totalScore: 1000, latitude: null, longitude: null }]);
+    if (path.endsWith('/universities/5')) return ok({ id: 5, name: '서울대학교', logoUrl: null, totalScore: 1000, rank: 1, memberCount: 0,
+      topDepartments: [], topContributors: [], isMyUniversity: false, isMyAlly: false, rankChange: null });
+    if (path.endsWith('/alliances/me')) return ok(null);
+    return ok(null);
+  }) as typeof fetch });
+  client.session.signIn('test');
+  queryClient.setQueryData(userKeys.me, user);
+  render(React.createElement(ApiProvider, { client, queryClient, children: React.createElement(App) }));
+  fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '지도' }));
+  const search = await screen.findByRole('textbox', { name: '학교 검색' });
+  fireEvent.change(search, { target: { value: '서울대학교' } });
+  fireEvent.click(await within(screen.getByRole('list', { name: '학교 목록' })).findByText('서울대학교'));
+  fireEvent.click(await screen.findByRole('button', { name: '선택한 학교 서울대학교 방문' }));
+  const attack = await screen.findByRole('button', { name: '서울대학교 캠퍼스 공격' });
+  fireEvent.click(screen.getByRole('button', { name: '넓게 보기' }));
+  assert.ok(!screen.getByTestId('visit-attack-bar').closest('[inert]'));
+  assert.ok(!screen.getByTestId('visit-nav-buttons').closest('[inert]'));
+  assert.ok(!screen.getByRole('navigation', { name: '주요 메뉴' }).closest('[inert]'));
+  assert.equal(calls.length, 0);
+  fireEvent.keyDown(attack, { key: 'Enter' });
+  for (let i = 0; i < 5; i++) fireEvent.keyDown(attack, { key: 'Enter', repeat: true });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 1100)));
+  assert.equal(calls.length, 0);
+  fireEvent.keyUp(attack, { key: 'Enter' });
+  await waitFor(() => assert.deepEqual(calls, [1]), { timeout: 3000 });
+  await waitFor(() => assert.match(screen.getByTestId('attack-result').textContent ?? '', /피해/));
+  fireEvent.click(attack);
+  fireEvent.click(attack);
+  await waitFor(() => assert.deepEqual(calls, [1, 2]), { timeout: 3000 });
+  await waitFor(() => assert.match(screen.getByTestId('attack-result').textContent ?? '', /2회/));
+  fireEvent.click(attack);
+  await waitFor(() => assert.equal((attack as HTMLButtonElement).disabled, true), { timeout: 3000 });
+  fireEvent.click(attack);
+  assert.deepEqual(calls, [1, 2, 1]);
+  fireEvent.click(screen.getByRole('button', { name: '원래대로' }));
+  assert.deepEqual(calls, [1, 2, 1]);
+});
+
+test('방문 공격 버튼에 포커스를 대체한다', async () => {
+  const original = globalThis.ResizeObserver;
+  let notify: (() => void) | undefined;
+  let height = 300;
+  class Observer {
+    constructor(private callback: ResizeObserverCallback) {}
+    observe(target: Element) {
+      if (!target.hasAttribute('data-visit-frame')) return;
+      Object.defineProperty(target, 'getBoundingClientRect', { configurable: true, value: () => ({ width: 366, height }) });
+      notify = () => this.callback([], this as unknown as ResizeObserver);
+      notify();
+    }
+    unobserve() {}
+    disconnect() {}
+  }
+  globalThis.ResizeObserver = Observer as unknown as typeof ResizeObserver;
+  try {
+    const client = createApiClient({ fetch: (async (input) => {
+      const path = new URL(String(input), 'http://localhost').pathname;
+      if (path.endsWith('/users/me')) return ok(user);
+      if (path.endsWith('/map/universities')) return ok([{ rank: 1, universityId: 5, name: '서울대학교', logoUrl: null, totalScore: 1000, latitude: null, longitude: null }]);
+      if (path.endsWith('/universities/5')) return ok({ id: 5, name: '서울대학교', logoUrl: null, totalScore: 1000, rank: 1, memberCount: 0, topDepartments: [], topContributors: [], isMyUniversity: false, isMyAlly: false, rankChange: null });
+      return ok(null);
+    }) as typeof fetch });
+    client.session.signIn('test');
+    queryClient.setQueryData(userKeys.me, user);
+    render(React.createElement(ApiProvider, { client, queryClient, children: React.createElement(App) }));
+    fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '지도' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: '학교 검색' }), { target: { value: '서울대학교' } });
+    fireEvent.click(await within(screen.getByRole('list', { name: '학교 목록' })).findByText('서울대학교'));
+    fireEvent.click(await screen.findByRole('button', { name: '선택한 학교 서울대학교 방문' }));
+    const attack = await screen.findByRole('button', { name: '서울대학교 캠퍼스 공격' });
+    screen.getByRole('button', { name: '넓게 보기' }).focus();
+    height = 390;
+    act(() => notify?.());
+    assertAbsent(screen.queryByRole('button', { name: '넓게 보기' }));
+    assertSameNode(document.activeElement, attack);
+  } finally { globalThis.ResizeObserver = original; }
+});
 
 test('접은 캠퍼스에서 대결 점수 띠와 클릭 오류 알림이 접근 가능하다', async () => {
   const client = createApiClient({ fetch: (async (input, init) => {
