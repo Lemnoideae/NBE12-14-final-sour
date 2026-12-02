@@ -25,6 +25,7 @@ import java.util.List;
 
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -102,5 +103,27 @@ class CreditHistoryControllerTest {
                 .andExpect(jsonPath("$.data.totalCount").value(3))
                 .andExpect(jsonPath("$.data.hasNext").value(true))
                 .andExpect(jsonPath("$.data.creditBalance").value(1100));
+    }
+
+    @Test
+    @DisplayName("page·size 없이 크레딧 내역을 조회하면 첫 페이지를 20개씩 조회한다")
+    void getMyHistoryUsesDefaultPageAndSize() throws Exception {
+        // given: 내역이 없는 회원. 크레딧은 충전으로만 생기니 잔액도 0이고, 내용 0건이니 전체도 0건
+        Page<CreditHistoryRow> empty = new PageImpl<>(List.of(), PageRequest.of(0, 20), 0);
+        given(creditHistoryService.getMyHistory(1L, 0, 20)).willReturn(new CreditHistoryResult(empty, 0L));
+
+        // when
+        ResultActions result = mockMvc.perform(get("/api/v1/credits/me/history")
+                .header(HttpHeaders.AUTHORIZATION, bearerToken()));
+
+        // then
+        result.andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(0))
+                .andExpect(jsonPath("$.data.page").value(0))
+                .andExpect(jsonPath("$.data.size").value(20))
+                .andExpect(jsonPath("$.data.totalCount").value(0))
+                .andExpect(jsonPath("$.data.hasNext").value(false))
+                .andExpect(jsonPath("$.data.creditBalance").value(0));
+        then(creditHistoryService).should().getMyHistory(1L, 0, 20);
     }
 }
