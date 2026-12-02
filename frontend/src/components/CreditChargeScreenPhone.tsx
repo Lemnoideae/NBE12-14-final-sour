@@ -8,7 +8,7 @@ import { PhoneShell } from './PhoneShell';
 const BUTTON = 'pixel-plaque plaque-wood min-h-11 min-w-11 px-3 py-2 text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default';
 
 /** 크레딧 충전. 충전 금액을 고른다 (1원 = 1크레딧, PaymentApiDocs) */
-export function CreditChargeScreenPhone({ onBack }: { onBack: () => void }) {
+export function CreditChargeScreenPhone({ onBack }: { onBack: () => void; onGoToLogin: () => void }) {
     const backLabel = '상점으로';
     const client = useApiClient();
     // 금액 버튼을 누를 때마다 새 주문(READY)을 만든다. 결제 인증을 시작하지 않은 주문은 서버 스케줄러가 만료시킨다

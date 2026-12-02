@@ -847,7 +847,7 @@ function AppContent() {
               <CreditChargeScreenPhone onBack={() => {
                 setActiveTab('campus');
                 setView({ mode: 'gameplay', schoolId: null, openShopOnArrival: true });
-              }} />
+              }} onGoToLogin={() => setViewMode('login')} />
             </div>
         ) : viewMode === 'member_support' ? (
             <div className={viewWrap}>
