@@ -5,6 +5,7 @@ import React from 'react';
 import { JSDOM } from 'jsdom';
 import { installDialogStub } from './helpers/dialogStub';
 import { stubMatchMedia } from './helpers/matchMedia';
+import { assertAbsent } from './helpers/domAssert';
 
 // 결제 인증을 마치고 토스가 돌려보낸 주소로 앱 전체를 띄운다 (준비 코드는 apiShopModal.test.ts와 같음)
 const assets = registerHooks({ load(url, context, nextLoad) {
@@ -120,4 +121,22 @@ test('결제 승인이 확인 중(202)이면 다시 확인 버튼을 보여 주�
     const checkedAt = calls.findIndex((call) => call.path === `/payments/${ORDER_ID}`);
     assert.ok(checkedAt >= 0 && calls.slice(checkedAt + 1).some((call) => call.path === '/users/me'));
   });
+});
+
+test('다시 확인한 결제가 실패(ABORTED)로 끝났으면 다시 확인 버튼을 없애고 충전되지 않았다고 알린다', async () => {
+  // given: 결제 승인은 202(확인 중), 서버 스케줄러가 토스에 조회해 만료로 확정했다 (TossPaymentsClient의 EXPIRED 기록)
+  dom.window.history.replaceState(null, '', `/?payment=success&paymentKey=${PAYMENT_KEY}&orderId=${ORDER_ID}&amount=5000&paymentType=NORMAL`);
+  mount({
+    '/payments/confirm': { status: 202, data: { orderId: ORDER_ID, status: 'IN_PROGRESS' } },
+    [`/payments/${ORDER_ID}`]: { data: { orderId: ORDER_ID, orderName: '크레딧 5,000', amount: 5000, status: 'ABORTED', method: null,
+      approvedAt: null, canceledAt: null, failCode: 'EXPIRED', failMessage: '토스 결제 만료' } },
+  });
+
+  // when
+  fireEvent.click(await screen.findByRole('button', { name: '결제 결과 다시 확인' }));
+
+  // then
+  const alert = await screen.findByRole('alert');
+  assert.equal(alert.textContent, '결제가 완료되지 않아 크레딧이 충전되지 않았습니다. 토스 결제 만료');
+  assertAbsent(screen.queryByRole('button', { name: '결제 결과 다시 확인' }));
 });
