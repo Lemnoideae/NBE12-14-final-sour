@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { extractCodeDigits } from '../src/utils/codeDigits';
 
 test('인증 코드 추출: 독립된 6자리 우선, 없으면 숫자를 모은다', () => {
@@ -25,5 +26,6 @@ test('프론트 소스에서 정규식 lookbehind를 사용하지 않는다', ()
       }
     }
   };
-  walk(new URL('../src', import.meta.url).pathname);
+  // URL.pathname은 한글·공백을 %XX로 인코딩된 채 돌려줘서, 그런 경로에서는 폴더를 못 찾는다. 파일 경로로 바꿔 쓴다
+  walk(fileURLToPath(new URL('../src', import.meta.url)));
 });
