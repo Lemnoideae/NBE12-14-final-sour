@@ -3,7 +3,7 @@ package com.back.nbe1214finalsour.domain.credit.service;
 import com.back.nbe1214finalsour.domain.credit.repository.CreditHistoryRepository;
 import com.back.nbe1214finalsour.domain.credit.repository.CreditWallet;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +20,8 @@ public class CreditHistoryService {
     // 잔액은 줄었는데 그 구매 내역은 목록에 없는 화면이 나온다
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public CreditHistoryResult getMyHistory(Long userId, int page, int size) {
-        return new CreditHistoryResult(Page.empty(), 0L);
+        return new CreditHistoryResult(
+                this.creditHistoryRepository.findPageByUserId(userId, PageRequest.of(page, size)),
+                this.creditWallet.findBalance(userId));
     }
 }
