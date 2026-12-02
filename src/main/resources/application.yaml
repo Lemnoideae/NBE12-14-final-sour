@@ -52,6 +52,9 @@ spring:
   jpa:
     # OSIV 비활성화
     open-in-view: false
+  autoconfigure:
+    # Redis 관측 비활성화
+    exclude: org.springframework.boot.data.redis.autoconfigure.observation.LettuceObservationAutoConfiguration
 
 # 인증 메일·문의 답변 메일 발신 주소 (VERIFICATION_MAIL_FROM). 없으면 spring.mail.username을 쓴다
 verification-mail:
