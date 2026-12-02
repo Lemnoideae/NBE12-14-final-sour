@@ -109,8 +109,10 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
               FROM payment
              WHERE status = 'IN_PROGRESS'
                AND updated_at < :before
+             ORDER BY updated_at
+             LIMIT :limit
             """, nativeQuery = true)
-    List<Payment> findInProgressUpdatedBefore(@Param("before") OffsetDateTime before);
+    List<Payment> findInProgressUpdatedBefore(@Param("before") OffsetDateTime before, @Param("limit")int limit);
 
     /**
      * 회원의 결제 주문을 생성 시각 최신순으로 한 페이지 가져온다 (결제 내역). 생성 시각이 같으면 id가 큰 것부터.
