@@ -19,7 +19,15 @@ const { createApiClient } = await import('../src/api/client');
 const { createQueryClient } = await import('../src/api/queryClient');
 const { CreditChargeScreenPhone } = await import('../src/components/CreditChargeScreenPhone');
 const clients: Array<ReturnType<typeof createQueryClient>> = [];
-afterEach(() => { cleanup(); for (const client of clients.splice(0)) client.clear(); });
+afterEach(() => {
+  cleanup();
+  for (const client of clients.splice(0)) {
+    // MutationCache.clear()는 주문 생성 요청 기록을 지우면서 5분짜리 정리 타이머를 남겨 node가 끝나지 않는다.
+    // destroy()로 타이머까지 끈다 (apiSignup.test.ts와 같은 방식)
+    for (const mutation of client.getMutationCache().getAll()) mutation.destroy();
+    client.clear();
+  }
+});
 after(() => { assets.deregister(); dom.window.close(); });
 
 const ORDER_ID = 'b6f1e2d3-8a7c-4b5e-9f0a-1c2d3e4f5a6b';

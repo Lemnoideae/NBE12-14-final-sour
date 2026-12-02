@@ -1,5 +1,7 @@
+import { useMutation } from '@tanstack/react-query';
 import { ChevronLeft } from 'lucide-react';
-import { CHARGE_AMOUNTS } from '../api/payments';
+import { useApiClient } from '../api/ApiProvider';
+import { CHARGE_AMOUNTS, createPaymentOrder } from '../api/payments';
 import { PhoneShell } from './PhoneShell';
 
 const BUTTON = 'pixel-plaque plaque-wood min-h-11 min-w-11 px-3 py-2 text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default';
@@ -7,6 +9,9 @@ const BUTTON = 'pixel-plaque plaque-wood min-h-11 min-w-11 px-3 py-2 text-xs fon
 /** 크레딧 충전. 충전 금액을 고른다 (1원 = 1크레딧, PaymentApiDocs) */
 export function CreditChargeScreenPhone({ onBack }: { onBack: () => void }) {
     const backLabel = '상점으로';
+    const client = useApiClient();
+    // 금액 버튼을 누를 때마다 새 주문(READY)을 만든다. 결제 인증을 시작하지 않은 주문은 서버 스케줄러가 만료시킨다
+    const order = useMutation({ mutationFn: (amount: number) => createPaymentOrder(client, amount) });
     return (
         <PhoneShell>
             <header className="bg-[#faecc7] border-b-2 border-[#261608] p-2 flex items-center gap-3 shrink-0 font-pixel text-[#261608]">
@@ -19,9 +24,11 @@ export function CreditChargeScreenPhone({ onBack }: { onBack: () => void }) {
                 <p className="text-xs mb-3">충전할 금액을 고르세요. 1원 = 1크레딧</p>
                 <div className="grid grid-cols-3 gap-2">
                     {CHARGE_AMOUNTS.map((amount) => (
-                        <button key={amount} type="button" className={BUTTON}>{amount.toLocaleString('ko-KR')}원</button>
+                        <button key={amount} type="button" className={BUTTON} disabled={order.isPending}
+                            onClick={() => order.mutate(amount)}>{amount.toLocaleString('ko-KR')}원</button>
                     ))}
                 </div>
+                {order.data && <p role="status" className="text-xs mt-3">{order.data.orderName} · {order.data.amount.toLocaleString('ko-KR')}원</p>}
             </section>
         </PhoneShell>
     );
