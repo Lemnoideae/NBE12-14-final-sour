@@ -19,7 +19,7 @@ for (const [key, value] of Object.entries({ window: dom.window, document: dom.wi
   Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 installDialogStub(dom.window);
 dom.window.HTMLElement.prototype.scrollIntoView = function () {};
-const { render, cleanup, waitFor } = await import('@testing-library/react');
+const { render, cleanup, waitFor, screen } = await import('@testing-library/react');
 const { default: App } = await import('../src/App');
 const { ApiProvider } = await import('../src/api/ApiProvider');
 const { createApiClient } = await import('../src/api/client');
@@ -79,4 +79,20 @@ test('결제 인증 성공 주소로 돌아오면 그 값으로 결제 승인을
   assert.deepEqual(calls.filter((call) => call.path === '/payments/confirm'), [{ path: '/payments/confirm', method: 'POST',
     body: JSON.stringify({ paymentKey: PAYMENT_KEY, orderId: ORDER_ID, amount: 5000 }) }]);
   assert.equal(dom.window.location.search, '');
+});
+
+test('결제 승인이 끝나면 충전한 크레딧과 보유 크레딧을 보여 주고 내 정보를 다시 불러온다', async () => {
+  // given: 결제 인증 성공 주소. 서버는 결제 승인 200(DONE, 5,000 충전, 보유 5,000)으로 응답한다
+  dom.window.history.replaceState(null, '', `/?payment=success&paymentKey=${PAYMENT_KEY}&orderId=${ORDER_ID}&amount=5000&paymentType=NORMAL`);
+
+  // when
+  const calls = mount();
+
+  // then: 상점 헤더의 보유 크레딧이 내 정보(/users/me)를 쓰므로, 결제 승인 뒤에 다시 불러와야 한다
+  assert.ok(await screen.findByText('5,000 크레딧을 충전했습니다.'));
+  assert.ok(screen.getByText('보유 크레딧 5,000'));
+  await waitFor(() => {
+    const confirmAt = calls.findIndex((call) => call.path === '/payments/confirm');
+    assert.ok(calls.slice(confirmAt + 1).some((call) => call.path === '/users/me'));
+  });
 });
