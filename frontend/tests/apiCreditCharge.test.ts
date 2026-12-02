@@ -133,7 +133,7 @@ test('주문을 만들면 그 주문 금액으로 결제위젯(결제수단·약
   ]);
 });
 
-test('결제하기를 누르면 주문번호를 저장하고 그 주문으로 토스 결제 인증을 시작한다', async () => {
+test('결제하기를 누르면 주문 생성 때 받은 주문번호를 failUrl에 담아 그 주문으로 토스 결제 인증을 시작한다', async () => {
   // given: 5,000원 주문을 만들어 결제위젯이 그려진 상태
   mount(() => ok({ orderId: ORDER_ID, orderName: '크레딧 5,000', amount: 5000 }, 201));
   fireEvent.click(screen.getByRole('button', { name: '5,000원' }));
@@ -141,9 +141,9 @@ test('결제하기를 누르면 주문번호를 저장하고 그 주문으로 �
   // when
   fireEvent.click(await screen.findByRole('button', { name: '5,000원 결제하기' }));
 
-  // then: 결제 인증으로 페이지를 떠나기 전에 orderId를 저장한다 (실패 기록 API는 failUrl이 아니라 이 값을 쓴다)
+  // then: 토스는 일부 에러에서 failUrl에 orderId를 주지 않으므로, 실패 기록에 쓸 주문번호를 우리가 failUrl에 넣는다. 따로 저장하지 않는다
   await waitFor(() => assert.equal(tossCalls.length, 6));
-  assert.equal(window.sessionStorage.getItem('sour.payment.orderId'), ORDER_ID);
   assert.deepEqual(tossCalls[5], ['requestPayment', { orderId: ORDER_ID, orderName: '크레딧 5,000',
-    successUrl: 'http://localhost/?payment=success', failUrl: 'http://localhost/?payment=fail' }]);
+    successUrl: 'http://localhost/?payment=success', failUrl: `http://localhost/?payment=fail&orderId=${ORDER_ID}` }]);
+  assert.equal(window.sessionStorage.length, 0);
 });
