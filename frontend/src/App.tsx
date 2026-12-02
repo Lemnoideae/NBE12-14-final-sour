@@ -54,6 +54,7 @@ import { AdminScreenPhone } from './components/AdminScreenPhone';
 import { ApiTestToolsNotice } from './components/AdminTestToolsPanel';
 import { DEMO_SCHOOL_NAMES, type DemoSchoolNameId } from './data/demoSchoolNames';
 import { PurchaseHistoryScreenPhone } from './components/PurchaseHistoryScreenPhone';
+import { CreditChargeScreenPhone } from './components/CreditChargeScreenPhone';
 import { CampusStatsSheet } from './components/CampusStatsSheet';
 import { useMySchoolRank } from './hooks/useMySchoolRank';
 import { MockGameProvider, useMockGame } from './hooks/useMockGame';
@@ -76,12 +77,12 @@ import { MOCK_TOOLS } from './utils/mockTools';
 import { Smartphone, Gamepad2, Layers, Trophy, ShoppingBag, MapPin, Image as ImageIcon, Compass, MessageSquare, BookOpen, Sparkles, Wrench } from 'lucide-react';
 
 /** Service flow screens (M5-D). Demo tools and design comparisons are left out of the 44px touch areas. */
-const SERVICE_VIEW_MODES = new Set<string>(['gameplay', 'signup', 'login', 'single_map', 'visiting', 'ranking', 'shop', 'alliance_apply', 'current_alliance', 'battle_apply', 'battle_status', 'support_guest', 'my_info', 'purchase_history', 'member_support', 'nickname', 'password', 'withdrawal', 'admin']);
+const SERVICE_VIEW_MODES = new Set<string>(['gameplay', 'signup', 'login', 'single_map', 'visiting', 'ranking', 'shop', 'alliance_apply', 'current_alliance', 'battle_apply', 'battle_status', 'support_guest', 'my_info', 'purchase_history', 'credit_charge', 'member_support', 'nickname', 'password', 'withdrawal', 'admin']);
 /** Sign-up: the backend in API mode (SCRUM-151), the mock onboarding otherwise. */
 const SignupScreen = selectByMode<React.FC<{ onGoToCampus: () => void; onGoToLogin?: () => void }>>({ api: ApiSignupPhone, mock: OnboardingPhone });
 type OtherView = AllianceScreen | 'ranking_screens' | 'our_guestbook_screens' | 'visiting_screens' | 'chat_screens' | 'single_map'
   | 'map_screens' | 'map_illustration' | 'ranking' | 'spritesheet' | 'onboarding' | 'signup' | 'login' | 'gameplay'
-  | 'support_guest' | 'my_info' | 'purchase_history' | 'member_support' | 'nickname' | 'password' | 'withdrawal' | 'admin';
+  | 'support_guest' | 'my_info' | 'purchase_history' | 'credit_charge' | 'member_support' | 'nickname' | 'password' | 'withdrawal' | 'admin';
 type GameView = ({ mode: 'visiting'; schoolId: SchoolId }
   | { mode: 'shop'; schoolId: SchoolId | null } // Retain the campus under the shop, irrespective of viewport.
   | { mode: OtherView; schoolId: null }) & { focusCenter?: boolean; allianceEntry?: AllianceEntry; openShopOnArrival?: boolean };
@@ -835,14 +836,21 @@ function AppContent() {
         ) : viewMode === 'withdrawal' ? (
           <div className={viewWrap}><WithdrawalScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} /></div>
         ) : viewMode === 'purchase_history' ? (
-          <div className={viewWrap}>
-            <PurchaseHistoryScreenPhone onBack={() => {
-              setActiveTab('campus');
-              setView({ mode: 'gameplay', schoolId: null, openShopOnArrival: true });
-            }} onGoToLogin={() => setViewMode('login')} />
-          </div>
+            <div className={viewWrap}>
+              <PurchaseHistoryScreenPhone onBack={() => {
+                setActiveTab('campus');
+                setView({ mode: 'gameplay', schoolId: null, openShopOnArrival: true });
+              }} onGoToLogin={() => setViewMode('login')} />
+            </div>
+        ) : viewMode === 'credit_charge' ? (
+            <div className={viewWrap}>
+              <CreditChargeScreenPhone onBack={() => {
+                setActiveTab('campus');
+                setView({ mode: 'gameplay', schoolId: null, openShopOnArrival: true });
+              }} />
+            </div>
         ) : viewMode === 'member_support' ? (
-          <div className={viewWrap}>
+            <div className={viewWrap}>
             <SupportMemberScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} />
           </div>
         ) : viewMode === 'admin' ? (
@@ -1020,7 +1028,8 @@ function AppContent() {
         {API_MODE === 'api' && shopOpen && <BottomSheetDialog label="캠퍼스 잡화점" onClose={closeShop}
           placement={gameLayout === 'wide' ? 'center' : 'sheet'} restoreFocus={() => findShopNavButton() ?? centerMain.current}>
           <ShopScreenPhone embedded onNavigateTab={navigateTab} onConfirmationChange={setPurchaseConfirming}
-            onOpenPurchaseHistory={() => setView({ mode: 'purchase_history', schoolId: null })} />
+            onOpenPurchaseHistory={() => setView({ mode: 'purchase_history', schoolId: null })}
+            onOpenCreditCharge={() => setView({ mode: 'credit_charge', schoolId: null })} />
         </BottomSheetDialog>}
         {/* SCRUM-121: one bot check for every screen that sends my campus clicks. */}
         {API_MODE === 'mock' && game.botCheckOpen && <BotCheckDialog onVerified={game.completeBotCheck} onClose={game.closeBotCheck} />}

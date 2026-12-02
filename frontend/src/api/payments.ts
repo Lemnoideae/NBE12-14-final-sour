@@ -5,6 +5,9 @@ import type { ApiClient } from './client';
 /** PaymentStatus.java */
 export type PaymentStatus = 'READY' | 'IN_PROGRESS' | 'DONE' | 'ABORTED' | 'EXPIRED' | 'CANCELED';
 
+/** ChargeAmount.java. 이 금액으로만 주문할 수 있다 (그 밖은 400 PAY_INVALID_AMOUNT). 1원 = 1크레딧 */
+export const CHARGE_AMOUNTS = [2500, 5000, 10000] as const;
+
 /** PaymentOrderResponse.java. 결제 인증을 시작할 때 토스 SDK requestPayment에 그대로 넘긴다 */
 export interface PaymentOrder {
     orderId: string;

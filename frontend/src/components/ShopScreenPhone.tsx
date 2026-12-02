@@ -14,6 +14,7 @@ interface ShopScreenPhoneProps {
   embedded?: boolean;
   onConfirmationChange?: (confirming: boolean) => void;
   onOpenPurchaseHistory?: () => void;
+  onOpenCreditCharge?: () => void;
   onNavigateTab: (tab: NavTab) => void;
 }
 
@@ -37,6 +38,10 @@ export function ShopScreenPhone(props: ShopScreenPhoneProps) {
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <p className="inline-flex items-center gap-1 border-2 border-[#261608] bg-[#fdf5df] px-2 py-1 text-xs font-bold text-[#261608]"><Award aria-hidden="true" className="size-4 shrink-0" />보유 기여도 {shop.balance?.toLocaleString('ko-KR') ?? '—'}점</p>
           <p className="inline-flex items-center gap-1 border-2 border-[#261608] bg-[#fdf5df] px-2 py-1 text-xs font-bold text-[#261608]"><Coins aria-hidden="true" className="size-4 shrink-0" />보유 크레딧 {shop.creditBalance?.toLocaleString('ko-KR') ?? '—'}</p>
+          {props.onOpenCreditCharge && <button type="button" onClick={props.onOpenCreditCharge}
+                                               className="pixel-plaque plaque-parchment min-h-11 min-w-11 px-3 py-2 inline-flex items-center gap-1 text-xs font-bold cursor-pointer">
+            <Coins aria-hidden="true" className="size-4 shrink-0" />크레딧 충전
+          </button>}
           {props.onOpenPurchaseHistory && <button type="button" onClick={props.onOpenPurchaseHistory}
             className="pixel-plaque plaque-parchment min-h-11 min-w-11 px-3 py-2 inline-flex items-center gap-1 text-xs font-bold cursor-pointer">
             <ReceiptText aria-hidden="true" className="size-4 shrink-0" />구매 내역
