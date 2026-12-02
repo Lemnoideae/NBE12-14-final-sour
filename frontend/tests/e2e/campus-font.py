@@ -1,4 +1,4 @@
-"""Check campus layout bounds with fixed API responses."""
+"""Check visible campus text fonts in API mode; side panels are reported separately."""
 import importlib.util
 import json
 from datetime import UTC, datetime, timedelta
@@ -41,6 +41,32 @@ def fixture(ally):
     return handle
 
 
+# Intentional school-score numerals are the sole exception: .font-press-start.
+SCAN = '''() => {
+  const campus = [], side = [], exceptions = [];
+  for (const e of document.querySelectorAll('[data-desktop-game] *, [data-game-workspace] * , #campus-profile *')) {
+    if (e.closest('svg, [inert]') || !e.checkVisibility({checkOpacity:true, checkVisibilityCSS:true})) continue;
+    const text = [...e.childNodes].filter(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim()).map(n => n.textContent.trim()).join(' ');
+    if (!text) continue;
+    const r = e.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0 || r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) continue;
+    let clipped = false;
+    for (let p = e.parentElement; p; p = p.parentElement) {
+      const s = getComputedStyle(p), b = p.getBoundingClientRect();
+      if ((/(hidden|clip|auto|scroll)/.test(s.overflowY) && (r.bottom <= b.top || r.top >= b.bottom)) ||
+          (/(hidden|clip|auto|scroll)/.test(s.overflowX) && (r.right <= b.left || r.left >= b.right))) { clipped = true; break; }
+    }
+    if (clipped) continue;
+    const font = getComputedStyle(e).fontFamily;
+    const row = {text: text.slice(0, 80), cls: String(e.className), font};
+    if (e.closest('.font-press-start')) { exceptions.push(row); continue; }
+    if (/^['\"]?Maplestory(?:['\"]|,|$)/i.test(font)) continue;
+    (e.closest('.game-workspace-side') ? side : campus).push(row);
+  }
+  return {campus, side, exceptions};
+}'''
+
+
 def open_visit(page, desktop):
     if not desktop:
         nav.open_route(page, '방문')
@@ -73,6 +99,7 @@ def check_horizontal_layout(page, mode, collapsed):
     assert all(w['scrollWidth'] <= w['clientWidth'] for w in state['wrappers']), state
 
 
+failures = []
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path='/usr/bin/chromium')
     for width, height in [(320, 568), (360, 740), (393, 660)]:
@@ -89,22 +116,55 @@ with sync_playwright() as p:
                 if not collapsed and ((mode == 'mine' and width in (320, 393)) or (mode == 'attack' and width == 320)):
                     page.screenshot(path=str(OUT / f'{width}-{mode}-expanded-fix1.png'))
                 page.close()
-    for mode in ('mine', 'attack', 'assist'):
-        page = browser.new_page(viewport={'width': 1440, 'height': 900}, reduced_motion='reduce')
+    for width, height, mode, collapsed in [
+        (393, 660, 'mine', False), (393, 660, 'mine', True),
+        (393, 660, 'attack', False), (393, 660, 'attack', True),
+        (393, 660, 'assist', False), (393, 660, 'assist', True),
+        (1440, 900, 'mine', False), (1440, 900, 'attack', False), (1440, 900, 'assist', False),
+        (320, 568, 'mine', False), (320, 568, 'mine', True),
+        (320, 568, 'attack', True), (320, 568, 'assist', True),
+    ]:
+        desktop = width == 1440
+        page = browser.new_page(viewport={'width': width, 'height': height}, has_touch=not desktop, is_mobile=not desktop, reduced_motion='reduce')
         page.route('**/api/v1/**', fixture(mode == 'assist'))
         page.goto('http://127.0.0.1:3320/', wait_until='networkidle')
+        expect(page.get_by_test_id('match-score-band').first).to_be_visible()
         if mode != 'mine':
-            open_visit(page, True)
+            open_visit(page, desktop)
+            expect(page.get_by_role('button', name=f'서울대학교 캠퍼스 {"지원" if mode == "assist" else "공격"}')).to_be_visible()
+        if collapsed:
+            page.get_by_role('button', name='넓게 보기').click()
+            expect(page.get_by_role('button', name='원래대로')).to_be_visible()
+            hud = page.locator('.campus-compact-hud')
+            metrics = hud.evaluate('''e => {
+              const name = e.querySelector('[title]'), range = document.createRange();
+              range.setStart(name.firstChild, 0); range.setEnd(name.firstChild, 4);
+              const word = range.getBoundingClientRect(), box = name.getBoundingClientRect();
+              const children = [...e.children].filter(x => x.getClientRects().length).map(x => x.getBoundingClientRect());
+              return {wordRight: word.right, nameRight: box.right, rowTops: children.map(r => r.top), rankVisible: !!e.querySelector('.campus-compact-rank').getClientRects().length};
+            }''')
+            assert metrics['wordRight'] <= metrics['nameRight'] + 0.5, metrics
+            assert max(metrics['rowTops']) - min(metrics['rowTops']) < 20, metrics
+            if width == 320:
+                assert not metrics['rankVisible'], metrics
+            print(json.dumps({'hud': f'{width}-{mode}', **metrics}, ensure_ascii=False), flush=True)
         page.wait_for_timeout(400)
-        layout = '''() => Object.fromEntries(['.game-top-bar', '.game-workspace-side', '.game-workspace-center', '[data-campus-stage]', 'nav'].map(s => {
-          const e = document.querySelector(s), r = e?.getBoundingClientRect();
-          return [s, r && [r.x, r.y, r.width, r.height]];
-        }))'''
-        current = page.evaluate(layout)
-        override = page.add_style_tag(content='.campus-collapse { grid-template-columns: none !important; }')
-        baseline = page.evaluate(layout)
-        override.evaluate('e => e.remove()')
-        print(json.dumps({'desktopLayout': mode, 'before': baseline, 'after': current}, ensure_ascii=False), flush=True)
-        assert current == baseline, (current, baseline)
+        if desktop:
+            layout = '''() => Object.fromEntries(['.game-top-bar', '.game-workspace-side', '.game-workspace-center', '[data-campus-stage]', 'nav'].map(s => {
+              const e = document.querySelector(s), r = e?.getBoundingClientRect();
+              return [s, r && [r.x, r.y, r.width, r.height]];
+            }))'''
+            current = page.evaluate(layout)
+            override = page.add_style_tag(content='.campus-collapse { grid-template-columns: none !important; }')
+            baseline = page.evaluate(layout)
+            override.evaluate('e => e.remove()')
+            print(json.dumps({'desktopLayout': mode, 'before': baseline, 'after': current}, ensure_ascii=False), flush=True)
+            assert current == baseline, (current, baseline)
+        report = page.evaluate(SCAN)
+        label = f'{width}-{mode}-{"collapsed" if collapsed else "expanded"}'
+        print(json.dumps({'case': label, **report}, ensure_ascii=False), flush=True)
+        failures.extend((label, row) for row in report['campus'])
+        page.screenshot(path=str(OUT / f'{label}.png'))
         page.close()
     browser.close()
+assert not failures, f'non-Maplestory campus text: {failures}'

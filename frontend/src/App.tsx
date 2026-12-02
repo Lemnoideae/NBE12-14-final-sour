@@ -161,7 +161,7 @@ function AppContent() {
   );
   const controls = `campus-profile campus-hud campus-bubble${visitingCampus ? '' : ' campus-chat'}`;
   const campusExpandAction = !wideCampus && !campusWideApplied && campusHasRoom
-    ? <button ref={expandButton} type="button" aria-expanded="true" aria-controls={controls} onClick={() => changeCampusWide(true)} className="absolute right-0 top-1/2 -translate-y-1/2 z-30 min-w-11 min-h-11 flex items-center justify-center gap-1 text-xs font-bold bg-[#fdf5df] border-2 border-[#261608]"><Maximize2 size={16} aria-hidden="true" />넓게 보기</button>
+    ? <button ref={expandButton} type="button" aria-expanded="true" aria-controls={controls} onClick={() => changeCampusWide(true)} className="absolute right-0 top-1/2 -translate-y-1/2 z-30 min-w-11 min-h-11 flex items-center justify-center gap-1 font-pixel text-xs font-bold bg-[#fdf5df] border-2 border-[#261608]"><Maximize2 size={16} aria-hidden="true" />넓게 보기</button>
     : undefined;
   const setLibraryActive = campusClicks.library?.setActive;
   useLayoutEffect(() => {
