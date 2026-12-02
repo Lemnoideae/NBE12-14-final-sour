@@ -44,8 +44,8 @@ export interface AllianceApplication {
 export type AllianceMatchStatus = 'REQUESTED' | 'SCHEDULED' | 'IN_PROGRESS' | 'FINISHED' | 'CANCELED';
 
 /**
- * AllianceMatchResponse. A requested, B received. `aScore`/`bScore` stay 0 in the database until settlement writes the
- * final scores, so they mean something only once the match has FINISHED.
+ * AllianceMatchResponse. A requested, B received. In-progress scores are flushed to the database approximately
+ * every minute; final scores are written at settlement.
  */
 export interface AllianceMatch {
   id: number;
@@ -428,16 +428,17 @@ export function useRefetchOnReveal(visible: boolean, refetch: (options: { cancel
 
 const matchMayChange = (status: AllianceMatchStatus | undefined) => status === 'REQUESTED' || status === 'IN_PROGRESS' || status === 'SCHEDULED';
 
-export function useAllianceMatch(userId: number, matchId: number, visible: boolean) {
+export function useAllianceMatch(userId: number, matchId: number, visible: boolean, enabled = true) {
   const client = useApiClient();
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: allianceKeys.match(userId, matchId),
     queryFn: ({ signal }) => getMatch(client, matchId, signal),
+    enabled,
     staleTime: 0,
-    refetchInterval: (query) => visible && matchMayChange(query.state.data?.status) ? MATCH_REFRESH_MS : false,
+    refetchInterval: (query) => visible && enabled && (query.state.status === 'error' || matchMayChange(query.state.data?.status)) ? MATCH_REFRESH_MS : false,
   });
-  useRefetchOnReveal(visible, query.refetch);
+  useRefetchOnReveal(visible && enabled, query.refetch);
   const status = query.data?.status;
   const a = query.data?.allianceAId;
   const b = query.data?.allianceBId;

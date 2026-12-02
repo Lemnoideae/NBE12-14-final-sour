@@ -117,7 +117,7 @@ function mount({ create, detail, mine, apply, decide, matchRequest, match, match
   apply?: (allianceId: number) => Response | Promise<Response>; decide?: (applicationId: number, decision: string) => Response;
   matchRequest?: (allianceId: number, body: unknown) => Response; match?: (matchId: number) => Response;
   matchDecision?: (matchId: number, decision: string) => Response;
-  list?: (url: URL) => Response | undefined;
+  list?: (url: URL) => Response | Promise<Response> | undefined;
   invitationsEnabled?: boolean; decideInvitation?: (id: number, decision: string) => Response | Promise<Response>;
   store?: ReturnType<typeof fakeStorage>;
 } = {}) {
@@ -210,6 +210,131 @@ const field = (detail: HTMLElement, term: string) => {
   return terms.find((dt) => dt.textContent === term)?.nextElementSibling?.textContent;
 };
 
+for (const mode of ['active', 'scheduled', 'incoming', 'empty', 'error'] as const) {
+  test(`대결 현황 ${mode} 우선순위·기본 버튼·이동`, async () => {
+    const status = mode === 'active' ? 'IN_PROGRESS' : mode === 'scheduled' ? 'SCHEDULED' : 'REQUESTED';
+    const data = matchOf(50, { status, ...(mode === 'incoming' ? { allianceAId: 8, allianceBId: 7 } : {}), startedAt: '2026-11-19T11:00:00+09:00', endedAt: '2026-11-19T15:00:00+09:00', scheduledStartAt: '2026-11-19T13:00:00+09:00', aScore: 1234, bScore: 987 });
+    const row = { ...data, opponent: { id: 8, name: '상대 연합' }, direction: 'INCOMING', myScore: null, opponentScore: null, result: null };
+    mount({ mine: () => ok(alliance(7)), match: () => ok(data), list(url) {
+      if (!url.pathname.endsWith('/7/matches')) return;
+      if (mode === 'error') return fail(403, 'DENIED');
+      const selected = mode !== 'empty' && url.searchParams.get('status') === status && (mode !== 'incoming' || url.searchParams.get('direction') === 'INCOMING');
+      return ok({ items: selected ? [row] : [], nextCursor: mode === 'incoming' && selected ? 50 : null });
+    } });
+    await openAllianceTab('대결');
+    const board = screen.getByRole('region', { name: '대결 현황' });
+    const menu = screen.getByRole('tablist', { name: '대결 메뉴' });
+    if (mode === 'error') {
+      await within(board).findByText('현황을 불러오지 못했어요.');
+      assert.equal(within(menu).getByRole('tab', { name: '진행·예정' }).getAttribute('aria-selected'), 'true');
+      within(board).getByRole('button', { name: '다시 시도' });
+      return;
+    }
+    const label = mode === 'active' ? /우리 연합 7 1,234 : 987 상대 상대 연합/ : mode === 'scheduled' ? /상대 연합 대결 시작까지 1시간 0분/ : mode === 'incoming' ? /수락 대기 1건 이상/ : /새 대결 신청/;
+    const action = await within(board).findByRole('button', { name: label });
+    const expected = mode === 'incoming' ? '신청 현황' : mode === 'empty' ? '새 신청' : '진행·예정';
+    await waitFor(() => assert.equal(within(menu).getByRole('tab', { name: expected }).getAttribute('aria-selected'), 'true'));
+    fireEvent.click(action);
+    assert.equal(within(menu).getByRole('tab', { name: expected }).getAttribute('aria-selected'), 'true');
+    if (mode === 'active' || mode === 'scheduled') await screen.findByRole('article', { name: '대결 #50' });
+    if (mode === 'incoming') { fireEvent.click(await screen.findByRole('button', { name: '상대 연합 대결 #50 상세 보기' })); await screen.findByRole('button', { name: '수락' }); }
+  });
+}
+
+test('진행 중 대결은 예약과 신청보다 우선하고 종료 시각 이후 정산 대기다', async () => {
+  const data = matchOf(50, { status: 'IN_PROGRESS', endedAt: '2026-11-19T02:00:00Z', aScore: 4, bScore: 9 });
+  const row = { ...data, opponent: { id: 8, name: '상대 연합' }, direction: 'INCOMING', myScore: null, opponentScore: null, result: null };
+  mount({ mine: () => ok(alliance(7)), match: () => ok(data), list(url) {
+    if (!url.pathname.endsWith('/7/matches')) return;
+    return ok({ items: [{ ...row, status: url.searchParams.get('status') }], nextCursor: null });
+  } });
+  await openAllianceTab('대결');
+  const board = screen.getByRole('region', { name: '대결 현황' });
+  await within(board).findByText('정산 대기 중');
+  assertAbsent(within(board).queryByText(/수락 대기/));
+  assertAbsent(within(board).queryByText(/대결 시작까지/));
+});
+
+test('연합 소속 대결 메뉴의 이력에서 종료 대결 상세를 연다', async () => {
+  const ended = matchOf(50, { status: 'FINISHED', aScore: 23, bScore: 12, winnerAllianceId: 7 });
+  mount({ mine: () => ok(alliance(7)), match: () => ok(ended), list(url) {
+    if (url.searchParams.get('scope') === 'MEMBERSHIP_HISTORY') return ok({ items: [{ ...alliance(7), memberCount: 2 }], nextCursor: null });
+    if (url.pathname.endsWith('/7/matches') && url.searchParams.get('status') === 'FINISHED') return ok({ items: [{ ...ended, opponent: { id: 8, name: '상대 연합' }, direction: 'OUTGOING', myScore: 23, opponentScore: 12, result: 'WIN' }], nextCursor: null });
+    return undefined;
+  } });
+  await openAllianceTab('대결');
+  fireEvent.click(within(screen.getByRole('tablist', { name: '대결 메뉴' })).getByRole('tab', { name: '이력' }));
+  fireEvent.click(await screen.findByRole('button', { name: '연합 7 종료 대결 보기' }));
+  fireEvent.click(await screen.findByRole('button', { name: '상대 연합 대결 #50 상세 보기' }));
+  const card = await screen.findByRole('article', { name: '대결 #50' });
+  await waitFor(() => assert.equal(field(card, '점수'), '23 : 12'));
+});
+
+test('끝난 신청은 펼치기 전 조회하지 않고 펼친 뒤 폴링하지 않는다', async (t) => {
+  const advance = mockQueryPolling(t);
+  let canceled = 0;
+  mount({ mine: () => ok(alliance(7)), list(url) {
+    if (url.pathname.endsWith('/7/matches') && url.searchParams.get('status') === 'CANCELED') canceled++;
+    return undefined;
+  } });
+  await openAllianceTab('대결');
+  fireEvent.click(within(screen.getByRole('tablist', { name: '대결 메뉴' })).getByRole('tab', { name: '신청 현황' }));
+  await act(async () => { advance(15_000); });
+  assert.equal(canceled, 0);
+  const details = screen.getByText('끝난 신청(취소·거절·만료)').closest('details');
+  assert.ok(details);
+  details.open = true;
+  fireEvent(details, new dom.window.Event('toggle'));
+  await waitFor(() => assert.equal(canceled, 1));
+  await act(async () => { advance(30_000); });
+  assert.equal(canceled, 1);
+});
+
+test('숨긴 신청 현황 패널의 보낸 신청 목록은 폴링하지 않는다', async (t) => {
+  const advance = mockQueryPolling(t);
+  let outgoing = 0;
+  mount({ mine: () => ok(alliance(7)), list(url) {
+    if (url.pathname.endsWith('/7/matches') && url.searchParams.get('direction') === 'OUTGOING') outgoing++;
+    return undefined;
+  } });
+  await openAllianceTab('대결');
+  const menu = screen.getByRole('tablist', { name: '대결 메뉴' });
+  fireEvent.click(within(menu).getByRole('tab', { name: '신청 현황' }));
+  await waitFor(() => assert.equal(outgoing, 1));
+  await act(async () => { advance(15_000); });
+  await waitFor(() => assert.equal(outgoing, 2));
+  fireEvent.click(within(menu).getByRole('tab', { name: '이력' }));
+  await act(async () => { advance(30_000); });
+  assert.equal(outgoing, 2);
+});
+
+test('현황 조회가 늦어도 사용자가 먼저 선택한 패널은 바뀌지 않는다', async () => {
+  let release: (value: Response) => void = () => {};
+  const deferred = new Promise<Response>((resolve) => { release = resolve; });
+  mount({ mine: () => ok(alliance(7)), list: (url) => url.pathname.endsWith('/7/matches') ? deferred.then((response) => response.clone()) : undefined });
+  await openAllianceTab('대결');
+  const menu = screen.getByRole('tablist', { name: '대결 메뉴' });
+  assert.equal(within(menu).getByRole('tab', { name: '진행·예정' }).getAttribute('aria-selected'), 'true');
+  fireEvent.click(within(menu).getByRole('tab', { name: '이력' }));
+  await act(async () => release(ok({ items: [], nextCursor: null })));
+  await screen.findByText('진행 중인 대결이 없어요');
+  assert.equal(within(menu).getByRole('tab', { name: '이력' }).getAttribute('aria-selected'), 'true');
+});
+
+test('대결 메뉴는 네 패널 중 하나만 표시한다', async () => {
+  mount({ mine: () => ok(alliance(7)) });
+  await openAllianceTab('대결');
+  const menu = await screen.findByRole('tablist', { name: '대결 메뉴' });
+  assert.deepEqual(within(menu).getAllByRole('tab').map((tab) => tab.textContent), ['진행·예정', '신청 현황', '새 신청', '이력']);
+  for (const [name, expected] of [['진행·예정', '진행 중이거나 예정된 대결이 없어요'], ['신청 현황', '받은 대결 신청'], ['새 신청', '대결 신청'], ['이력', '이전 연합 대결 이력']] as const) {
+    fireEvent.click(within(menu).getByRole('tab', { name }));
+    const panel = screen.getByRole('tabpanel', { name });
+    assert.equal(screen.getAllByRole('tabpanel', { name: /진행·예정|신청 현황|새 신청|이력/ }).length, 1);
+    await waitFor(() => assert.ok(within(panel).queryByText(expected) || within(panel).queryByRole('form', { name: expected })));
+    if (name === '진행·예정') assertAbsent(within(panel).queryByText('표시할 대결이 없어요.'));
+  }
+});
+
 test('깨끗한 저장소에서도 서버가 반환한 내 연합을 상세 추가 요청 없이 표시한다', async () => {
   const f = mount({ mine: () => ok(alliance(12, { status: 'IN_MATCH', totalScore: 98765 })) });
   const detail = await screen.findByRole('article', { name: '연합 #12' });
@@ -224,7 +349,7 @@ test('연합 상단 탭은 한 패널만 표시하고, 키보드로 탭에 포�
   const f = mount({ mine: () => ok(alliance(7)) });
   const menu = await screen.findByRole('tablist', { name: '연합 메뉴' });
   const tabs = within(menu).getAllByRole('tab');
-  assert.deepEqual(tabs.map((tab) => tab.textContent), ['우리 연합', '가입 신청', '대결', '연합 찾기', '대결 이력']);
+  assert.deepEqual(tabs.map((tab) => tab.textContent), ['우리 연합', '가입 신청', '대결', '연합 찾기']);
   const icons = tabs.map((tab) => tab.querySelector('svg[aria-hidden="true"] path')?.getAttribute('d'));
   assert.ok(icons.every(Boolean) && new Set(icons).size === tabs.length, '각 탭에 이름과 분리된 고유 아이콘을 표시한다');
   const overview = within(menu).getByRole('tab', { name: '우리 연합', selected: true });
@@ -262,25 +387,28 @@ test('가입 신청과 대결은 선택된 탭만 폴링하고, 다시 열면 �
   await tick();
   assert.deepEqual(reads(), [2, 2, 0, 0], '열린 가입 신청 탭은 받은 신청과 보낸 신청을 폴링한다');
 
-  const matches = await openAllianceTab('대결');
-  await within(matches).findByText('표시할 대결이 없어요.');
-  const card = await within(matches).findByRole('article', { name: '대결 #50' });
+  await openAllianceTab('대결');
+  const card = await matchCard();
   const status = await within(card).findByTestId('match-status');
   assert.equal(status.textContent, '수락 대기');
   await openAllianceTab('우리 연합');
   current = { ...current, status: 'IN_PROGRESS' };
   await tick();
-  assert.deepEqual(reads(), [2, 2, 1, 1], '숨겨진 탭에서는 신청 목록, 대결 목록, 대결 상세를 폴링하지 않는다');
+  const hiddenReads = reads();
+  await tick();
+  assert.deepEqual(reads(), hiddenReads, '숨겨진 탭에서는 신청 목록, 대결 목록, 대결 상세를 폴링하지 않는다');
 
   const reopened = await openAllianceTab('대결');
   assertSameNode(within(reopened).getByRole('article', { name: '대결 #50' }), card);
   await waitFor(() => assert.equal(status.textContent, '진행 중'));
-  assert.deepEqual(reads(), [2, 2, 2, 2], '대결 탭을 다시 열면 목록과 상세를 즉시 갱신한다');
+  const reopenedReads = reads();
+  assert.ok(reopenedReads[2] > hiddenReads[2] && reopenedReads[3] > hiddenReads[3], '대결 탭을 다시 열면 목록과 상세를 즉시 갱신한다');
   await tick();
-  assert.deepEqual(reads(), [2, 2, 3, 3], '대결 탭이 열려 있는 동안에는 목록과 상세 폴링을 재개한다');
+  const polledReads = reads();
+  assert.ok(polledReads[2] > reopenedReads[2] && polledReads[3] > reopenedReads[3], '대결 탭이 열려 있는 동안에는 목록과 상세 폴링을 재개한다');
 
   await openAllianceTab('가입 신청');
-  await waitFor(() => assert.deepEqual(reads(), [3, 3, 3, 3], '가입 신청을 다시 열면 두 목록을 즉시 갱신한다'));
+  await waitFor(() => { const currentReads = reads(); assert.ok(currentReads[0] > polledReads[0] && currentReads[1] > polledReads[1]); });
 });
 
 test('현재 소속이 없어도 이력 탭에서 과거 소속의 종료 대결만 조회하고 탭 전환 후 상세를 유지한다', async () => {
@@ -299,7 +427,7 @@ test('현재 소속이 없어도 이력 탭에서 과거 소속의 종료 대결
   } });
   await screen.findByRole('form', { name: '연합 만들기' });
   assert.deepEqual(historyReads, []);
-  const panel = await openAllianceTab('대결 이력');
+  const panel = await openAllianceTab('대결');
   fireEvent.click(await within(panel).findByRole('button', { name: '이전 연합 종료 대결 보기' }));
   fireEvent.click(await within(panel).findByRole('button', { name: '상대 연합 대결 #50 상세 보기' }));
   const card = await within(panel).findByRole('article');
@@ -307,7 +435,7 @@ test('현재 소속이 없어도 이력 탭에서 과거 소속의 종료 대결
   assert.deepEqual(historyReads, ['/api/v1/alliances', '/api/v1/alliances/7/matches']);
   await openAllianceTab('우리 연합');
   assertAbsent(screen.queryByRole('article'));
-  assertSameNode(within(await openAllianceTab('대결 이력')).getByRole('article'), card);
+  assertSameNode(within(await openAllianceTab('대결')).getByRole('article'), card);
 });
 
 test('연합을 만들면 다듬은 이름과 기간을 보내고 서버 소속을 다시 조회한다', async () => {
@@ -475,7 +603,7 @@ test('브라우저 저장소를 쓸 수 없어도 만든 연합을 보인다', a
 test('배포 플래그가 꺼져 있으면 초대 탭을 노출하거나 조회하지 않는다', async () => {
   const f = mount();
   await screen.findByRole('form', { name: '연합 만들기' });
-  assert.deepEqual(screen.getAllByRole('tab').map((tab) => tab.textContent), ['우리 연합', '가입 신청', '대결', '연합 찾기', '대결 이력']);
+  assert.deepEqual(screen.getAllByRole('tab').map((tab) => tab.textContent), ['우리 연합', '가입 신청', '대결', '연합 찾기']);
   assertAbsent(screen.queryByRole('tab', { name: '연합 초대' }));
   assertAbsent(screen.queryByRole('heading', { name: '연합 초대' }));
   assert.deepEqual(f.calls.filter(({ route }) => route.includes('/invitations')), []);
@@ -497,7 +625,7 @@ test('초대 내역을 구분하고, 받은 초대를 확인한 뒤 한 번만 �
   } });
   assert.deepEqual(f.routes('GET /api/v1/alliances/invitations'), []);
   await screen.findByRole('tab', { name: '우리 연합' });
-  assert.deepEqual(screen.getAllByRole('tab').map((tab) => tab.textContent), ['우리 연합', '가입 신청', '대결', '연합 찾기', '대결 이력']);
+  assert.deepEqual(screen.getAllByRole('tab').map((tab) => tab.textContent), ['우리 연합', '가입 신청', '대결', '연합 찾기']);
   assertAbsent(screen.queryByRole('tab', { name: '연합 초대' }));
   const panel = within(await openAllianceTab('우리 연합'));
   panel.getByRole('heading', { name: '연합 초대', level: 3 });
@@ -730,9 +858,18 @@ test('보낸 신청의 연합이 없어지면(404) 신청 기억을 지운다. �
   assert.equal(createSentApplicationMemory(() => fakeStorage({ 'sour.alliance.application.v1:5': 'not json' }).storage).get(5), null);
 });
 
-const matchCard = async () => within(await openAllianceTab('대결')).findByTestId('match-card');
+const matchCard = async () => {
+  await openAllianceTab('대결');
+  const menu = await screen.findByRole('tablist', { name: '대결 메뉴' });
+  await waitFor(() => assertAbsent(within(screen.getByRole('region', { name: '대결 현황' })).queryByText('확인 중')));
+  if (!screen.queryByTestId('match-card')) fireEvent.click(within(menu).getByRole('tab', { name: '진행·예정' }));
+  return screen.findByTestId('match-card');
+};
 const lookupMatch = async (id: number) => {
-  const form = await within(await openAllianceTab('대결')).findByRole('form', { name: '대결 번호로 찾기' });
+  await openAllianceTab('대결');
+  fireEvent.click(within(await screen.findByRole('tablist', { name: '대결 메뉴' })).getByRole('tab', { name: '신청 현황' }));
+  fireEvent.click(screen.getByText('번호로 찾기'));
+  const form = await screen.findByRole('form', { name: '대결 번호로 찾기' });
   fireEvent.change(within(form).getByLabelText('대결 번호로 찾기'), { target: { value: String(id) } });
   fireEvent.click(within(form).getByRole('button', { name: '찾기' }));
 };
@@ -744,7 +881,7 @@ const confirmMatch = (card: HTMLElement, label: string) => {
 test('우리 연합에서 상대 연합에 대결을 신청하면 본문을 보내고, 대결 번호를 알리며 수락 대기 카드를 보인다', async () => {
   const f = mount({ mine: () => ok(alliance(7)) });
   const form = await openMatchRequest();
-  await screen.findByText('표시할 대결이 없어요.');
+  screen.getByText('진행 중인 대결이 없어요');
   const submit = () => fireEvent.click(within(form).getByRole('button', { name: '대결 신청하기' }));
   submit();
   assert.equal(within(form).getByRole('alert').textContent, '상대 연합 ID를 입력해 주세요.');
@@ -758,10 +895,14 @@ test('우리 연합에서 상대 연합에 대결을 신청하면 본문을 보�
 
   const card = await matchCard();
   screen.getByText('대결 신청 #50을(를) 보냈어요.');
+  fireEvent.click(within(screen.getByRole('tablist', { name: '대결 메뉴' })).getByRole('tab', { name: '진행·예정' }));
+  assertAbsent(screen.queryByText('대결 신청 #50을(를) 보냈어요.'));
+  fireEvent.click(within(screen.getByRole('tablist', { name: '대결 메뉴' })).getByRole('tab', { name: '신청 현황' }));
+  const reopenedCard = await screen.findByTestId('match-card');
   assert.deepEqual(f.calls.filter(({ route }) => route === 'POST /api/v1/alliances/7/matches').map(({ body }) => body), [{ opponentAllianceId: 8, durationHours: 3 }]);
-  assert.equal(f.store.data.get('sour.alliance.match.v1:5'), '50');
-  assert.equal((within(form).getByLabelText('상대 연합 ID') as HTMLInputElement).value, '', '보낸 뒤 상대 ID를 지운다');
-  assert.equal(within(card).getByTestId('match-status').textContent, '수락 대기');
+  assert.equal(f.store.data.has('sour.alliance.match.v1:5'), false, '신청 현황 선택은 기억하지 않는다');
+  assertAbsent(screen.queryByRole('form', { name: '대결 신청' }));
+  assert.equal(within(reopenedCard).getByTestId('match-status').textContent, '수락 대기');
   await waitFor(() => assert.equal(field(card, '신청한 연합'), '연합 7 #7 (우리)'));
   await waitFor(() => assert.equal(field(card, '받은 연합'), '연합 8 #8'));
   assert.equal(field(card, '대결 시간'), '3시간');
@@ -843,7 +984,7 @@ test('받은 연합은 대결 번호로 찾아 확인 뒤 수락하고, 진행 �
   await lookupMatch(50);
   const card = await matchCard();
   await waitFor(() => assert.equal(field(card, '받은 연합'), '연합 8 #8 (우리)'));
-  assert.equal(f.store.data.get('sour.alliance.match.v1:5'), '50', '찾은 대결을 기억한다');
+  assert.equal(f.store.data.has('sour.alliance.match.v1:5'), false, '신청 현황에서 찾은 대결은 기억하지 않는다');
   within(card).getByRole('button', { name: '거절' });
   fireEvent.click(within(card).getByRole('button', { name: '수락' }));
   within(card).getByText('대결 #50을(를) 수락할까요? 수락하면 바로 시작되고 되돌릴 수 없어요.');
@@ -856,7 +997,9 @@ test('받은 연합은 대결 번호로 찾아 확인 뒤 수락하고, 진행 �
   assert.match(field(card, '시작') ?? '', /\(KST\)$/);
   assert.match(field(card, '종료 예정') ?? '', /\(KST\)$/);
   assert.equal(field(card, '남은 시간'), '3시간 0분');
-  within(card).getByText('진행 중 점수는 대결이 끝나면 정산돼 표시돼요.');
+  assert.equal(field(card, '현재 점수'), '0 : 0');
+  assert.equal(field(card, '점수'), undefined);
+  within(card).getByText('진행 중 점수는 최대 1분 늦게 반영돼요.');
   assertAbsent(within(card).queryByRole('button', { name: '수락' }));
   await waitFor(() => assert.ok(f.details().length > before, '수락 뒤 연합 상세(대결 중)를 다시 읽는다'));
 });
@@ -886,9 +1029,10 @@ test('예약은 15초마다 서버를 읽어 진행 중으로 바뀌고 연합 �
   const card = await matchCard();
   await waitFor(() => assert.equal(within(card).getByTestId('match-status').textContent, '예약됨'));
   const before = f.details().length;
-  current = { ...current, status: 'IN_PROGRESS', startedAt: '2026-11-19T13:30:05+09:00', endedAt: '2026-11-19T16:30:05+09:00' };
+  current = { ...current, status: 'IN_PROGRESS', aScore: 1234, bScore: 987, startedAt: '2026-11-19T13:30:05+09:00', endedAt: '2026-11-19T16:30:05+09:00' };
   await act(async () => { advance(15_000); });
   await waitFor(() => assert.equal(within(card).getByTestId('match-status').textContent, '진행 중'));
+  assert.equal(field(card, '현재 점수'), '1,234 : 987');
   await waitFor(() => assert.ok(f.details().length > before, '서버 예약 시작 후 연합 상세도 다시 읽는다'));
   current = { ...current, status: 'FINISHED', aScore: 12, bScore: 10, winnerAllianceId: 7 };
   await act(async () => { advance(15_000); });
@@ -972,6 +1116,7 @@ test('종료된 대결은 점수와 승패·무승부를, 남의 대결은 보�
     const card = await matchCard();
     await waitFor(() => assert.equal(within(card).getByTestId('match-result').textContent, label));
     assert.equal(field(card, '점수'), '1,200 : 980');
+    assert.equal(field(card, '현재 점수'), undefined);
     assert.match(field(card, '종료') ?? '', /\(KST\)$/);
     cleanup();
   }
@@ -985,6 +1130,7 @@ test('종료된 대결은 점수와 승패·무승부를, 남의 대결은 보�
 
   const gone = mount({ mine: () => ok(alliance(7)), store: fakeStorage({ 'sour.alliance.match.v1:5': '51' }), match: () => fail(404, 'MATCH_NOT_FOUND', '대결을 찾을 수 없습니다.') });
   await openAllianceTab('대결');
+  fireEvent.click(within(await screen.findByRole('tablist', { name: '대결 메뉴' })).getByRole('tab', { name: '진행·예정' }));
   await screen.findByText('기억해 둔 대결 #51을(를) 찾을 수 없어 지웠어요.');
   assert.equal(gone.store.data.has('sour.alliance.match.v1:5'), false);
   assertAbsent(screen.queryByTestId('match-card'));

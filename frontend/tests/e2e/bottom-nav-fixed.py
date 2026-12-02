@@ -41,13 +41,18 @@ def open_route(page, name):
         tab(page, name)
     elif name.startswith('연합 '):
         tab(page, '연합·대결')
-        page.get_by_role('tab', name=name.removeprefix('연합 '), exact=True).tap()
+        if name == '연합 대결 이력':
+            page.get_by_role('tab', name='대결', exact=True).tap()
+            page.get_by_role('tablist', name='대결 메뉴').get_by_role('tab', name='이력').tap()
+        else:
+            page.get_by_role('tab', name=name.removeprefix('연합 '), exact=True).tap()
     elif name in ('방문', '방문 순위', '전국 지도'):
         tab(page, '지도')
         expect(page.get_by_test_id('map-area')).to_have_attribute('data-region', '전체')
         if name != '전국 지도':
             page.get_by_role('textbox', name='학교 검색').fill('서울대학교')
             page.get_by_role('list', name='학교 목록').get_by_text('서울대학교', exact=True).tap()
+            page.get_by_role('button', name='선택한 학교 서울대학교 방문').tap()
             expect(page.get_by_test_id('visit-tag')).to_be_visible()
             if name == '방문 순위':
                 tab(page, '순위')
@@ -92,6 +97,9 @@ def run_case(browser, url, width, height, name):
     page = browser.new_page(viewport={'width': width, 'height': height}, has_touch=True, is_mobile=True, reduced_motion='reduce')
     try:
         page.route('**/api/v1/**', fixture)
+        if name == '연합 대결 이력':
+            page.route('**/api/v1/alliances/me', lambda route: route.fulfill(json={'code': 'SUCCESS', 'message': '', 'data': {
+                'id': 25, 'name': '우리 연합', 'status': 'ACTIVE', 'durationHours': 24, 'expiredAt': '2099-01-01T00:00:00Z', 'totalScore': 0}}))
         page.goto(url, wait_until='networkidle')
         open_route(page, name)
         if name == '상점':

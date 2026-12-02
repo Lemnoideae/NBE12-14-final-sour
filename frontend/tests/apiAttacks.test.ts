@@ -352,6 +352,49 @@ test('계약 센서: 공격 경로·필드·자기 학교 거절·공유 한도�
 // SCRUM-187: an ally school (server isMyAlly) is assisted through /assists instead of attacked.
 const assistButton = () => screen.getByRole('button', { name: /캠퍼스 지원/ });
 
+// jsdom has no native keyboard activation: emulate the button's default only if keydown wasn't canceled.
+for (const ally of [false, true]) for (const key of ['Enter', ' ']) {
+  test(`키 홀드는 뗄 때 한 번만 ${ally ? '지원' : '공격'}: ${key === ' ' ? 'Space' : key}`, async () => {
+    mount({ allies: ally ? [SCHOOL_ID.pusan] : [] });
+    await waitFor(() => assert.ok(ally ? assistButton() : attackButton()));
+    const button = ally ? assistButton() : attackButton();
+    for (let i = 0; i <= 10; i++) {
+      const allowed = fireEvent.keyDown(button, { key, repeat: i > 0 });
+      if (key === 'Enter' && allowed) fireEvent.click(button, { detail: 0 });
+    }
+    assert.equal(attacks.pendingClicks, 0, '키를 누르는 동안에는 실행하지 않는다');
+    const allowed = fireEvent.keyUp(button, { key });
+    if (key === ' ' && allowed) fireEvent.click(button, { detail: 0 });
+    assert.equal(attacks.pendingClicks, 1);
+  });
+}
+
+test('키를 누른 뒤 blur하면 keyup은 무시하며 두 번째 키도 실행하지 않는다', async () => {
+  mount();
+  await waitFor(() => assert.ok(attackButton()));
+  const button = attackButton();
+  fireEvent.keyDown(button, { key: 'Enter' });
+  fireEvent.keyDown(button, { key: ' ' });
+  fireEvent.keyUp(button, { key: ' ' });
+  assert.equal(attacks.pendingClicks, 0);
+  fireEvent.blur(button);
+  fireEvent.keyUp(button, { key: 'Enter' });
+  assert.equal(attacks.pendingClicks, 0);
+});
+
+test('비활성 버튼의 keyup은 무시하고 마우스 클릭은 한 번 반영한다', async () => {
+  const f = mount();
+  await waitFor(() => assert.ok(attackButton()));
+  const button = attackButton();
+  fireEvent.click(button);
+  assert.equal(attacks.pendingClicks, 1);
+  f.navigate(SCHOOL_ID.snu);
+  await waitFor(() => assert.equal((attackButton() as HTMLButtonElement).disabled, true));
+  fireEvent.keyDown(attackButton(), { key: 'Enter' });
+  fireEvent.keyUp(attackButton(), { key: 'Enter' });
+  assert.equal(attacks.pendingClicks, 1);
+});
+
 test('연합 학교는 지원 버튼으로 바뀌어 /assists로 보내고, 서버 점수와 내 기여도를 반영한다', async () => {
   const f = mount({ allies: [SCHOOL_ID.pusan] });
   await waitFor(() => assert.ok(assistButton()));

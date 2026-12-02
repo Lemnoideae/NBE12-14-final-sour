@@ -70,8 +70,8 @@ def verify(browser, url, width, height):
         assert not creates
 
         tabs = page.get_by_role('tablist', name='연합 메뉴')
-        expect(tabs.get_by_role('tab')).to_have_count(5)
-        assert tabs.get_by_role('tab').all_text_contents() == ['우리 연합', '가입 신청', '대결', '연합 찾기', '대결 이력']
+        expect(tabs.get_by_role('tab')).to_have_count(4)
+        assert tabs.get_by_role('tab').all_text_contents() == ['우리 연합', '가입 신청', '대결', '연합 찾기']
         geometry = tabs.evaluate('''list => {
           const bounds = list.getBoundingClientRect();
           return {scrollWidth: list.scrollWidth, clientWidth: list.clientWidth,
@@ -82,7 +82,7 @@ def verify(browser, url, width, height):
         }''')
         assert geometry['scrollWidth'] <= geometry['clientWidth'], geometry
         assert all(item['width'] >= 44 and item['height'] >= 44 and item['left'] >= 0 and item['right'] >= 0 for item in geometry['tabs']), geometry
-        for label in ['우리 연합', '가입 신청', '대결', '연합 찾기', '대결 이력']:
+        for label in ['우리 연합', '가입 신청', '대결', '연합 찾기']:
             tab = tabs.get_by_role('tab', name=label, exact=True)
             tab.click()
             line = tab.evaluate('''tab => {

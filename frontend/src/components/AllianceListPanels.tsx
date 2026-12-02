@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ALLIANCE_MAX_SCHOOLS, ALLIANCE_STATUS_LABEL, MATCH_STATUS_LABEL, type AllianceApplicationStatus } from '../api/alliances';
-import { useAllianceApplications, useAllianceDirectory, useAllianceInvitations, useAllianceMatches, useAllianceSchools, type AllianceSummary, type InvitationApprovalBlock, type InvitationRow } from '../api/allianceLists';
+import { useAllianceApplications, useAllianceDirectory, useAllianceInvitations, useFilteredAllianceMatches, useAllianceSchools, type AllianceSummary, type InvitationApprovalBlock, type InvitationRow, type MatchFilters } from '../api/allianceLists';
 import { errorMessage, isApiError } from '../api/errors';
 import { LoadNotice } from './LoadNotice';
 
@@ -123,11 +123,11 @@ export function AllianceInvitationList({ userId, visible, allianceId, busy, onDe
   </section>;
 }
 
-export function AllianceMatchList({ userId, allianceId, visible, history = false, selected, onSelect }: {
-  userId: number; allianceId: number; visible: boolean; history?: boolean; selected: number | null; onSelect: (id: number) => void;
+export function AllianceMatchList({ userId, allianceId, visible, history = false, filters, title, selected, onSelect }: {
+  userId: number; allianceId: number; visible: boolean; history?: boolean; filters?: MatchFilters; title?: string; selected: number | null; onSelect: (id: number) => void;
 }) {
-  const query = useAllianceMatches(userId, allianceId, history, visible);
-  const name = history ? '종료 대결 이력' : '대결 목록';
+  const query = useFilteredAllianceMatches(userId, allianceId, filters ?? (history ? { status: 'FINISHED' } : {}), visible);
+  const name = title ?? (history ? '종료 대결 이력' : '대결 목록');
   return <div className={PANEL}>
     <h3 className="text-sm font-black">{name}</h3>
     <PageRows name={name} query={query} empty="표시할 대결이 없어요." row={(item) => <>
