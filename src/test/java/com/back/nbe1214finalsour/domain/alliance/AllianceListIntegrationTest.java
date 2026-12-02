@@ -136,6 +136,34 @@ class AllianceListIntegrationTest {
     }
 
     @Test
+    void inProgressDetailReturnsPersistedScoresToBothMembersWhileListHidesScores() throws Exception {
+        User a = member();
+        User b = member();
+        long aId = create(a, "score A");
+        long bId = create(b, "score B");
+        join(a, member(), aId);
+        join(b, member(), bId);
+        long id = matches.requestMatch(a.getId(), aId, bId, 6).getId();
+        matches.acceptMatch(b.getId(), id);
+        em.flush();
+        jdbc.update("UPDATE alliance_match SET a_score=40, b_score=25 WHERE id=?", id);
+        em.clear();
+
+        for (User viewer : new User[]{a, b}) {
+            read(viewer, "/matches/" + id).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status").value("IN_PROGRESS"))
+                    .andExpect(jsonPath("$.data.aScore").value(40))
+                    .andExpect(jsonPath("$.data.bScore").value(25));
+        }
+        read(a, "/" + aId + "/matches?status=IN_PROGRESS").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].id").value(id))
+                .andExpect(jsonPath("$.data.items[0].myScore").isEmpty());
+        read(b, "/" + bId + "/matches?status=IN_PROGRESS").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].id").value(id))
+                .andExpect(jsonPath("$.data.items[0].myScore").isEmpty());
+    }
+
+    @Test
     void invitationHttpFlowKeepsRequestsSeparatedAndChecksSchoolPermissions() throws Exception {
         User founder = member();
         User recipient = member();
