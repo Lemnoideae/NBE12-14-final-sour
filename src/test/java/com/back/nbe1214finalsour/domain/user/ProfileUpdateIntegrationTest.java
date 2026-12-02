@@ -13,6 +13,7 @@ import com.back.nbe1214finalsour.global.crypto.EmailHasher;
 import com.back.nbe1214finalsour.global.security.AuthUser;
 import com.back.nbe1214finalsour.global.security.Role;
 import com.back.nbe1214finalsour.global.security.jwt.JwtProvider;
+import jakarta.persistence.EntityManager;
 import java.time.OffsetDateTime;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -25,6 +26,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 프로필 수정 (추가 명세 §3-1, SCRUM-80)을 PostgreSQL·Redis(Testcontainers)와 실제 HTTP 처리로 확인한다.
@@ -50,6 +52,10 @@ class ProfileUpdateIntegrationTest {
     private EmailHasher emailHasher;
     @Autowired
     private JwtProvider jwtProvider;
+    @Autowired
+    private EntityManager entityManager;
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     private long universityId;
     private long departmentId;
@@ -90,6 +96,20 @@ class ProfileUpdateIntegrationTest {
                 .andExpect(jsonPath("$.data.clicker.level").value(1));
 
         assertThat(row()).containsEntry("nickname", "새닉네임").containsEntry("logo_url", url);
+    }
+
+    @Test
+    @DisplayName("같은 트랜잭션에서 JDBC 충전 후 프로필을 수정해도 잔액을 덮어쓰지 않는다")
+    void profileUpdateDoesNotOverwriteJdbcCreditBalance() {
+        transactionTemplate.executeWithoutResult(status -> {
+            User managed = entityManager.find(User.class, user.getId());
+            jdbcTemplate.update("UPDATE users SET credit_balance = credit_balance + 1100 WHERE id = ?", user.getId());
+            managed.changeNickname("충전후닉네임");
+            entityManager.flush();
+        });
+
+        assertThat(jdbcTemplate.queryForObject("SELECT credit_balance FROM users WHERE id = ?", Long.class, user.getId()))
+                .isEqualTo(1100L);
     }
 
     @Test
