@@ -10,6 +10,10 @@ const BUTTON = 'pixel-plaque plaque-wood min-h-11 min-w-11 px-3 py-2 text-xs fon
 
 /** 결제 승인 실패 사유. 토스가 거절했으면(PAY_CONFIRM_FAILED) 서버 공통 문구 대신 data에 담긴 토스 거절 사유를 쓴다 */
 function confirmFailReason(error: unknown): string {
+  // 409는 실제로는 결제창을 30분 넘게 열어 둬 주문이 만료(EXPIRED)된 경우다. 백엔드는 토스에 승인을 요청하지 않았다
+  if (error instanceof ApiError && error.code === 'PAY_ALREADY_PROCESSED') {
+    return '주문 유효 시간(30분)이 지났거나 이미 처리된 주문이라 결제를 승인하지 않았습니다. 다시 충전해 주세요.';
+  }
   if (error instanceof ApiError && error.code === 'PAY_CONFIRM_FAILED') {
     const tossMessage = (error.data as { tossMessage?: unknown } | null)?.tossMessage;
     if (typeof tossMessage === 'string' && tossMessage.trim()) return tossMessage;
