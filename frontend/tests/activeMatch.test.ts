@@ -27,20 +27,20 @@ const { GameCompetitionPanel } = await import('../src/components/GameCompetition
 const { INITIAL_MAP_CONTEXT } = await import('../src/components/MapScreenPhone');
 const { userKeys } = await import('../src/api/users');
 const { allianceKeys } = await import('../src/api/alliances');
+const { matchScoreView } = await import('../src/utils/matchScoreView');
 const clients: Array<ReturnType<typeof createQueryClient>> = [];
 afterEach(async () => {
-  await act(async () => {
-    for (const client of clients) {
-      do await new Promise((resolve) => setTimeout(resolve, 0)); while (client.isFetching() > 0);
-    }
-  });
   cleanup();
-  for (const client of clients.splice(0)) client.clear();
+  for (const client of clients.splice(0)) {
+    await client.cancelQueries();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    client.clear();
+  }
 });
 after(() => { assets.deregister(); dom.window.close(); });
 
 const mine = { id: 25, name: '우리연합', status: 'IN_MATCH', durationHours: 24, expiredAt: '2099-01-01T00:00:00Z', totalScore: 0 };
-const match = { id: 31, allianceAId: 25, allianceBId: 26, winnerAllianceId: null, status: 'IN_PROGRESS', durationHours: 3,
+const match = { id: 31, allianceAId: 25, allianceBId: 26, winnerAllianceId: null, status: 'IN_PROGRESS' as const, durationHours: 3,
   requestExpiredAt: '2099-01-01T00:00:00Z', scheduledStartAt: null, startedAt: '2026-01-01T00:00:00Z', endedAt: '2099-01-02T00:00:00Z', aScore: 40, bScore: 25 };
 const row = { ...match, opponent: { id: 26, name: '상대연합' }, direction: 'OUTGOING', myScore: null, opponentScore: null, result: null };
 const ok = (data: unknown) => new Response(JSON.stringify({ code: 'SUCCESS', message: '', data }), { status: 200 });
@@ -117,18 +117,19 @@ for (const wide of [false, true]) {
       const path = new URL(String(input), 'http://localhost').pathname;
       if (path.endsWith('/alliances/me')) return ok(mine);
       if (path.endsWith('/universities')) return ok([]);
-      if (path.endsWith('/matches')) return ok({ items: [], nextCursor: null });
+      if (path.endsWith('/alliances') || path.endsWith('/matches')) return ok({ items: [], nextCursor: null });
       throw new Error(`Unexpected ${path}`);
     }) as typeof fetch });
     client.session.signIn('test');
     const queryClient = createQueryClient(); clients.push(queryClient);
+    queryClient.setDefaultOptions({ queries: { retry: false } });
     queryClient.setQueryData(userKeys.me, { id: 5, university: { id: 8, name: '우리 학교' } });
     queryClient.setQueryData(allianceKeys.mine(5), mine);
     function Flow() {
       const [opened, setOpened] = React.useState(false);
       const [entry, setEntry] = React.useState(false);
       const navigation = entry ? { entry: 'matches' as const, onArrive: () => setEntry(false) } : undefined;
-      if (!opened) return React.createElement(MatchScoreBand, { score: { mine: '우리연합', opponent: '상대연합', myScore: 40, opponentScore: 25, endedAt: match.endedAt }, onOpen: () => { setOpened(true); setEntry(true); } });
+      if (!opened) return React.createElement(MatchScoreBand, { score: { mine: '우리연합', opponent: '상대연합', myScore: 40, opponentScore: 25, endedAt: match.endedAt, match, allianceId: 25 }, onOpen: () => { setOpened(true); setEntry(true); } });
       if (!wide) return React.createElement(GameAllianceFlow, { screen: 'current_alliance', onScreenChange() {}, onBack() {}, onGoToLogin() {}, navigation });
       return React.createElement(GameCompetitionPanel, { tab: 'alliance', onTabChange() {}, mapContext: INITIAL_MAP_CONTEXT,
         onMapContextChange() {}, onVisit() {}, schoolScore: 0, onGoToLogin() {}, allianceNavigation: navigation });
@@ -144,20 +145,32 @@ for (const wide of [false, true]) {
   });
 }
 
+test('점수 표시 규칙: A·B·비당사자·0:0·종료·시각 없음', () => {
+  const now = Date.parse('2030-01-01T00:00:00Z');
+  const data = { ...match, endedAt: '2030-01-01T02:00:00Z' };
+  assert.deepEqual(matchScoreView(data, 25, now), { myScore: 40, opponentScore: 25, ratio: 40 / 65 * 100, status: '남은 시간 2시간 0분' });
+  assert.deepEqual(matchScoreView(data, 26, now), { myScore: 25, opponentScore: 40, ratio: 25 / 65 * 100, status: '남은 시간 2시간 0분' });
+  assert.equal(matchScoreView(data, 99, now), null);
+  assert.equal(matchScoreView({ ...data, aScore: 0, bScore: 0 }, 25, now)?.ratio, 50);
+  assert.equal(matchScoreView(data, 25, now + 3 * 3600_000)?.status, '정산 대기 중');
+  assert.equal(matchScoreView({ ...data, endedAt: null }, 25, now)?.status, '종료 시각 확인 중');
+});
+
 test('띠: 이름, 점수, 시간, 우열 막대와 접근 가능한 버튼', () => {
   let opened = 0;
-  const score = { mine: '우리연합', opponent: '상대연합', myScore: 0, opponentScore: 0, endedAt: '2030-01-01T02:00:00Z' };
+  const score = { mine: '우리연합', opponent: '상대연합', myScore: 0, opponentScore: 0, endedAt: '2030-01-01T02:00:00Z',
+    match: { ...match, aScore: 0, bScore: 0, endedAt: '2030-01-01T02:00:00Z' }, allianceId: 25 };
   const now = Date.parse('2030-01-01T00:00:00Z');
   const view = render(React.createElement(MatchScoreBand, { score, now, onOpen: () => { opened++; } }));
   const button = screen.getByRole('button', { name: /우리 우리연합 0.*상대 0 상대연합.*남은 시간 2시간 0분/ });
   assert.equal(screen.getByTestId('match-score-ratio').style.width, '50%');
   fireEvent.click(button);
   assert.equal(opened, 1);
-  view.rerender(React.createElement(MatchScoreBand, { score: { ...score, myScore: 75, opponentScore: 25 }, now, onOpen() {} }));
+  view.rerender(React.createElement(MatchScoreBand, { score: { ...score, myScore: 75, opponentScore: 25, match: { ...score.match, aScore: 75, bScore: 25 } }, now, onOpen() {} }));
   assert.equal(screen.getByTestId('match-score-ratio').style.width, '75%');
   assert.equal(screen.getByTestId('match-score-mine').textContent, '75');
   assert.equal(screen.getByTestId('match-score-opponent').textContent, '25');
-  view.rerender(React.createElement(MatchScoreBand, { score: { ...score, myScore: 25, opponentScore: 75 }, now: now + 3 * 3600_000, onOpen() {} }));
+  view.rerender(React.createElement(MatchScoreBand, { score: { ...score, myScore: 25, opponentScore: 75, match: { ...score.match, aScore: 25, bScore: 75 } }, now: now + 3 * 3600_000, onOpen() {} }));
   assert.equal(screen.getByTestId('match-score-ratio').style.width, '25%');
   assert.match(button.textContent ?? '', /정산 대기 중/);
 });

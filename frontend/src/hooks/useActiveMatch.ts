@@ -1,5 +1,6 @@
 import { useAllianceMatch, useMyAlliance } from '../api/alliances';
 import { useActiveAllianceMatches } from '../api/allianceLists';
+import { matchScoreView } from '../utils/matchScoreView';
 
 /** Read the current membership, first active match, then its score-bearing detail. */
 export function useActiveMatch(userId: number, visible: boolean) {
@@ -12,8 +13,8 @@ export function useActiveMatch(userId: number, visible: boolean) {
   const detail = useAllianceMatch(userId, matchId, visible, allianceId !== null && !!item && visible);
   const match = detail.isSuccess ? detail.data : undefined;
   if (!visible || !mine || !item || !match || match.status !== 'IN_PROGRESS' || match.id !== item.id) return null;
-  const isA = match.allianceAId === mine.id;
-  if (!isA && match.allianceBId !== mine.id) return null;
-  return { mine: mine.name, opponent: item.opponent.name, myScore: isA ? match.aScore : match.bScore,
-    opponentScore: isA ? match.bScore : match.aScore, endedAt: match.endedAt };
+  const view = matchScoreView(match, mine.id, Date.now());
+  if (!view) return null;
+  return { mine: mine.name, opponent: item.opponent.name, myScore: view.myScore, opponentScore: view.opponentScore,
+    endedAt: match.endedAt, match, allianceId: mine.id };
 }
