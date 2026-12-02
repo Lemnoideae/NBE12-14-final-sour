@@ -22,7 +22,8 @@ export function PaymentResultScreenPhone({ request }: { request: PaymentConfirmR
     mutationFn: () => getPayment(client, request.orderId),
     onSuccess: (detail) => { if (detail.status === 'DONE') refreshMyInfo(); },
   });
-  const checking = data?.status === 'IN_PROGRESS' && recheck.data?.status !== 'DONE';
+  // 다시 확인 결과가 아직 IN_PROGRESS면 버튼을 그대로 두고, DONE·ABORTED로 확정되면 결과를 보여 준다
+  const checking = data?.status === 'IN_PROGRESS' && recheck.data?.status !== 'DONE' && recheck.data?.status !== 'ABORTED';
   // 결제 승인은 화면이 다시 그려져도 한 번만 보낸다. 서버도 같은 요청에는 충전 없이 저장된 결과로 응답한다
   const sent = useRef(false);
   useEffect(() => {
@@ -47,6 +48,9 @@ export function PaymentResultScreenPhone({ request }: { request: PaymentConfirmR
         </>}
         {/* 1원 = 1크레딧이라 주문 금액이 충전한 크레딧이다 */}
         {recheck.data?.status === 'DONE' && <p role="status" className="text-xs">{recheck.data.amount.toLocaleString('ko-KR')} 크레딧을 충전했습니다.</p>}
+        {recheck.data?.status === 'ABORTED' && <p role="alert" className="text-xs text-[#7f1d1d]">
+          결제가 완료되지 않아 크레딧이 충전되지 않았습니다. {recheck.data.failMessage ?? ''}
+        </p>}
       </section>
     </PhoneShell>
   );
