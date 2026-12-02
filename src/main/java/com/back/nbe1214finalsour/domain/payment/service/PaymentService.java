@@ -39,7 +39,7 @@ public class PaymentService {
     private static final Duration IN_PROGRESS_RESOLVE_AFTER = Duration.ofMinutes(2);
 
     // IN_PROGRESS 정리 한 회차에 가져오는 최대 주문 수. 주문마다 토스 조회를 동시에 보내므로 이 값이 곧 토스로 나가는 동시 요청 수다.
-    // 남은 주문은 다음 회차(1분 뒤)에 이어서 처리한다. 50의 근거: <근거>
+    // 남은 주문은 다음 회차(1분 뒤)에 이어서 처리한다. 50은 임시값이다.
     private static final int IN_PROGRESS_RESOLVE_LIMIT = 50;
 
     private final PaymentRepository paymentRepository;
