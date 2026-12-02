@@ -5,16 +5,36 @@ import React from 'react';
 import { JSDOM } from 'jsdom';
 import { assertAbsent } from './helpers/domAssert';
 
-// 화면이 import하는 이미지 파일을 가짜 모듈로 바꾼다 (apiPurchaseHistory.test.ts와 같음)
+// 토스 SDK 호출 기록. 가짜 SDK(아래)가 여기에 [함수 이름, 인자]를 쌓는다
+const tossCalls: unknown[] = [];
+Object.assign(globalThis, { __tossCalls: tossCalls });
+// 토스 SDK를 토스 서버에 접속하지 않고 호출만 기록하는 가짜로 바꾼다
+const FAKE_TOSS_SDK = `
+export const ANONYMOUS = '@@ANONYMOUS';
+export async function loadTossPayments(clientKey) {
+  const log = globalThis.__tossCalls;
+  log.push(['loadTossPayments', clientKey]);
+  return { widgets(params) {
+    log.push(['widgets', params]);
+    return {
+      async setAmount(amount) { log.push(['setAmount', amount]); },
+      async renderPaymentMethods(options) { log.push(['renderPaymentMethods', options]); return {}; },
+      async renderAgreement(options) { log.push(['renderAgreement', options]); return {}; },
+      async requestPayment(options) { log.push(['requestPayment', options]); },
+    };
+  } };
+}`;
+// 화면이 import하는 이미지 파일과 토스 SDK를 가짜 모듈로 바꾼다 (이미지는 apiPurchaseHistory.test.ts와 같음)
 const assets = registerHooks({ load(url, context, nextLoad) {
   if (/\.(jpg|png|webp|svg)(\?.*)?$/.test(url)) return { format: 'module', source: 'export default "/asset";', shortCircuit: true };
+  if (url.includes('/@tosspayments/tosspayments-sdk/')) return { format: 'module', source: FAKE_TOSS_SDK, shortCircuit: true };
   return nextLoad(url, context);
 } });
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost', pretendToBeVisual: true });
 for (const [key, value] of Object.entries({ window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
   HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true,
 })) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
-const { render, screen, fireEvent, cleanup } = await import('@testing-library/react');
+const { render, screen, fireEvent, cleanup, waitFor } = await import('@testing-library/react');
 const { ApiProvider } = await import('../src/api/ApiProvider');
 const { createApiClient } = await import('../src/api/client');
 const { createQueryClient } = await import('../src/api/queryClient');
@@ -22,6 +42,7 @@ const { CreditChargeScreenPhone } = await import('../src/components/CreditCharge
 const clients: Array<ReturnType<typeof createQueryClient>> = [];
 afterEach(() => {
   cleanup();
+  tossCalls.length = 0;
   for (const client of clients.splice(0)) {
     // MutationCache.clear()는 주문 생성 요청 기록을 지우면서 5분짜리 정리 타이머를 남겨 node가 끝나지 않는다.
     // destroy()로 타이머까지 끈다 (apiSignup.test.ts와 같은 방식)
@@ -32,6 +53,7 @@ afterEach(() => {
 after(() => { assets.deregister(); dom.window.close(); });
 
 const ORDER_ID = 'b6f1e2d3-8a7c-4b5e-9f0a-1c2d3e4f5a6b';
+const CLIENT_KEY = 'test_gck_for_unit_test';
 const ok = (data: unknown, status = 200) => new Response(JSON.stringify({ code: 'SUCCESS', message: '성공', data }), { status });
 interface Call { path: string; method?: string; body?: BodyInit | null }
 
@@ -47,7 +69,7 @@ function mount(respond: (path: string) => Response,
   if (signedIn) client.session.signIn('member');
   const queryClient = createQueryClient(); clients.push(queryClient);
   render(React.createElement(ApiProvider, { client, queryClient,
-    children: React.createElement(CreditChargeScreenPhone, { onBack: () => {}, onGoToLogin }) }));
+    children: React.createElement(CreditChargeScreenPhone, { onBack: () => {}, onGoToLogin, tossClientKey: CLIENT_KEY }) }));
   return calls;
 }
 
@@ -89,4 +111,22 @@ test('로그인하지 않았으면 충전 금액 대신 로그인 안내를 보�
   assertAbsent(screen.queryByRole('button', { name: '5,000원' }));
   assert.equal(wentToLogin, true);
   assert.deepEqual(calls, []);
+});
+
+test('주문을 만들면 그 주문 금액으로 결제위젯(결제수단·약관)을 비회원 구매자로 그린다', async () => {
+  // given: 서버는 5,000원 주문을 만든다
+  mount(() => ok({ orderId: ORDER_ID, orderName: '크레딧 5,000', amount: 5000 }, 201));
+
+  // when
+  fireEvent.click(screen.getByRole('button', { name: '5,000원' }));
+
+  // then: 토스 결제위젯 주문서형 순서 (setAmount → 결제수단 UI → 약관 UI). customerKey는 ANONYMOUS
+  await waitFor(() => assert.equal(tossCalls.length, 5));
+  assert.deepEqual(tossCalls, [
+    ['loadTossPayments', CLIENT_KEY],
+    ['widgets', { customerKey: '@@ANONYMOUS' }],
+    ['setAmount', { currency: 'KRW', value: 5000 }],
+    ['renderPaymentMethods', { selector: '#payment-method', variantKey: 'DEFAULT' }],
+    ['renderAgreement', { selector: '#agreement', variantKey: 'AGREEMENT' }],
+  ]);
 });

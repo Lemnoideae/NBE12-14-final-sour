@@ -8,7 +8,11 @@ import { PhoneShell } from './PhoneShell';
 const BUTTON = 'pixel-plaque plaque-wood min-h-11 min-w-11 px-3 py-2 text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default';
 
 /** 크레딧 충전. 충전 금액을 고른다 (1원 = 1크레딧, PaymentApiDocs) */
-export function CreditChargeScreenPhone({ onBack, onGoToLogin }: { onBack: () => void; onGoToLogin: () => void }) {
+export function CreditChargeScreenPhone({ onBack, onGoToLogin }: {
+    onBack: () => void; onGoToLogin: () => void;
+    /** 토스 결제위젯 클라이언트 키. 기본은 .env의 VITE_TOSS_CLIENT_KEY, 테스트는 직접 넘긴다 */
+    tossClientKey?: string | null;
+}) {
     const backLabel = '상점으로';
     // 주문 생성 API는 로그인이 필요하다. 비회원에게는 금액 대신 로그인 안내를 보여 준다 (구매 내역 화면과 같은 방식)
     const signedIn = useAuthSession().status === 'signed-in';
