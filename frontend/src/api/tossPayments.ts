@@ -11,17 +11,6 @@ export function resolveTossClientKey(env: Readonly<Record<string, unknown>> | un
 }
 
 /**
- * 결제 인증으로 페이지를 떠나기 전에 저장하는 주문번호 (sessionStorage). 돌아와서 실패 기록(PaymentFailRequest.orderId)에 쓴다.
- * 토스는 일부 에러에서 failUrl에 orderId를 주지 않기 때문이다 (PaymentApiDocs)
- */
-export const PENDING_PAYMENT_ORDER_KEY = 'sour.payment.orderId';
-
-/** 결제 인증 실패로 돌아왔을 때 실패 기록에 쓸 주문번호. 없거나 저장소가 막혀 있으면 null */
-export function readPendingOrder(storage: () => Storage | undefined = () => globalThis.sessionStorage): string | null {
-  try { return storage()?.getItem(PENDING_PAYMENT_ORDER_KEY) ?? null; } catch { return null; }
-}
-
-/**
  * 결제 인증 후 토스가 돌려보낼 주소. 앱은 index.html 하나라 루트 주소 뒤에 표시를 붙인다. 토스는 이 뒤에 결과 값을 덧붙인다.
  * 토스는 일부 에러에서 failUrl에 orderId를 주지 않으므로, 실패 기록(PaymentFailRequest.orderId)에 쓸 주문 생성 응답의 orderId를 failUrl에 넣는다
  */
@@ -43,11 +32,15 @@ export function readPaymentSuccess(search: string): PaymentConfirmRequest | null
   return { paymentKey, orderId, amount };
 }
 
-/** 결제 인증에 실패해 돌아온 주소(failUrl)의 값. `?payment=fail&code=…&message=…`면 토스 에러 코드·메시지이고, 아니거나 code가 없으면 null */
-export function readPaymentFail(search: string): { code: string; message: string | null } | null {
+/**
+ * 결제 인증에 실패해 돌아온 주소(failUrl)의 값. `?payment=fail&orderId=…&code=…&message=…`면 실패 기록 값이고, 아니거나 orderId·code가 없으면 null.
+ * orderId는 결제하기 때 우리가 넣은 첫 번째 값을 쓴다 (토스가 orderId를 덧붙여도 get은 첫 번째를 준다)
+ */
+export function readPaymentFail(search: string): { orderId: string; code: string; message: string | null } | null {
   const params = new URLSearchParams(search);
   if (params.get('payment') !== 'fail') return null;
+  const orderId = params.get('orderId');
   const code = params.get('code');
-  if (!code) return null;
-  return { code, message: params.get('message') };
+  if (!orderId || !code) return null;
+  return { orderId, code, message: params.get('message') };
 }
