@@ -4,7 +4,7 @@ import { ANONYMOUS, loadTossPayments, type TossPaymentsWidgets } from '@tosspaym
 import { ChevronLeft } from 'lucide-react';
 import { useApiClient, useAuthSession } from '../api/ApiProvider';
 import { errorMessage } from '../api/errors';
-import { CHARGE_AMOUNTS, createPaymentOrder, type PaymentOrder } from '../api/payments';
+import { CHARGE_AMOUNTS, createPaymentOrder, recordPaymentFail, type PaymentOrder } from '../api/payments';
 import { paymentReturnUrls, resolveTossClientKey } from '../api/tossPayments';
 import { PhoneShell } from './PhoneShell';
 
@@ -22,6 +22,16 @@ export function CreditChargeScreenPhone({ onBack, onGoToLogin, tossClientKey = r
     const client = useApiClient();
     // 금액 버튼을 누를 때마다 새 주문(READY)을 만든다. 결제 인증을 시작하지 않은 주문은 서버 스케줄러가 만료시킨다
     const order = useMutation({ mutationFn: (amount: number) => createPaymentOrder(client, amount) });
+    // 결제창 취소(USER_CANCEL). PC 결제창은 failUrl로 가지 않으므로 여기서 실패를 기록하고 주문을 비운다.
+    // 실패로 닫힌 주문은 결제 승인이 409로 막히므로, 금액을 다시 골라 새 주문으로 결제하게 한다
+    const [canceled, setCanceled] = useState<string | null>(null);
+    const fail = useMutation({ mutationFn: ({ orderId, message }: { orderId: string; message: string }) =>
+        recordPaymentFail(client, { orderId, code: 'USER_CANCEL', message }) });
+    const cancel = (orderId: string, message: string) => {
+        fail.mutate({ orderId, message });
+        order.reset();
+        setCanceled(message);
+    };
     return (
         <PhoneShell>
             <header className="bg-[#faecc7] border-b-2 border-[#261608] p-2 flex items-center gap-3 shrink-0 font-pixel text-[#261608]">
@@ -37,13 +47,14 @@ export function CreditChargeScreenPhone({ onBack, onGoToLogin, tossClientKey = r
                         <div className="grid grid-cols-3 gap-2">
                             {CHARGE_AMOUNTS.map((amount) => (
                                 <button key={amount} type="button" className={BUTTON} disabled={order.isPending}
-                                    onClick={() => order.mutate(amount)}>{amount.toLocaleString('ko-KR')}원</button>
+                                    onClick={() => { setCanceled(null); order.mutate(amount); }}>{amount.toLocaleString('ko-KR')}원</button>
                             ))}
                         </div>
+                        {canceled !== null && <p role="alert" className="text-xs mt-3 text-[#7f1d1d]">결제가 완료되지 않아 크레딧이 충전되지 않았습니다. {canceled}</p>}
                         {order.isError && <p role="alert" className="text-xs mt-3 text-[#7f1d1d]">주문을 만들지 못했습니다. {errorMessage(order.error)}</p>}
                         {order.data && <p role="status" className="text-xs mt-3">{order.data.orderName} · {order.data.amount.toLocaleString('ko-KR')}원</p>}
                         {/* 주문이 바뀌면 key가 바뀌어 위젯 영역을 새로 만들고 새 금액으로 다시 그린다 */}
-                        {order.data && tossClientKey && <PaymentWidgets key={order.data.orderId} clientKey={tossClientKey} order={order.data} />}
+                        {order.data && tossClientKey && <PaymentWidgets key={order.data.orderId} clientKey={tossClientKey} order={order.data} onCancel={cancel} />}
                     </>
                 ) : (
                     <>
@@ -60,7 +71,7 @@ export function CreditChargeScreenPhone({ onBack, onGoToLogin, tossClientKey = r
  * 주문 금액으로 토스 결제위젯(주문서형)을 그린다: setAmount → 결제수단 UI → 약관 UI. 다 그리면 결제하기 버튼을 보여 준다.
  * customerKey는 ANONYMOUS다. 회원 구분은 우리 DB(payment.user_id)가 하고, 토스의 회원 기능(저장 카드 등)은 쓰지 않는다
  */
-function PaymentWidgets({ clientKey, order }: { clientKey: string; order: PaymentOrder }) {
+function PaymentWidgets({ clientKey, order, onCancel }: { clientKey: string; order: PaymentOrder; onCancel: (orderId: string, message: string) => void }) {
     const [widgets, setWidgets] = useState<TossPaymentsWidgets | null>(null);
     // 토스가 결제 요청을 막은 이유 (예: 약관 미동의). PC 결제창은 이런 실패를 failUrl이 아니라 requestPayment의 실패로 알린다
     const [payError, setPayError] = useState<string | null>(null);
@@ -83,7 +94,11 @@ function PaymentWidgets({ clientKey, order }: { clientKey: string; order: Paymen
         if (!widgets) return;
         setPayError(null);
         widgets.requestPayment({ orderId: order.orderId, orderName: order.orderName, ...paymentReturnUrls(window.location.origin, order.orderId) })
-            .catch((error: unknown) => setPayError(error instanceof Error ? error.message : String(error)));
+            .catch((error: unknown) => {
+                const message = error instanceof Error ? error.message : String(error);
+                if ((error as { code?: unknown }).code === 'USER_CANCEL') onCancel(order.orderId, message);
+                else setPayError(message);
+            });
     };
     return (
         <>
