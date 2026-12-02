@@ -11,6 +11,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.config.observation.SecurityObservationSettings;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
@@ -79,5 +80,15 @@ public class SecurityConfig {
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .anyRequest().denyAll());
         return http.build();
+    }
+
+    /**
+     * Security 관측(필터 체인·인증·인가)을 끈다. 필터마다 관측을 열고 닫아 클릭 부하에서 CPU 약 12%를 썼고,
+     * 대시보드에서는 쓰지 않는다. HTTP 요청 관측(http.server.requests)은 그대로 남는다.
+     * 근거: perf/reports/2026-12-01-clicks-load.md
+     **/
+    @Bean
+    public SecurityObservationSettings securityObservationSettings() {
+        return SecurityObservationSettings.noObservations();
     }
 }
