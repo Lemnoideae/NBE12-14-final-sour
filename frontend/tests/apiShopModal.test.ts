@@ -211,3 +211,19 @@ test('상점 헤더에 내 정보의 보유 크레딧을 표시한다', async ()
   const shop = await screen.findByRole('dialog', { name: '캠퍼스 잡화점' });
   assert.ok(within(shop).getByText('보유 크레딧 1,100'));
 });
+
+test('상점에서 크레딧 충전을 누르면 충전 금액 3개를 보여 주고, 상점으로 돌아가면 상점을 다시 연다', async () => {
+  // given
+  mount();
+  fireEvent.click(screen.getByRole('navigation', { name: '주요 메뉴' }).querySelector('button')!);
+  const shop = await screen.findByRole('dialog', { name: '캠퍼스 잡화점' });
+
+  // when
+  fireEvent.click(within(shop).getByRole('button', { name: '크레딧 충전' }));
+
+  // then: 충전 금액은 백엔드 ChargeAmount의 세 가지
+  await screen.findByRole('heading', { name: '크레딧 충전', level: 1 });
+  for (const label of ['2,500원', '5,000원', '10,000원']) assert.ok(screen.getByRole('button', { name: label }));
+  fireEvent.click(screen.getByRole('button', { name: '상점으로 돌아가기' }));
+  assert.ok(await screen.findByRole('dialog', { name: '캠퍼스 잡화점' }));
+});
