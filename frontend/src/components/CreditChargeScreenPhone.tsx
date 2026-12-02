@@ -1,11 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { ANONYMOUS, loadTossPayments } from '@tosspayments/tosspayments-sdk';
+import { ANONYMOUS, loadTossPayments, type TossPaymentsWidgets } from '@tosspayments/tosspayments-sdk';
 import { ChevronLeft } from 'lucide-react';
 import { useApiClient, useAuthSession } from '../api/ApiProvider';
 import { errorMessage } from '../api/errors';
-import { CHARGE_AMOUNTS, createPaymentOrder } from '../api/payments';
-import { resolveTossClientKey } from '../api/tossPayments';
+import { CHARGE_AMOUNTS, createPaymentOrder, type PaymentOrder } from '../api/payments';
+import { paymentReturnUrls, rememberPendingOrder, resolveTossClientKey } from '../api/tossPayments';
 import { PhoneShell } from './PhoneShell';
 
 const BUTTON = 'pixel-plaque plaque-wood min-h-11 min-w-11 px-3 py-2 text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default';
@@ -43,7 +43,7 @@ export function CreditChargeScreenPhone({ onBack, onGoToLogin, tossClientKey = r
                         {order.isError && <p role="alert" className="text-xs mt-3 text-[#7f1d1d]">주문을 만들지 못했습니다. {errorMessage(order.error)}</p>}
                         {order.data && <p role="status" className="text-xs mt-3">{order.data.orderName} · {order.data.amount.toLocaleString('ko-KR')}원</p>}
                         {/* 주문이 바뀌면 key가 바뀌어 위젯 영역을 새로 만들고 새 금액으로 다시 그린다 */}
-                        {order.data && tossClientKey && <PaymentWidgets key={order.data.orderId} clientKey={tossClientKey} amount={order.data.amount} />}
+                        {order.data && tossClientKey && <PaymentWidgets key={order.data.orderId} clientKey={tossClientKey} order={order.data} />}
                     </>
                 ) : (
                     <>
@@ -57,25 +57,38 @@ export function CreditChargeScreenPhone({ onBack, onGoToLogin, tossClientKey = r
 }
 
 /**
- * 주문 금액으로 토스 결제위젯(주문서형)을 그린다: setAmount → 결제수단 UI → 약관 UI.
+ * 주문 금액으로 토스 결제위젯(주문서형)을 그린다: setAmount → 결제수단 UI → 약관 UI. 다 그리면 결제하기 버튼을 보여 준다.
  * customerKey는 ANONYMOUS다. 회원 구분은 우리 DB(payment.user_id)가 하고, 토스의 회원 기능(저장 카드 등)은 쓰지 않는다
  */
-function PaymentWidgets({ clientKey, amount }: { clientKey: string; amount: number }) {
+function PaymentWidgets({ clientKey, order }: { clientKey: string; order: PaymentOrder }) {
+    const [widgets, setWidgets] = useState<TossPaymentsWidgets | null>(null);
     useEffect(() => {
+        let active = true;
         void (async () => {
             const toss = await loadTossPayments(clientKey);
-            const widgets = toss.widgets({ customerKey: ANONYMOUS });
-            await widgets.setAmount({ currency: 'KRW', value: amount });
+            const created = toss.widgets({ customerKey: ANONYMOUS });
+            await created.setAmount({ currency: 'KRW', value: order.amount });
             await Promise.all([
-                widgets.renderPaymentMethods({ selector: '#payment-method', variantKey: 'DEFAULT' }),
-                widgets.renderAgreement({ selector: '#agreement', variantKey: 'AGREEMENT' }),
+                created.renderPaymentMethods({ selector: '#payment-method', variantKey: 'DEFAULT' }),
+                created.renderAgreement({ selector: '#agreement', variantKey: 'AGREEMENT' }),
             ]);
+            if (active) setWidgets(created);
         })();
-    }, [clientKey, amount]);
+        return () => { active = false; };
+    }, [clientKey, order.amount]);
+    // 결제 인증 시작. 토스 결제창으로 페이지를 떠나므로, 돌아와서 쓸 orderId를 먼저 저장한다
+    const pay = () => {
+        if (!widgets) return;
+        rememberPendingOrder(order.orderId);
+        void widgets.requestPayment({ orderId: order.orderId, orderName: order.orderName, ...paymentReturnUrls(window.location.origin) });
+    };
     return (
         <>
             <div id="payment-method" className="mt-3" />
             <div id="agreement" />
+            {widgets && <button type="button" className={`${BUTTON} w-full mt-2`} onClick={pay}>
+                {order.amount.toLocaleString('ko-KR')}원 결제하기
+            </button>}
         </>
     );
 }
