@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef } from 'react';
 import type { SchoolView } from '../data/schoolDirectory';
 import type { SchoolId } from '../data/schoolIds';
 import { soundManager } from '../utils/sound';
-import { MapSearchStatus, SchoolBadge, formatMapSchoolLocation, formatWorkspaceSearchStatus } from './MapParts';
+import { MapSearchStatus, SchoolBadge, formatWorkspaceSearchStatus } from './MapParts';
 import { WorkspaceMenuLabel } from './GameWorkspace';
 
 const NATIONAL_INSTRUCTIONS = [['지역', '클릭', '지역 확대'], ['TOP 3', '클릭', '학교 선택']] as const;
@@ -20,11 +20,12 @@ function MapVisitButton({ school, onVisit, blocked, descriptionId, actionBar = f
   </button>;
 }
 
-export function WorkspaceMapActionBar({ school, regional, onVisit, blocked }: {
-  school?: SchoolView; regional: boolean; onVisit: (id: SchoolId) => void; blocked?: string;
+export function WorkspaceMapActionBar({ school, regional, subregions = false, parentRegion, onVisit, blocked, onClearSelection }: {
+  school?: SchoolView; regional: boolean; subregions?: boolean; parentRegion?: string; onVisit: (id: SchoolId) => void; blocked?: string; onClearSelection?: () => void;
 }) {
   const noticeId = useId();
-  const instructions = regional ? REGION_INSTRUCTIONS : NATIONAL_INSTRUCTIONS;
+  const back = parentRegion && parentRegion !== '전체' ? `${parentRegion} 지도` : '전체 지도';
+  const instructions = subregions ? [['지역', '클릭', '지역 확대'], ['빈 곳', '더블 클릭', back]] : regional ? REGION_INSTRUCTIONS.map(row => row[0] === '빈 곳' ? [row[0], row[1], back] : row) : NATIONAL_INSTRUCTIONS;
   return <section aria-label="지도 조작 안내" className="game-map-action-bar">
     {school ? <>
       <div className="game-map-action-selection">
@@ -34,6 +35,7 @@ export function WorkspaceMapActionBar({ school, regional, onVisit, blocked }: {
           {blocked && <p id={noticeId}>{blocked}</p>}
         </div>
         <MapVisitButton school={school} onVisit={onVisit} blocked={blocked} descriptionId={noticeId} actionBar />
+        {onClearSelection && <button type="button" aria-label="학교 선택 해제" className="game-map-clear-selection" onClick={onClearSelection}>×</button>}
       </div>
       {!blocked && regional && <p>{REGION_VISIT_HINT}</p>}
     </> : <div className="game-map-action-instructions">{instructions.map(([subject, gesture, outcome]) =>
@@ -69,18 +71,18 @@ export function WorkspaceMapSchoolList({ schools, selectedSchoolId, query, onSel
     {searchStatus && <div><MapSearchStatus text={searchStatus} /></div>}
     {serviceLayout && selectionNotice && <p role="status" className="game-map-search-notice">{selectionNotice}</p>}
     {schools.length === 0 && <p role="status">‘{query.trim()}’에 맞는 학교가 없습니다.</p>}
-    <ul className="flex flex-col gap-1">
+    <ul aria-label="학교 목록" className="flex flex-col gap-1">
       {schools.map((school) => {
         const selected = selectedSchoolId === school.id;
-        return <li key={school.id} data-map-school-row={school.id} className={`game-map-row ${selected ? 'is-selected' : ''}`}>
-          <button type="button" className="game-map-row-select" aria-expanded={selected}
+        return <li key={school.id} data-map-school-row={school.id} data-school-id={school.id} className={`game-map-row ${selected ? 'is-selected' : ''}`}>
+          <button type="button" className="game-map-row-select" aria-expanded={serviceLayout ? undefined : selected} aria-pressed={serviceLayout ? selected : undefined}
             onClick={() => { soundManager.playTabSound(); onSelect(school.id); }}>
             <span aria-hidden="true" className="shrink-0"><SchoolBadge school={school} className="size-5 border border-current text-white" /></span>
             <span className="wrap-anywhere">{school.name}{school.isMySchool && <small className="block">내 학교</small>}</span>
           </button>
-          {selected && <>
+          {selected && !serviceLayout && <>
             <div className="game-map-row-details">
-              <small>{serviceLayout ? formatMapSchoolLocation(school) : `${school.region} · ${school.city}`} · {school.score.toLocaleString('ko-KR')}점</small>
+              <small>{`${school.region} · ${school.city}`} · {school.score.toLocaleString('ko-KR')}점</small>
               {blocked && <p id={noticeId} role="status">{blocked}</p>}
             </div>
             <MapVisitButton school={school} onVisit={onVisit} blocked={blocked} descriptionId={noticeId} />

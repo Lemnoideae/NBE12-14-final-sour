@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAP_REGIONS, type MapRegion } from '../src/data/schoolMapLayout';
+import { MAP_REGIONS, SERVICE_MAP_REGIONS, regionViewport } from '../src/data/schoolMapLayout';
 import { mapRegionMotion } from '../src/utils/mapRegionMotion';
 
 // Signs on the national map: west/east for x, north/south for y. Column order matches `regions`.
 const regions = ['전체', '수도권', '강원', '충청', '영남', '호남', '제주'] as const;
-const expected: Record<MapRegion, string[]> = {
+const expected: Record<(typeof MAP_REGIONS)[number], string[]> = {
   전체: ['—', '--', '+-', '--', '++', '-+', '-+'],
   수도권: ['++', '—', '+-', '++', '++', '++', '-+'],
   강원: ['-+', '-+', '—', '-+', '++', '-+', '-+'],
@@ -34,3 +34,21 @@ for (const from of regions) {
     });
   }
 }
+
+test('시·도별 전환 중심과 모든 이동 방향은 유한하며 왕복한다', () => {
+  for (const from of SERVICE_MAP_REGIONS) {
+    if (from !== '전체') {
+      const viewport = regionViewport(from, true);
+      assert.ok([viewport.cx, viewport.cy, viewport.zoom].every(Number.isFinite));
+      assert.ok(viewport.zoom > 1);
+    }
+    for (const to of SERVICE_MAP_REGIONS) {
+      const motion = mapRegionMotion(from, to, true);
+      if (from === to) { assert.equal(motion, undefined); continue; }
+      assert.ok(motion && [motion.x, motion.y, motion.scale].every(Number.isFinite));
+      const reverse = mapRegionMotion(to, from, true)!;
+      assert.ok(Math.abs(motion.x + reverse.x) < 1e-9);
+      assert.ok(Math.abs(motion.y + reverse.y) < 1e-9);
+    }
+  }
+});

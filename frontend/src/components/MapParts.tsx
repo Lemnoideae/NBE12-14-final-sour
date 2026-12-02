@@ -9,6 +9,7 @@ import { PhoneShell } from './PhoneShell';
 import { ImageFallback, SharedImage } from './SharedImage.tsx';
 import { SCHOOL_LOGO_ASSETS } from '../data/schoolLogos.ts';
 import { MAP_DESIGN_FRAME_PX, MAP_REGIONS, mapLayerFit, type MapRegion } from '../data/schoolMapLayout.ts';
+import { broadRegionOf, childMapRegions } from '../data/schoolAdministrativeRegion.ts';
 import type { SchoolView } from '../data/schoolDirectory.ts';
 
 /**
@@ -68,9 +69,9 @@ export function formatWorkspaceSearchStatus(workspace: boolean, query: string, c
   return count > 0 ? `${count}개교` : '검색 결과 없음';
 }
 
-export function MapFrame({ embedded, search, list, footer, children, chromeHidden, searchId }: {
+export function MapFrame({ embedded, search, list, footer, children, chromeHidden, searchId, overlayList = false }: {
   embedded: boolean; search: React.ReactNode; list: React.ReactNode; footer?: React.ReactNode; children: React.ReactNode;
-  chromeHidden?: boolean; searchId?: string;
+  chromeHidden?: boolean; searchId?: string; overlayList?: boolean;
 }) {
   return <PhoneShell embedded={embedded} background="bg-[#38bdf8]" className="game-map-frame justify-between">
     <MapScrollBody>
@@ -78,10 +79,10 @@ export function MapFrame({ embedded, search, list, footer, children, chromeHidde
         <div className="game-mobile-map-search-inner" id={searchId} inert={chromeHidden}>{search}</div>
       </div>}
       {children}
-      {embedded && list}
+      {embedded && !overlayList && list}
     </MapScrollBody>
-    {embedded && footer && <div className="shrink-0">{footer}</div>}
-    {!embedded && list}
+    {(!embedded || overlayList) && list}
+    {footer && <div className="shrink-0">{footer}</div>}
   </PhoneShell>;
 }
 
@@ -101,10 +102,12 @@ function LegacyMapBadge({ region }: { region: MapRegion }) {
 function MapRegionChips({ region, onRegionChange, disclosure }: {
   region: MapRegion; onRegionChange: (region: MapRegion) => void; disclosure?: { id: string; expanded: boolean };
 }) {
+  const broad = broadRegionOf(region);
+  const items = disclosure ? [...MAP_REGIONS, ...childMapRegions(broad ?? '')] : MAP_REGIONS;
   return <fieldset id={disclosure?.id} hidden={disclosure?.expanded === false} aria-label="권역 선택"
-    className={`game-map-regions min-w-0 ${disclosure ? 'game-map-regions--disclosure' : 'flex items-center gap-2 overflow-x-auto px-1 py-2.5 -mt-2.5 scrollbar-none'}`}>
-    {MAP_REGIONS.map((item) => {
-      const isActive = item === region;
+    className={`game-map-regions min-w-0 ${disclosure ? 'game-map-regions--disclosure game-map-regions--administrative' : 'flex items-center gap-2 overflow-x-auto px-1 py-2.5 -mt-2.5 scrollbar-none'}`}>
+    {items.map((item) => {
+      const isActive = item === region || (!!disclosure && item === broad);
       return <button type="button" key={item} aria-pressed={isActive}
         onClick={() => { soundManager.playTabSound(); onRegionChange(item); }}
         className={`pixel-plaque px-2 py-0.5 text-[9px] font-pixel font-bold whitespace-nowrap cursor-pointer transition-transform ${
@@ -177,7 +180,7 @@ export function MapSearchHeader({
           className="game-map-region-toggle pixel-plaque plaque-yellow"
           onClick={() => { soundManager.playTabSound(); regionPicker.onToggle(); }}>
           {regionPicker.expanded ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
-          {regionPicker.expanded ? '지방 숨기기' : '지방 선택하기'}
+          {regionPicker.expanded ? '지역 숨기기' : '지역 선택하기'}
         </button> : searchStatus ? <MapSearchStatus text={searchStatus} /> : <LegacyMapBadge region={region} />}
       </div>
 

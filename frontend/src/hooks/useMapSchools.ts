@@ -10,6 +10,7 @@ import { useMapUniversities, type MapUniversity } from '../api/map';
 import { useMyInfo } from '../api/users';
 import type { SchoolView } from '../data/schoolDirectory';
 import { schoolLogoStatus } from '../data/schoolLogos';
+import { SCHOOL_MAP_PRESENTATION } from '../data/schoolMapPresentation';
 import { REAL_UNIVERSITIES } from '../data/universitiesData';
 import { getCampusStage } from '../utils/gameModel';
 import { useSchoolViews } from './useSchoolViews';
@@ -42,6 +43,7 @@ export function toMapSchoolViews(entries: readonly MapUniversity[], myUniversity
     const rank = entry?.rank ?? unrankedRank;
     return {
       ...base,
+      badgeColor: SCHOOL_MAP_PRESENTATION[base.id]?.color ?? base.badgeColor,
       score,
       rank,
       rankChange: '-',

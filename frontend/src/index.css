@@ -1122,10 +1122,33 @@
     [data-desktop-game] .game-map-regions > button:first-child { grid-area: auto; }
   }
 }
+/* Broad regions first; child regions follow in a separate row on wide panels. */
+.game-map-regions.game-map-regions--administrative,
+[data-desktop-game] .game-map-regions.game-map-regions--administrative {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: none;
+  grid-auto-rows: minmax(44px, auto);
+  max-block-size: none;
+  overflow: visible;
+  padding: .375rem;
+  gap: .25rem;
+}
+.game-map-regions--administrative > button:first-child,
+[data-desktop-game] .game-map-regions--administrative > button:first-child { grid-area: auto; }
+.game-map-regions--administrative > button:nth-child(8) { grid-column-start: 1; }
+[data-desktop-game] .game-map-regions.game-map-regions--administrative {
+  grid-auto-rows: minmax(1.75rem, auto);
+}
+@container (min-width: 17rem) {
+  [data-desktop-game] .game-map-regions.game-map-regions--administrative { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+}
 .game-map-regions.game-map-regions--disclosure[hidden] { display: none; }
 .game-map-cluster-label { font-size: .8125rem; line-height: 1; white-space: nowrap; }
 [data-cluster-region='충남·대전'] .game-map-cluster-label { font-size: .75rem; letter-spacing: -.04em; }
 .game-map-cluster-label small { display: block; font-size: .75rem; line-height: inherit; }
+.game-map-child-cluster-label { font-size: .9375rem; }
+.game-map-child-cluster-label small { font-size: .875rem; }
 
 /* PC-only overlay: marker controls stay in CSS pixels, separate from the scaled map art. */
 .game-map-pins {
@@ -1462,3 +1485,28 @@
 }
 @media (hover: none) { .campus-progress-tooltip { display: none; } }
 @media (prefers-reduced-motion: reduce) { .campus-progress-fill { transition: none; } }
+
+/* Service map: the list replaces the map content without changing the viewport size. */
+.game-map-service-viewport { position: relative; flex: 1 0 auto; }
+.game-map-service-list { flex: none; min-inline-size: 0; background: #fdf5df; border-top: 2px solid #261608; }
+.game-map-service-list[data-hidden='true'] { display: none; }
+.game-map-service-list [hidden] { display: none; }
+.game-map-list-toggle { display: flex; justify-content: space-between; align-items: center; gap: .5rem; width: 100%; min-height: 36px; padding: .25rem .5rem; font-weight: 700; color: #261608; background: #faecc7; cursor: pointer; }
+.game-map-list-page { block-size: 100%; inline-size: 100%; min-block-size: 0; background: #fdf5df; }
+.game-map-list-page[hidden] { display: none; }
+.game-map-list-page .game-map-list { block-size: 100%; max-block-size: none; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
+.game-map-clear-selection { min-width: 28px; min-height: 32px; border: 1px solid #261608; font-weight: 700; background: #faecc7; cursor: pointer; }
+.game-map-service-action > .game-map-action-bar { min-block-size: 4.5rem; display: flex; flex-direction: column; justify-content: center; }
+
+/* Leave space above the national region bubble for its decorative medals. */
+[data-has-top3="true"] .game-map-own-tag { margin-bottom: 1.5rem; }
+
+/* Service region picker overlays the scene; opening it never consumes map height. */
+.game-map-service-search { position: relative; }
+.game-map-service-search > .game-map-regions.game-map-regions--administrative,
+[data-desktop-game] .game-map-service-search > .game-map-regions.game-map-regions--administrative {
+  position: absolute; inset: 100% 0 auto; z-index: 45; margin: 0;
+  background: #fdf5df; border: 2px solid #261608; box-shadow: 0 3px #261608;
+  max-block-size: min(45vh, 14rem); overflow-y: auto;
+}
+.game-mobile-map-search[data-hidden='false'] .game-mobile-map-search-inner:has(.game-map-service-search) { overflow: visible; }

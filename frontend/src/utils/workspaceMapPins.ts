@@ -22,7 +22,7 @@ export function mapPinAnchor(point: Point, area: Size): Point {
 const overlaps = (a: MapPinRect, b: MapPinRect, gap: number) => a.x < b.x + b.width + gap
   && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap;
 
-function findSpace(size: Size, centers: Point[], bounds: MapPinRect, taken: MapPinRect[], reach: number, gap: number) {
+function findSpace(size: Size, centers: Point[], bounds: MapPinRect, taken: MapPinRect[], reach: number, gap: number, accepts?: (box: MapPinRect) => boolean) {
   const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
   if (size.width > bounds.width || size.height > bounds.height) return undefined;
   for (let radius = 0; radius <= reach; radius += 6) {
@@ -34,7 +34,7 @@ function findSpace(size: Size, centers: Point[], bounds: MapPinRect, taken: MapP
           x: clamp(x + dx - size.width / 2, bounds.x, bounds.x + bounds.width - size.width),
           y: clamp(y + dy - size.height / 2, bounds.y, bounds.y + bounds.height - size.height),
         };
-        if (!taken.some((other) => overlaps(box, other, gap))) return box;
+        if ((!accepts || accepts(box)) && !taken.some((other) => overlaps(box, other, gap))) return box;
       }
     }
   }
@@ -42,7 +42,7 @@ function findSpace(size: Size, centers: Point[], bounds: MapPinRect, taken: MapP
 }
 
 /** Logo hit areas stay stable on selection. Fit labels around the logos, not over them. */
-export function placeWorkspaceMapPins(area: Size, pins: MapPinGeometry[], avoid: MapPinRect[], bottomInset: number) {
+export function placeWorkspaceMapPins(area: Size, pins: MapPinGeometry[], avoid: MapPinRect[], bottomInset: number, land?: (point: Point) => boolean) {
   const bounds = { x: 4, y: 4, width: area.width - 8, height: area.height - bottomInset - 8 };
   const taken = [...avoid];
   const placements = new Map<number, Placement>();
@@ -51,13 +51,24 @@ export function placeWorkspaceMapPins(area: Size, pins: MapPinGeometry[], avoid:
   const ranked = logoOrder.filter(pin => pin.rank);
   const ordinary = logoOrder.filter(pin => !pin.rank);
   const placeLogo = (pin: MapPinGeometry) => {
-    const logo = findSpace(pin.logo, [pin.anchor], bounds, taken, reach, 3);
+    const onLand = land && ((box: MapPinRect) => land({ x: box.x + box.width / 2, y: box.y + box.height / 2 }));
+    const logo = findSpace(pin.logo, [pin.anchor], bounds, taken, reach, 3, onLand)
+      ?? (land ? findSpace(pin.logo, [pin.anchor], bounds, taken, reach, 3) : undefined);
     if (logo) {
       taken.push(logo);
       placements.set(pin.id, { anchor: pin.anchor, logo });
     }
   };
   ranked.forEach(placeLogo);
+  // Service maps reserve logo space before any label or score plate.
+  if (land) {
+    ordinary.forEach(placeLogo);
+    if (placements.size < pins.length) {
+      const fixed = [...avoid, ...[...placements.entries()].filter(([id]) => ranked.some(pin => pin.id === id)).map(([, placement]) => placement.logo)];
+      packOrdinary(ordinary, bounds, fixed, placements, land);
+      taken.splice(0, taken.length, ...fixed);
+    }
+  }
   for (const pin of ranked) {
     const placement = placements.get(pin.id);
     if (!placement || !pin.rank) continue;
@@ -67,8 +78,8 @@ export function placeWorkspaceMapPins(area: Size, pins: MapPinGeometry[], avoid:
     const placement = placements.get(pin.id);
     if (placement) placement.label = placePlate(pin.label, placement.logo, bounds, taken, reach);
   }
-  ordinary.forEach(placeLogo);
-  if (placements.size < pins.length && ordinary.length > 0) {
+  if (!land) ordinary.forEach(placeLogo);
+  if (!land && placements.size < pins.length && ordinary.length > 0) {
     // Repack densely when free placement fragments the available space.
     const fixed = [...avoid, ...[...placements.entries()].filter(([id]) => ranked.some(pin => pin.id === id))
       .flatMap(([, { logo, rank, label }]) => [logo, ...(rank ? [rank] : []), ...(label ? [label] : [])])];
@@ -76,16 +87,16 @@ export function placeWorkspaceMapPins(area: Size, pins: MapPinGeometry[], avoid:
     taken.splice(0, taken.length, ...fixed);
   }
 
-  const priority = (pin: MapPinGeometry) => pin.rank ? 3 : Number(pin.ownSchool) + Number(pin.selected);
+  const priority = (pin: MapPinGeometry) => pin.rank ? 3 : Number(pin.ownSchool) + Number(pin.selected) * (land ? 2 : 1);
   for (const pin of [...pins].sort((a, b) => priority(b) - priority(a))) {
     const placement = placements.get(pin.id);
     if (!placement || placement.label) continue;
-    placement.label = placePlate(pin.label, placement.logo, bounds, taken, priority(pin) ? reach : 12);
+    placement.label = placePlate(pin.label, placement.logo, bounds, taken, priority(pin) ? reach : land ? 36 : 12);
   }
   return placements;
 }
 
-function packOrdinary(pins: MapPinGeometry[], bounds: MapPinRect, taken: MapPinRect[], placements: Map<number, Placement>) {
+function packOrdinary(pins: MapPinGeometry[], bounds: MapPinRect, taken: MapPinRect[], placements: Map<number, Placement>, land?: (point: Point) => boolean) {
   const stepX = Math.max(...pins.map(pin => pin.logo.width)) + 2;
   const stepY = Math.max(...pins.map(pin => pin.logo.height)) + 2;
   const slots: Point[] = [];
@@ -95,7 +106,10 @@ function packOrdinary(pins: MapPinGeometry[], bounds: MapPinRect, taken: MapPinR
   for (const pin of pins) {
     const distance = ({ x, y }: Point) => Math.hypot(x + pin.logo.width / 2 - pin.anchor.x, y + pin.logo.height / 2 - pin.anchor.y);
     const logo = slots.map(slot => ({ ...slot, ...pin.logo })).filter(slot => !taken.some(box => overlaps(slot, box, 2)))
-      .sort((a, b) => distance(a) - distance(b))[0];
+      .sort((a, b) => {
+        const onLand = (box: MapPinRect) => land?.({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+        return Number(!!onLand(b)) - Number(!!onLand(a)) || distance(a) - distance(b);
+      })[0];
     placements.delete(pin.id);
     if (logo) {
       placements.set(pin.id, { anchor: pin.anchor, logo });

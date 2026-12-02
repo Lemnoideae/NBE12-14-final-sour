@@ -37,7 +37,7 @@ def map_scope(page, touch):
 
 def check_bubble_labels(area):
     labels = area.locator('.game-map-cluster-label')
-    expect(labels).to_have_count(9)
+    expect(labels).to_have_count(6)
     failures = labels.evaluate_all('''labels => labels.flatMap(label => {
         const box = label.getBoundingClientRect();
         const text = label.firstElementChild.getBoundingClientRect();
@@ -72,30 +72,56 @@ def verify(page, url, touch, screenshot):
         button.tap() if touch else button.press('Enter')
 
     def choose(region):
+        if toggle.get_attribute('aria-expanded') == 'false':
+            activate(toggle)
+        parent = {'서울': '수도권', '경기': '수도권', '인천': '수도권', '대전': '충청', '충북': '충청', '충남': '충청',
+                  '경북': '영남', '경남': '영남', '부산': '영남', '대구': '영남', '울산': '영남', '전북': '호남', '전남': '호남', '광주': '호남'}.get(region)
         chip = group.get_by_role('button', name=region, exact=True)
+        if parent and chip.count() == 0:
+            activate(group.get_by_role('button', name=parent, exact=True))
         activate(chip)
-        expect(toggle).to_have_attribute('aria-expanded', 'true')
         expect(area).to_have_attribute('data-region', region)
-        expect(chip).to_have_attribute('aria-pressed', 'true')
-        if not touch:
-            expect(chip).to_be_focused()
+        expect(toggle).to_have_attribute('aria-expanded', 'true' if region in ('수도권', '충청', '영남', '호남') else 'false')
+        if not touch and region not in ('수도권', '충청', '영남', '호남'):
+            expect(toggle).to_be_focused()
 
     expect(area).to_have_attribute('data-region', '전체')
-    expect(toggle).to_have_accessible_name('지방 선택하기')
+    expect(toggle).to_have_accessible_name('지역 선택하기')
     expect(toggle).to_have_accessible_description('현재 권역: 전체')
     expect(group).to_have_count(0)
+    expect(scope.get_by_role('region', name='학교 목록')).to_have_count(0)
+    list_toggle = scope.locator('.game-map-list-toggle')
+    expect(list_toggle).to_have_attribute('aria-expanded', 'false')
+    closed_box = area.bounding_box()
+    assert closed_box and closed_box['height'] > 0
+    closed_height = closed_box['height']
+    activate(list_toggle)
+    expect(scope.get_by_role('region', name='학교 목록')).to_be_visible()
+    opened_box = area.bounding_box()
+    assert opened_box and all(abs(opened_box[key] - closed_box[key]) <= 1 for key in ('x', 'y', 'width', 'height')), 'Opening the list changed the map bounds'
+    list_page = scope.locator('.game-map-list-page')
+    expect(list_page).to_be_visible()
+    expect(area.locator('[data-map-scene]')).to_have_count(0)
+    page_box = list_page.bounding_box()
+    assert page_box and all(abs(page_box[key] - opened_box[key]) <= 1 for key in ('x', 'y', 'width', 'height')), 'List should fill the map area'
+    assert list_page.locator('.game-map-list').evaluate('el => el.scrollHeight > el.clientHeight && getComputedStyle(el).overflowY == "auto"')
+    activate(list_toggle)
+    expect(scope.get_by_role('region', name='학교 목록')).to_have_count(0)
+    assert abs(area.bounding_box()['height'] - closed_height) <= 1
     page.evaluate('document.fonts.ready')
     check_bubble_labels(area)
-    activate(area.get_by_role('button', name='충남·대전 대학 14개, 충청 확대'))
+    activate(area.get_by_role('button', name='충청 대학 28개, 충청 확대'))
     expect(area).to_have_attribute('data-region', '충청')
+    activate(area.get_by_role('button', name='대전 대학 6개, 대전 확대'))
+    expect(area).to_have_attribute('data-region', '대전')
     expect(toggle).to_have_attribute('aria-expanded', 'false')
     if not touch:
         expect(toggle).to_be_focused()
     activate(toggle)
-    expect(toggle).to_have_accessible_name('지방 숨기기')
+    expect(toggle).to_have_accessible_name('지역 숨기기')
     controls = toggle.get_attribute('aria-controls')
     expect(group).to_have_attribute('id', controls)
-    expect(group.get_by_role('button')).to_have_count(7)
+    expect(group.get_by_role('button')).to_have_count(10)
     assert group.evaluate('''group => {
         const row = group.parentElement.querySelector('[data-testid="map-search-box"]').parentElement.getBoundingClientRect();
         const box = group.getBoundingClientRect();
@@ -112,21 +138,20 @@ def verify(page, url, touch, screenshot):
     if not touch:
         expect(scope.get_by_test_id('map-search-status')).to_have_text('2개교')
         assert abs(area.bounding_box()['y'] - map_top) <= 1, 'Search feedback moved the map'
-    choose('충청')
+    choose('대전')
     expect(search).to_have_value('서울대학교')
-    expect(toggle).to_have_accessible_description('현재 권역: 충청')
+    expect(toggle).to_have_accessible_description('현재 권역: 대전')
     choose('전체')
-    expect(group).to_have_attribute('id', controls)
-    activate(toggle)
     expect(group).to_have_count(0)
-    if touch:
-        scope.get_by_role('list', name='학교 목록').get_by_text('서울대학교', exact=True).tap()
-    else:
-        schools = scope.get_by_role('region', name='학교 목록')
-        activate(schools.get_by_role('button', name='서울대학교', exact=True))
-        expect(schools.get_by_text('서울 · 0점', exact=True)).to_be_visible()
-        expect(page.get_by_test_id('visit-tag')).to_have_count(0)
-        activate(schools.get_by_role('button', name='서울대학교 방문', exact=True))
+    schools = scope.get_by_role('region', name='학교 목록')
+    activate(schools.get_by_role('button', name='서울대학교', exact=True))
+    expect(schools).to_have_count(0)
+    expect(list_toggle).to_have_attribute('aria-expanded', 'false')
+    expect(search).to_have_value('서울대학교')
+    expect(area).to_have_attribute('data-region', '서울')
+    expect(area.get_by_role('button', name='서울대학교 전국', exact=False)).to_have_attribute('aria-pressed', 'true')
+    expect(page.get_by_test_id('visit-tag')).to_have_count(0)
+    activate(scope.get_by_role('button', name='선택한 학교 서울대학교 방문', exact=True))
     expect(page.get_by_test_id('visit-tag')).to_be_visible()
 
 
@@ -157,12 +182,14 @@ def verify_motion(page, url, touch):
     scene = area.locator('[data-map-scene]')
 
     def choose(region):
+        if toggle.get_attribute('aria-expanded') == 'false':
+            activate(toggle)
+        parent = {'대전': '충청', '경북': '영남'}.get(region)
         chip = group.get_by_role('button', name=region, exact=True)
+        if parent and chip.count() == 0:
+            activate(group.get_by_role('button', name=parent, exact=True))
         activate(chip)
         expect(area).to_have_attribute('data-region', region)
-        expect(chip).to_have_attribute('aria-pressed', 'true')
-        if not touch:
-            expect(chip).to_be_focused()
 
     def check_motion(horizontal, vertical, zoom):
         start = scene.evaluate(f'''el => ({active_motions})(el).map(a => {{
@@ -170,32 +197,39 @@ def verify_motion(page, url, touch):
             const [x, y] = start.translate.split(' ').map(parseFloat);
             return {{x: Math.sign(x), y: Math.sign(y), zoom: Math.sign(Number(start.scale) - 1)}};
         }})''')
-        assert start == [{'x': horizontal, 'y': vertical, 'zoom': zoom}], start
+        assert len(start) == 1 and start[0]['zoom'] == zoom, start
+        if horizontal is not None:
+            assert start[0]['x'] == horizontal and start[0]['y'] == vertical, start
         assert page.evaluate("window.regionMotions.slice(0, -1).every(a => a.playState === 'idle')")
         assert search.evaluate("el => el.getAnimations().length === 0 && getComputedStyle(el).translate === 'none'")
         assert area.evaluate('el => el.querySelectorAll("[data-map-art]").length === 1'), 'Old scene must not remain interactive'
         assert page.evaluate("window.regionMotions.at(-1).effect.target.matches('[data-map-scene]')")
 
     assert scene.evaluate(f'el => ({active_motions})(el).length') == 0
-    activate(area.get_by_role('button', name='충남·대전 대학 14개, 충청 확대'))
+    activate(area.get_by_role('button', name='충청 대학 28개, 충청 확대'))
     expect(area).to_have_attribute('data-region', '충청')
-    check_motion(-1, -1, -1)
+    check_motion(None, None, -1)
+    activate(area.get_by_role('button', name='대전 대학 6개, 대전 확대'))
+    expect(area).to_have_attribute('data-region', '대전')
+    check_motion(None, None, -1)
     expect(area.get_by_role('button', name='KAIST 전국', exact=False)).to_have_count(1)
-    expect(area.get_by_role('button', name='충남·대전 대학 14개, 충청 확대')).to_have_count(0)
+    expect(area.get_by_role('button', name='대전 대학 6개, 대전 확대')).to_have_count(0)
     if not touch:
         expect(toggle).to_be_focused()
         pin = area.get_by_role('button', name='KAIST 전국', exact=False)
         original_position = pin.evaluate('pin => pin.style.left + "/" + pin.style.top')
         activate(pin)
         expect(pin).to_have_attribute('aria-pressed', 'true')
-        expect(scope.get_by_role('button', name='KAIST 방문', exact=True)).to_be_visible()
+        expect(scope.get_by_role('button', name='선택한 학교 KAIST 방문', exact=True)).to_be_visible()
         assert pin.evaluate('pin => pin.style.left + "/" + pin.style.top') == original_position
     search.fill('KAIST')
+    # Search opens the list view. Close it before measuring map-only transitions.
+    activate(scope.locator('.game-map-list-toggle'))
     activate(toggle)
     choose('강원')
     check_motion(1, -1, 0)
-    choose('충청')
-    check_motion(-1, 1, 0)
+    choose('대전')
+    check_motion(None, None, -1)
     choose('전체')
     check_motion(1, 1, 1)
     # Let one transition play to its real resting state; keyframes must not keep a transform applied.
@@ -205,28 +239,28 @@ def verify_motion(page, url, touch):
         await animation.finished;
         return el.getAnimations().every(a => a.id !== 'map-region-motion') && getComputedStyle(el).translate === 'none';
     }'''), 'Map scene retained a finished transform'
-    choose('영남')
-    check_motion(1, 1, -1)
+    choose('경북')
+    check_motion(None, None, -1)
     choose('전체')
-    check_motion(-1, -1, 1)
+    check_motion(-1, 1, 1)
     choose('제주')
     check_motion(-1, 1, -1)
     started = page.evaluate('window.regionMotions.length')
     choose('제주')
     assert page.evaluate('window.regionMotions.length') == started
     expect(search).to_have_value('KAIST')
-    expect(toggle).to_have_attribute('aria-expanded', 'true')
+    expect(toggle).to_have_attribute('aria-expanded', 'false')
 
     # Changing the OS setting cancels an in-flight effect, and subsequent changes are immediate.
     page.emulate_media(reduced_motion='reduce')
     page.wait_for_function("window.regionMotions.at(-1).playState === 'idle'")
-    choose('충청')
+    choose('대전')
     assert page.evaluate('window.regionMotions.length') == started
     assert scene.evaluate(f'el => ({active_motions})(el).length') == 0
     expect(area.get_by_role('button', name='KAIST 전국', exact=False)).to_have_count(1)
     if not touch:
         expect(area.get_by_role('button', name='KAIST 전국', exact=False)).to_have_attribute('aria-pressed', 'true')
-        expect(scope.get_by_role('button', name='KAIST 방문', exact=True)).to_be_visible()
+        expect(scope.get_by_role('button', name='선택한 학교 KAIST 방문', exact=True)).to_be_visible()
 
 
 def verify_mobile_chrome_motion(page, url):

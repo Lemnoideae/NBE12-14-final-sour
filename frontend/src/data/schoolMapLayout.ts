@@ -1,18 +1,21 @@
 // Map presentation data, keyed by backend school ID (schoolIds.ts) or data region. Plan: docs/261108-1930-m1_school_map_data_plan.md 4-1, 4-2.
-// Every coordinate here is a mockup placement on the pixel map image, not a real location.
-// A real service would place schools from the library latitude/longitude in the University table.
+// Coordinates here are approximate placements on the pixel map image, not geographic coordinates.
+// Keep them independent of library bonus coordinates (a university may have several libraries).
 import { REAL_UNIVERSITIES, type UniversityItem } from './universitiesData.ts';
 import { SCHOOL_ID, type SchoolId } from './schoolIds.ts';
+import { ADMINISTRATIVE_REGIONS, administrativeRegionOf, BROAD_MAP_REGIONS, childMapRegions, type BroadMapRegion, type AdministrativeRegion, type AdministrativeMapRegion } from './schoolAdministrativeRegion.ts';
+import { SCHOOL_MAP_PRESENTATION } from './schoolMapPresentation';
 import mapLayers from '../assets/images/map/layers.json';
 
 export type SchoolRegion = UniversityItem['region'];
 export type SchoolFilterRegion = UniversityItem['filterRegion'];
 
 export const MAP_REGIONS = ['전체', '수도권', '강원', '충청', '영남', '호남', '제주'] as const;
-export type MapRegion = (typeof MAP_REGIONS)[number];
+export const SERVICE_MAP_REGIONS = ['전체', ...BROAD_MAP_REGIONS, ...ADMINISTRATIVE_REGIONS.filter(region => region !== '세종' && region !== '강원' && region !== '제주')] as const;
+export type MapRegion = (typeof MAP_REGIONS)[number] | AdministrativeMapRegion;
 
 export function isMapRegion(value: string): value is MapRegion {
-  return (MAP_REGIONS as readonly string[]).includes(value);
+  return (MAP_REGIONS as readonly string[]).includes(value) || (SERVICE_MAP_REGIONS as readonly string[]).includes(value);
 }
 
 /** Data region → filter chip. Replaces string checks such as `includes('충남')`. */
@@ -78,9 +81,9 @@ export function mapLayerFit(area: Size): MapLayerFit {
 /** Marker footprint (badge + short-name label) used by the overlap checks. */
 export const MARKER_BOX_PX = { width: 44, height: 34 } as const;
 
-export interface MapCluster {
+export interface MapCluster<R extends string = SchoolRegion> {
   id: string;
-  region: SchoolRegion;
+  region: R;
   x: number;
   y: number;
   size: string;
@@ -100,6 +103,50 @@ export const MAP_CLUSTERS: readonly MapCluster[] = [
   { id: 'jeolla', region: '전라', x: 33, y: 60, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#d1fae5', textColor: '#064e3b' },
   { id: 'gyeongsang', region: '경상', x: 71, y: 53, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#fee2e2', textColor: '#7f1d1d' },
   { id: 'jeju', region: '제주', x: 28, y: 92, size: 'w-8 h-8', fontSize: 'text-[8px]', bg: '#ffedd5', textColor: '#9a3412' },
+];
+
+// Service region bubbles use approximate representative-city points on the illustrated map.
+// They are independent of campus and library coordinates; the illustration is not georeferenced.
+const ADMINISTRATIVE_CENTERS: Readonly<Record<AdministrativeRegion, Point>> = {
+  서울: { x: 35, y: 22 }, 인천: { x: 22, y: 24 }, 경기: { x: 37, y: 30 }, 강원: { x: 58, y: 29 },
+  충북: { x: 48, y: 41 }, 충남: { x: 37, y: 36 }, 세종: { x: 40, y: 39 }, 대전: { x: 42, y: 48 },
+  전북: { x: 36, y: 57 }, 광주: { x: 31, y: 65 }, 전남: { x: 47, y: 70 },
+  경북: { x: 81, y: 51 }, 대구: { x: 68, y: 53 }, 울산: { x: 83, y: 61 },
+  경남: { x: 67, y: 67 }, 부산: { x: 77, y: 66 }, 제주: { x: 28, y: 92 },
+};
+
+const ADMINISTRATIVE_COLORS: Readonly<Record<AdministrativeRegion, { bg: string; textColor: string }>> = {
+  서울: { bg: '#f6ebad', textColor: '#6d5425' },
+  경기: { bg: '#ded9f4', textColor: '#494182' },
+  인천: { bg: '#dce5f7', textColor: '#354b83' },
+  강원: { bg: '#dcf1dc', textColor: '#315e45' },
+  충북: { bg: '#f7e8b9', textColor: '#805522' },
+  충남: { bg: '#f7d9b5', textColor: '#884521' },
+  대전: { bg: '#f3cbb5', textColor: '#874631' },
+  세종: { bg: '#f5f5f4', textColor: '#57534e' },
+  경북: { bg: '#f2d4cb', textColor: '#843e36' },
+  경남: { bg: '#efdae8', textColor: '#783c5c' },
+  대구: { bg: '#f4dfb6', textColor: '#815124' },
+  부산: { bg: '#d7e5f3', textColor: '#31567d' },
+  울산: { bg: '#d2e8ec', textColor: '#315d69' },
+  전북: { bg: '#cfe8d0', textColor: '#315e45' },
+  전남: { bg: '#cce9e2', textColor: '#315d56' },
+  광주: { bg: '#e2ecd0', textColor: '#4e6532' },
+  제주: { bg: '#f8e8d2', textColor: '#984c2e' },
+};
+export const SERVICE_MAP_CLUSTERS: readonly MapCluster<AdministrativeRegion>[] = ADMINISTRATIVE_REGIONS.filter(region => region !== '세종').map(region => ({
+  id: `admin-${region}`, region, ...ADMINISTRATIVE_CENTERS[region], size: 'w-11 h-11', fontSize: 'text-[9px]',
+  ...ADMINISTRATIVE_COLORS[region],
+}));
+
+// Broad bubbles represent the whole region, not the location of a single city.
+export const SERVICE_BROAD_CLUSTERS: readonly MapCluster<BroadMapRegion>[] = [
+  { id: 'capital', region: '수도권', x: 35, y: 23, size: 'w-12 h-12', fontSize: 'text-[9px]', bg: '#eee1fa', textColor: '#494182' },
+  { id: 'gangwon', region: '강원', x: 58, y: 24, size: 'w-9 h-9', fontSize: 'text-[9px]', bg: '#dcf1dc', textColor: '#315e45' },
+  { id: 'chungcheong', region: '충청', x: 41, y: 43, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#f7dfbb', textColor: '#804925' },
+  { id: 'yeongnam', region: '영남', x: 71, y: 56, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#f2dede', textColor: '#883d39' },
+  { id: 'honam', region: '호남', x: 32, y: 65, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#d5ede0', textColor: '#315d4e' },
+  { id: 'jeju', region: '제주', x: 28, y: 92, size: 'w-9 h-9', fontSize: 'text-[9px]', bg: '#f8e8d2', textColor: '#984c2e' },
 ];
 
 // Hand-placed national points (percent of the map frame), carried over from the old universitiesData x/y.
@@ -175,6 +222,19 @@ function buildNationalPlacements(): Readonly<Record<SchoolId, NationalPlacement>
 
 export const NATIONAL_PLACEMENTS = buildNationalPlacements();
 
+// Service-only anchors use representative campus coordinates aligned to the illustrated map.
+// Keep the original mock placements separate. Responsive pins can move to avoid collisions.
+function buildServicePlacements(): Readonly<Partial<Record<SchoolId, NationalPlacement>>> {
+  const placements: Partial<Record<SchoolId, NationalPlacement>> = {};
+  for (const school of REAL_UNIVERSITIES) {
+    const presentation = SCHOOL_MAP_PRESENTATION[school.id];
+    if (presentation) placements[school.id] = { point: presentation.point, slot: 0 };
+  }
+  return placements;
+}
+
+export const SERVICE_NATIONAL_PLACEMENTS = buildServicePlacements();
+
 /** TOP 3 ribbons in the national view keep clear of the cluster bubbles; other schools use their own point. */
 const RIBBON_POINTS: Readonly<Record<SchoolId, Point>> = {
   [SCHOOL_ID.kaist]: { x: 49, y: 52 }, // 44,50 → 49,52 (M1-D4): the ribbon covered the 충남·대전 school count
@@ -230,22 +290,28 @@ const REGION_FOCUS: Partial<Record<SchoolFilterRegion, FrameBox>> = {
   제주: JEJU_ISLAND_BOX,
 };
 
-function fitViewport({ minX, maxX, minY, maxY }: FrameBox): RegionViewport {
-  const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min(60 / Math.max(maxX - minX, 1), 60 / Math.max(maxY - minY, 1))));
+function fitViewport({ minX, maxX, minY, maxY }: FrameBox, maxZoom = MAX_ZOOM): RegionViewport {
+  const zoom = Math.min(maxZoom, Math.max(MIN_ZOOM, Math.min(60 / Math.max(maxX - minX, 1), 60 / Math.max(maxY - minY, 1))));
   return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, zoom };
 }
 
 /** Zoom the national map onto one filter region (decision D2). Fits the region's points, or its land, into the frame. */
-export function regionViewport(region: SchoolFilterRegion): RegionViewport {
-  const focus = REGION_FOCUS[region];
+export function regionViewport(region: Exclude<MapRegion, '전체'>, serviceLayout = false): RegionViewport {
+  const focus = region === '제주' ? REGION_FOCUS.제주 : undefined;
   if (focus) return fitViewport(focus);
-  const points = REAL_UNIVERSITIES.filter((school) => school.filterRegion === region)
-    .map((school) => NATIONAL_PLACEMENTS[school.id]?.point)
+  const administrative = (ADMINISTRATIVE_REGIONS as readonly string[]).includes(region);
+  const placements = serviceLayout ? SERVICE_NATIONAL_PLACEMENTS : NATIONAL_PLACEMENTS;
+  const points = REAL_UNIVERSITIES.filter((school) => administrative ? administrativeRegionOf(school) === region : school.filterRegion === region)
+    .map((school) => placements[school.id]?.point)
     .filter((point): point is Point => !!point);
-  if (points.length === 0) return { cx: 50, cy: 50, zoom: 1 };
+  if (points.length === 0) {
+    const center = administrative ? ADMINISTRATIVE_CENTERS[region as AdministrativeRegion] : { x: 50, y: 50 };
+    return { cx: center.x, cy: center.y, zoom: 3 };
+  }
+  if (serviceLayout) points.push(...childMapRegions(region).map(child => ADMINISTRATIVE_CENTERS[child]));
   const xs = points.map((p) => p.x);
   const ys = points.map((p) => p.y);
-  return fitViewport({ minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) });
+  return fitViewport({ minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) }, serviceLayout && administrative ? (region === '서울' ? 10 : 6) : MAX_ZOOM);
 }
 
 /** Point in the zoomed view, in percent of the map frame. */
@@ -254,8 +320,8 @@ export function projectToViewport(point: Point, viewport: RegionViewport): Point
 }
 
 /** Marker centre in design-frame pixels for a school in a zoomed region view. */
-export function regionMarkerPx(schoolId: SchoolId, viewport: RegionViewport): Point | undefined {
-  const placement = NATIONAL_PLACEMENTS[schoolId];
+export function regionMarkerPx(schoolId: SchoolId, viewport: RegionViewport, serviceLayout = false): Point | undefined {
+  const placement = (serviceLayout ? SERVICE_NATIONAL_PLACEMENTS : NATIONAL_PLACEMENTS)[schoolId];
   if (!placement) return undefined;
   const p = projectToViewport(placement.point, viewport);
   const offset = SLOT_OFFSETS_PX[placement.slot] ?? SLOT_OFFSETS_PX[0];
