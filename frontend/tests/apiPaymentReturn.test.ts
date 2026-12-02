@@ -154,3 +154,16 @@ test('토스가 결제 승인을 거절(400 PAY_CONFIRM_FAILED)하면 충전되�
   const alert = await screen.findByRole('alert');
   assert.equal(alert.textContent, '결제가 완료되지 않아 크레딧이 충전되지 않았습니다. 카드사에서 승인을 거절했습니다.');
 });
+
+test('결제 승인이 이미 처리된 주문(409 PAY_ALREADY_PROCESSED)이면 주문이 만료됐을 수 있다고 알리고 다시 충전하라고 안내한다', async () => {
+  // given: 결제창을 30분 넘게 열어 둬서 주문이 만료(EXPIRED)된 뒤 결제 인증을 마치고 돌아왔다. 백엔드는 토스에 승인을 요청하지 않고 409로 답한다
+  dom.window.history.replaceState(null, '', `/?payment=success&paymentKey=${PAYMENT_KEY}&orderId=${ORDER_ID}&amount=5000&paymentType=NORMAL`);
+
+  // when
+  mount({ '/payments/confirm': { status: 409, code: 'PAY_ALREADY_PROCESSED', message: '이미 처리된 결제입니다.', data: null } });
+
+  // then: "이미 처리된 결제입니다"만으로는 만료된 사용자가 무슨 뜻인지 알 수 없다
+  const alert = await screen.findByRole('alert');
+  assert.equal(alert.textContent,
+    '결제가 완료되지 않아 크레딧이 충전되지 않았습니다. 주문 유효 시간(30분)이 지났거나 이미 처리된 주문이라 결제를 승인하지 않았습니다. 다시 충전해 주세요.');
+});
