@@ -856,7 +856,9 @@ test('받은 연합은 대결 번호로 찾아 확인 뒤 수락하고, 진행 �
   assert.match(field(card, '시작') ?? '', /\(KST\)$/);
   assert.match(field(card, '종료 예정') ?? '', /\(KST\)$/);
   assert.equal(field(card, '남은 시간'), '3시간 0분');
-  within(card).getByText('진행 중 점수는 대결이 끝나면 정산돼 표시돼요.');
+  assert.equal(field(card, '현재 점수'), '0 : 0');
+  assert.equal(field(card, '점수'), undefined);
+  within(card).getByText('진행 중 점수는 최대 1분 늦게 반영돼요.');
   assertAbsent(within(card).queryByRole('button', { name: '수락' }));
   await waitFor(() => assert.ok(f.details().length > before, '수락 뒤 연합 상세(대결 중)를 다시 읽는다'));
 });
@@ -886,9 +888,10 @@ test('예약은 15초마다 서버를 읽어 진행 중으로 바뀌고 연합 �
   const card = await matchCard();
   await waitFor(() => assert.equal(within(card).getByTestId('match-status').textContent, '예약됨'));
   const before = f.details().length;
-  current = { ...current, status: 'IN_PROGRESS', startedAt: '2026-11-19T13:30:05+09:00', endedAt: '2026-11-19T16:30:05+09:00' };
+  current = { ...current, status: 'IN_PROGRESS', aScore: 1234, bScore: 987, startedAt: '2026-11-19T13:30:05+09:00', endedAt: '2026-11-19T16:30:05+09:00' };
   await act(async () => { advance(15_000); });
   await waitFor(() => assert.equal(within(card).getByTestId('match-status').textContent, '진행 중'));
+  assert.equal(field(card, '현재 점수'), '1,234 : 987');
   await waitFor(() => assert.ok(f.details().length > before, '서버 예약 시작 후 연합 상세도 다시 읽는다'));
   current = { ...current, status: 'FINISHED', aScore: 12, bScore: 10, winnerAllianceId: 7 };
   await act(async () => { advance(15_000); });
@@ -972,6 +975,7 @@ test('종료된 대결은 점수와 승패·무승부를, 남의 대결은 보�
     const card = await matchCard();
     await waitFor(() => assert.equal(within(card).getByTestId('match-result').textContent, label));
     assert.equal(field(card, '점수'), '1,200 : 980');
+    assert.equal(field(card, '현재 점수'), undefined);
     assert.match(field(card, '종료') ?? '', /\(KST\)$/);
     cleanup();
   }

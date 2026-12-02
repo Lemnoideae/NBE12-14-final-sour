@@ -59,7 +59,7 @@ export function timeLeft(iso: string, now: number): string | null {
 
 const kst = (iso: string) => `${dateFormat.format(new Date(iso))} (KST)`;
 
-export type AllianceEntry = 'create' | 'search';
+export type AllianceEntry = 'create' | 'search' | 'matches';
 export interface AllianceNavigation {
   entry: AllianceEntry;
   onArrive: () => void;
@@ -111,18 +111,20 @@ export function ApiAllianceScreenPhone({
 
 function useAllianceEntry(navigation?: AllianceNavigation) {
   const [selectedTab, setTab] = useState<AllianceTab>('overview');
-  const tab = navigation ? (navigation.entry === 'search' ? 'search' : 'overview') : selectedTab;
+  const tab = navigation ? (navigation.entry === 'search' ? 'search' : navigation.entry === 'matches' ? 'matches' : 'overview') : selectedTab;
   const overviewHeading = useRef<HTMLHeadingElement>(null);
   const searchHeading = useRef<HTMLHeadingElement>(null);
+  const matchesHeading = useRef<HTMLHeadingElement>(null);
   const createForm = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (!navigation) return;
     setTab(tab);
-    const target = navigation.entry === 'create' ? createForm.current ?? overviewHeading.current : searchHeading.current;
+    const target = navigation.entry === 'create' ? createForm.current ?? overviewHeading.current
+      : navigation.entry === 'matches' ? matchesHeading.current : searchHeading.current;
     target?.focus();
     navigation.onArrive();
   }, [navigation, tab]);
-  return { tab, setTab, overviewHeading, searchHeading, createForm };
+  return { tab, setTab, overviewHeading, searchHeading, matchesHeading, createForm };
 }
 
 function AllianceHome({ userId, universityName, applications, matches, now, invitationsEnabled, navigation }: {
@@ -134,7 +136,7 @@ function AllianceHome({ userId, universityName, applications, matches, now, invi
   const refresh = () => void membership.refetch({ cancelRefetch: false });
   const [sent, setSent] = useState(() => applications.get(userId));
   const [notice, setNotice] = useState<string | null>(null);
-  const { tab, setTab, overviewHeading, searchHeading, createForm } = useAllianceEntry(navigation);
+  const { tab, setTab, overviewHeading, searchHeading, matchesHeading, createForm } = useAllianceEntry(navigation);
   const rememberSent = (application: AllianceApplication) => {
     const next = { applicationId: application.id, allianceId: application.allianceId };
     applications.set(userId, next);
@@ -198,8 +200,8 @@ function AllianceHome({ userId, universityName, applications, matches, now, invi
         <AllianceApplicationList userId={userId} visible={visible} />
       </>;
       case 'matches': return mine
-        ? <AllianceMatches key={mine.id} userId={userId} alliance={mine} visible={visible} memory={matches} now={now} />
-        : <MatchMembershipNotice unjoined={mine === null} openAndFocus={openAndFocus} />;
+        ? <AllianceMatches key={mine.id} userId={userId} alliance={mine} visible={visible} memory={matches} now={now} headingRef={matchesHeading} />
+        : <MatchMembershipNotice unjoined={mine === null} openAndFocus={openAndFocus} headingRef={matchesHeading} />;
       case 'search': return <AllianceSearch headingRef={searchHeading} userId={userId} now={now} mine={mine} onSent={rememberSent} />;
       case 'history': return <>
         <h2 className="text-sm font-black">이전 연합 대결 이력</h2>
@@ -217,10 +219,10 @@ function AllianceHome({ userId, universityName, applications, matches, now, invi
   </div>;
 }
 
-function MatchMembershipNotice({ unjoined, openAndFocus }: { unjoined: boolean; openAndFocus: (tab: AllianceTab) => void }) {
+function MatchMembershipNotice({ unjoined, openAndFocus, headingRef }: { unjoined: boolean; openAndFocus: (tab: AllianceTab) => void; headingRef: React.Ref<HTMLHeadingElement> }) {
   const target = unjoined ? 'search' : 'overview';
   return <>
-    <h2 className="text-sm font-black">연합 대결</h2>
+    <h2 id="alliance-matches" ref={headingRef} tabIndex={-1} className="text-sm font-black">연합 대결</h2>
     <div className={`${BOX} text-xs`}>
       <p>{unjoined ? '연합에 소속되면 대결을 신청하거나 받은 대결을 확인할 수 있어요.' : '연합 소속이 확인되면 대결 메뉴를 이용할 수 있어요.'}</p>
       <button type="button" className={`${BUTTON} self-start`} onClick={() => openAndFocus(target)}>
@@ -343,8 +345,8 @@ function ApplicationDecisionForm({ userId, allianceId, visible }: { userId: numb
   );
 }
 
-function AllianceMatches({ userId, alliance, visible, memory, now }: {
-  userId: number; alliance: Alliance; visible: boolean; memory: MatchMemory; now: () => number;
+function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }: {
+  userId: number; alliance: Alliance; visible: boolean; memory: MatchMemory; now: () => number; headingRef: React.Ref<HTMLHeadingElement>;
 }) {
   const [matchId, setMatchId] = useState(() => memory.get(userId));
   const [notice, setNotice] = useState<string | null>(null);
@@ -360,7 +362,7 @@ function AllianceMatches({ userId, alliance, visible, memory, now }: {
   };
   return (
     <section aria-labelledby="alliance-matches" className="flex flex-col gap-2">
-      <h2 id="alliance-matches" className="text-sm font-black">연합 대결</h2>
+      <h2 id="alliance-matches" ref={headingRef} tabIndex={-1} className="text-sm font-black">연합 대결</h2>
       <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} selected={matchId} onSelect={(id) => show(id, null)} />
       {notice && <p role="status" className={`${BOX} text-xs`}>{notice}</p>}
       {matchId !== null ? (
@@ -560,6 +562,7 @@ function MatchCard({ userId, matchId, alliance, visible, now, history = false, o
             {match.startedAt && <><dt>시작</dt><dd>{kst(match.startedAt)}</dd></>}
             {match.endedAt && <><dt>{match.status === 'FINISHED' ? '종료' : '종료 예정'}</dt><dd>{kst(match.endedAt)}</dd></>}
             {match.status === 'IN_PROGRESS' && match.endedAt && <><dt>남은 시간</dt><dd>{timeLeft(match.endedAt, now()) ?? '곧 정산돼요'}</dd></>}
+            {match.status === 'IN_PROGRESS' && <><dt>현재 점수</dt><dd>{match.aScore.toLocaleString()} : {match.bScore.toLocaleString()}</dd></>}
             {match.status === 'FINISHED' && <>
               <dt>점수</dt><dd>{match.aScore.toLocaleString()} : {match.bScore.toLocaleString()}</dd>
               <dt>결과</dt><dd data-testid="match-result">
@@ -570,7 +573,7 @@ function MatchCard({ userId, matchId, alliance, visible, now, history = false, o
             </>}
           </dl>
           {match.status === 'SCHEDULED' && <p>예약을 수락했어요. 시작 여부는 서버가 결정하며 15초마다 다시 확인해요. 수락한 예약은 취소할 수 없어요.</p>}
-          {match.status === 'IN_PROGRESS' && <p>진행 중 점수는 대결이 끝나면 정산돼 표시돼요.</p>}
+          {match.status === 'IN_PROGRESS' && <p>진행 중 점수는 최대 1분 늦게 반영돼요.</p>}
           {match.status === 'CANCELED' && <p>신청 취소, 거절, 수락 마감 경과 또는 예약 시작 조건 불충족으로 끝난 대결이에요.</p>}
           {side === null && <p>우리 연합(#{allianceId})의 대결이 아니에요. 보기만 할 수 있어요.</p>}
           {!history && match.status === 'REQUESTED' && side && <MatchActions key={match.id} userId={userId} match={match} side={side} />}

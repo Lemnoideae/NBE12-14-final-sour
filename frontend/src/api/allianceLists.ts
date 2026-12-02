@@ -19,10 +19,11 @@ export interface MatchRow extends Pick<AllianceMatch, 'id' | 'status' | 'duratio
 }
 interface Page<T> { items: T[]; nextCursor: number | null }
 
-function usePages<T extends { id: number }>(userId: number, path: string, filters: Record<string, string | boolean>, liveAndVisible = false) {
+function usePages<T extends { id: number }>(userId: number, path: string, filters: Record<string, string | boolean>, liveAndVisible = false, enabled = true) {
   const client = useApiClient();
   const query = useInfiniteQuery({
     queryKey: [...allianceKeys.lists(userId), path, filters],
+    enabled,
     initialPageParam: null as number | null,
     queryFn: async ({ signal, pageParam }) => {
       const page = await client.get<Page<T>>(path, { signal, query: { ...filters, cursor: pageParam ?? undefined } });
@@ -36,7 +37,7 @@ function usePages<T extends { id: number }>(userId: number, path: string, filter
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     refetchInterval: liveAndVisible ? MATCH_REFRESH_MS : false,
   });
-  useRefetchOnReveal(liveAndVisible, query.refetch);
+  useRefetchOnReveal(liveAndVisible && enabled, query.refetch);
   return query;
 }
 
@@ -62,4 +63,9 @@ export function useAllianceInvitations(userId: number, visible: boolean, allianc
 
 export function useAllianceMatches(userId: number, allianceId: number, history: boolean, visible: boolean) {
   return usePages<MatchRow>(userId, `/alliances/${allianceId}/matches`, history ? { status: 'FINISHED' } : {}, !history && visible);
+}
+
+/** Only the first page of active matches is needed by the campus score band. */
+export function useActiveAllianceMatches(userId: number, allianceId: number | null, visible: boolean) {
+  return usePages<MatchRow>(userId, `/alliances/${allianceId ?? 0}/matches`, { status: 'IN_PROGRESS' }, visible, allianceId !== null && visible);
 }
