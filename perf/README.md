@@ -44,7 +44,7 @@ perf/
 
 ## 준비
 
-1. k6 설치: `brew install k6`. 도메인 목록을 뽑으려면 `psql`도 필요하다: `brew install libpq`
+1. k6 설치: `brew install k6`. **검증 버전은 k6 v2.4.0**이다. `k6 version`으로 확인한다. 기본 데이터 경로는 스크립트를 어디서 불러오든 `perf/lib/` 기준으로 고정하기 위해 [`import.meta.resolve()`](https://grafana.com/docs/k6/latest/javascript-api/import.meta/resolve/)를 사용한다. 이 기능이 없는 구버전(k6 v0.53.0 미만)은 지원하지 않는다. 도메인 목록을 뽑으려면 `psql`도 필요하다: `brew install libpq`.
 2. 대상 서버에 테스트 계정을 만든다 (위 환경 변수로 서버를 시작)
 3. 그 서버의 DB에서 학교 도메인 목록을 뽑는다. 이메일이 DB의 학교 도메인으로 정해지기 때문이다
 
