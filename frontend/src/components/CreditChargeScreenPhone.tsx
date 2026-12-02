@@ -1,14 +1,17 @@
+import { useEffect } from 'react';
 import { useMutation } from '@tanstack/react-query';
+import { ANONYMOUS, loadTossPayments } from '@tosspayments/tosspayments-sdk';
 import { ChevronLeft } from 'lucide-react';
 import { useApiClient, useAuthSession } from '../api/ApiProvider';
 import { errorMessage } from '../api/errors';
 import { CHARGE_AMOUNTS, createPaymentOrder } from '../api/payments';
+import { resolveTossClientKey } from '../api/tossPayments';
 import { PhoneShell } from './PhoneShell';
 
 const BUTTON = 'pixel-plaque plaque-wood min-h-11 min-w-11 px-3 py-2 text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default';
 
 /** 크레딧 충전. 충전 금액을 고른다 (1원 = 1크레딧, PaymentApiDocs) */
-export function CreditChargeScreenPhone({ onBack, onGoToLogin }: {
+export function CreditChargeScreenPhone({ onBack, onGoToLogin, tossClientKey = resolveTossClientKey() }: {
     onBack: () => void; onGoToLogin: () => void;
     /** 토스 결제위젯 클라이언트 키. 기본은 .env의 VITE_TOSS_CLIENT_KEY, 테스트는 직접 넘긴다 */
     tossClientKey?: string | null;
@@ -39,6 +42,8 @@ export function CreditChargeScreenPhone({ onBack, onGoToLogin }: {
                         </div>
                         {order.isError && <p role="alert" className="text-xs mt-3 text-[#7f1d1d]">주문을 만들지 못했습니다. {errorMessage(order.error)}</p>}
                         {order.data && <p role="status" className="text-xs mt-3">{order.data.orderName} · {order.data.amount.toLocaleString('ko-KR')}원</p>}
+                        {/* 주문이 바뀌면 key가 바뀌어 위젯 영역을 새로 만들고 새 금액으로 다시 그린다 */}
+                        {order.data && tossClientKey && <PaymentWidgets key={order.data.orderId} clientKey={tossClientKey} amount={order.data.amount} />}
                     </>
                 ) : (
                     <>
@@ -48,5 +53,29 @@ export function CreditChargeScreenPhone({ onBack, onGoToLogin }: {
                 )}
             </section>
         </PhoneShell>
+    );
+}
+
+/**
+ * 주문 금액으로 토스 결제위젯(주문서형)을 그린다: setAmount → 결제수단 UI → 약관 UI.
+ * customerKey는 ANONYMOUS다. 회원 구분은 우리 DB(payment.user_id)가 하고, 토스의 회원 기능(저장 카드 등)은 쓰지 않는다
+ */
+function PaymentWidgets({ clientKey, amount }: { clientKey: string; amount: number }) {
+    useEffect(() => {
+        void (async () => {
+            const toss = await loadTossPayments(clientKey);
+            const widgets = toss.widgets({ customerKey: ANONYMOUS });
+            await widgets.setAmount({ currency: 'KRW', value: amount });
+            await Promise.all([
+                widgets.renderPaymentMethods({ selector: '#payment-method', variantKey: 'DEFAULT' }),
+                widgets.renderAgreement({ selector: '#agreement', variantKey: 'AGREEMENT' }),
+            ]);
+        })();
+    }, [clientKey, amount]);
+    return (
+        <>
+            <div id="payment-method" className="mt-3" />
+            <div id="agreement" />
+        </>
     );
 }
