@@ -55,6 +55,8 @@ import { ApiTestToolsNotice } from './components/AdminTestToolsPanel';
 import { DEMO_SCHOOL_NAMES, type DemoSchoolNameId } from './data/demoSchoolNames';
 import { PurchaseHistoryScreenPhone } from './components/PurchaseHistoryScreenPhone';
 import { CreditChargeScreenPhone } from './components/CreditChargeScreenPhone';
+import { PaymentResultScreenPhone } from './components/PaymentResultScreenPhone';
+import { readPaymentSuccess } from './api/tossPayments';
 import { CampusStatsSheet } from './components/CampusStatsSheet';
 import { useMySchoolRank } from './hooks/useMySchoolRank';
 import { MockGameProvider, useMockGame } from './hooks/useMockGame';
@@ -77,12 +79,12 @@ import { MOCK_TOOLS } from './utils/mockTools';
 import { Smartphone, Gamepad2, Layers, Trophy, ShoppingBag, MapPin, Image as ImageIcon, Compass, MessageSquare, BookOpen, Sparkles, Wrench } from 'lucide-react';
 
 /** Service flow screens (M5-D). Demo tools and design comparisons are left out of the 44px touch areas. */
-const SERVICE_VIEW_MODES = new Set<string>(['gameplay', 'signup', 'login', 'single_map', 'visiting', 'ranking', 'shop', 'alliance_apply', 'current_alliance', 'battle_apply', 'battle_status', 'support_guest', 'my_info', 'purchase_history', 'credit_charge', 'member_support', 'nickname', 'password', 'withdrawal', 'admin']);
+const SERVICE_VIEW_MODES = new Set<string>(['gameplay', 'signup', 'login', 'single_map', 'visiting', 'ranking', 'shop', 'alliance_apply', 'current_alliance', 'battle_apply', 'battle_status', 'support_guest', 'my_info', 'purchase_history', 'credit_charge', 'payment_result', 'member_support', 'nickname', 'password', 'withdrawal', 'admin']);
 /** Sign-up: the backend in API mode (SCRUM-151), the mock onboarding otherwise. */
 const SignupScreen = selectByMode<React.FC<{ onGoToCampus: () => void; onGoToLogin?: () => void }>>({ api: ApiSignupPhone, mock: OnboardingPhone });
 type OtherView = AllianceScreen | 'ranking_screens' | 'our_guestbook_screens' | 'visiting_screens' | 'chat_screens' | 'single_map'
   | 'map_screens' | 'map_illustration' | 'ranking' | 'spritesheet' | 'onboarding' | 'signup' | 'login' | 'gameplay'
-  | 'support_guest' | 'my_info' | 'purchase_history' | 'credit_charge' | 'member_support' | 'nickname' | 'password' | 'withdrawal' | 'admin';
+  | 'support_guest' | 'my_info' | 'purchase_history' | 'credit_charge' | 'payment_result' | 'member_support' | 'nickname' | 'password' | 'withdrawal' | 'admin';
 type GameView = ({ mode: 'visiting'; schoolId: SchoolId }
   | { mode: 'shop'; schoolId: SchoolId | null } // Retain the campus under the shop, irrespective of viewport.
   | { mode: OtherView; schoolId: null }) & { focusCenter?: boolean; allianceEntry?: AllianceEntry; openShopOnArrival?: boolean };
@@ -98,7 +100,15 @@ function findShopNavButton() {
 }
 
 function AppContent() {
-  const [view, setView] = useState<GameView>({ mode: 'gameplay', schoolId: null, focusCenter: API_MODE === 'api' });
+  // 결제 인증 후 토스가 돌려보낸 주소(?payment=success…)의 값. 처음 그릴 때 한 번 읽고, 있으면 결제 결과 화면으로 시작한다
+  const [paymentSuccess] = useState(() => readPaymentSuccess(window.location.search));
+  const [view, setView] = useState<GameView>(() => paymentSuccess
+    ? { mode: 'payment_result', schoolId: null }
+    : { mode: 'gameplay', schoolId: null, focusCenter: API_MODE === 'api' });
+  // 새로고침해도 결제 승인을 다시 처리하지 않도록 주소의 쿼리를 지운다
+  useEffect(() => {
+    if (paymentSuccess) window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+  }, [paymentSuccess]);
   const { mode: viewMode, schoolId: visitSchoolId } = view;
   const setViewMode = useCallback((mode: OtherView) => {
     if (MOCK_TOOLS || SERVICE_VIEW_MODES.has(mode)) setView({ mode, schoolId: null });
@@ -849,6 +859,8 @@ function AppContent() {
                 setView({ mode: 'gameplay', schoolId: null, openShopOnArrival: true });
               }} onGoToLogin={() => setViewMode('login')} />
             </div>
+        ) : viewMode === 'payment_result' && paymentSuccess ? (
+          <div className={viewWrap}><PaymentResultScreenPhone request={paymentSuccess} /></div>
         ) : viewMode === 'member_support' ? (
             <div className={viewWrap}>
             <SupportMemberScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} />

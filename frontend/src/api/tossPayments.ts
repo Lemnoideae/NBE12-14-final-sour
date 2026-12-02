@@ -1,4 +1,5 @@
 // 토스 결제위젯 설정. 결제 인증은 사용자가 토스 결제창에서 하고, 결제 승인은 우리 백엔드가 한다 (payments.ts)
+import type { PaymentConfirmRequest } from './payments';
 
 /**
  * `VITE_TOSS_CLIENT_KEY` (결제위젯 연동 키 test_gck_ / live_gck_). 백엔드 TOSS_SECRET_KEY(gsk)와 같은 상점의 키여야 한다.
@@ -23,4 +24,18 @@ export function rememberPendingOrder(orderId: string, storage: () => Storage | u
 /** 결제 인증 후 토스가 돌려보낼 주소. 앱은 index.html 하나라 루트 주소 뒤에 표시를 붙인다. 토스는 이 뒤에 결과 값을 덧붙인다 */
 export function paymentReturnUrls(origin: string): { successUrl: string; failUrl: string } {
   return { successUrl: `${origin}/?payment=success`, failUrl: `${origin}/?payment=fail` };
+}
+
+/**
+ * 결제 인증을 마치고 돌아온 주소(successUrl)의 값. `?payment=success&paymentKey=…&orderId=…&amount=…`면 결제 승인 요청 값이고,
+ * 아니거나 값이 빠졌으면 null이다. 토스가 덧붙이는 paymentType은 결제 승인에 쓰지 않는다
+ */
+export function readPaymentSuccess(search: string): PaymentConfirmRequest | null {
+  const params = new URLSearchParams(search);
+  if (params.get('payment') !== 'success') return null;
+  const paymentKey = params.get('paymentKey');
+  const orderId = params.get('orderId');
+  const amount = Number(params.get('amount'));
+  if (!paymentKey || !orderId || !Number.isSafeInteger(amount) || amount <= 0) return null;
+  return { paymentKey, orderId, amount };
 }
