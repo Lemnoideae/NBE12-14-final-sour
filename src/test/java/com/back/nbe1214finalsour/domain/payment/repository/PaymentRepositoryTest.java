@@ -566,4 +566,21 @@ class PaymentRepositoryTest {
         // then
         assertThat(found).extracting(Payment::getOrderId).containsExactly(oldest, middle, newest);
     }
+
+
+    @Test
+    @DisplayName("대상 주문이 상한보다 많으면 오래된 순으로 상한만큼만 가져오고 최근 주문은 다음 회차로 남긴다")
+    void findInProgressUpdatedBeforeCutsAtLimitKeepingOldest() {
+        // given: 대상 3건, 상한 2. 2단계 테스트와 같이 넣는 순서와 시각 순서를 다르게 둔다
+        String middle = insertInProgress("in-progress-middle", OffsetDateTime.parse("2026-12-02T14:01:00+09:00"));
+        insertInProgress("in-progress-newest", OffsetDateTime.parse("2026-12-02T14:02:00+09:00"));
+        String oldest = insertInProgress("in-progress-oldest", OffsetDateTime.parse("2026-12-02T14:00:00+09:00"));
+
+        // when
+        List<Payment> found = paymentRepository.findInProgressUpdatedBefore(
+                OffsetDateTime.parse("2026-12-02T14:03:00+09:00"), 2);
+
+        // then
+        assertThat(found).extracting(Payment::getOrderId).containsExactly(oldest, middle);
+    }
 }
