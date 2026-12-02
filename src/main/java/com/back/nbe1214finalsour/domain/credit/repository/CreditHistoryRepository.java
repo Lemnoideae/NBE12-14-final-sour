@@ -22,15 +22,13 @@ public interface CreditHistoryRepository extends JpaRepository<CreditHistory, Lo
               LEFT JOIN UserItem ui ON ui.id = h.userItemId
               LEFT JOIN Item i ON i.id = ui.itemId
               LEFT JOIN Payment p ON p.id = h.paymentId
-             WHERE h.userId = :userId
-               AND 1 = 0
+             WHERE h.userId = :userId 
              ORDER BY h.createdAt DESC, h.id DESC
             """,
             countQuery = """
             SELECT count(h)
               FROM CreditHistory h
              WHERE h.userId = :userId
-               AND 1 = 0
             """)
     Page<CreditHistoryRow> findPageByUserId(@Param("userId") Long userId, Pageable pageable);
 }
