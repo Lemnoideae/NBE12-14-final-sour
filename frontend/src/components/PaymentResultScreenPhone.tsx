@@ -1,11 +1,21 @@
 import { useEffect, useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useApiClient } from '../api/ApiProvider';
+import { ApiError, errorMessage } from '../api/errors';
 import { confirmPayment, getPayment, type PaymentConfirmRequest } from '../api/payments';
 import { userKeys } from '../api/users';
 import { PhoneShell } from './PhoneShell';
 
 const BUTTON = 'pixel-plaque plaque-wood min-h-11 min-w-11 px-3 py-2 text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default';
+
+/** 결제 승인 실패 사유. 토스가 거절했으면(PAY_CONFIRM_FAILED) 서버 공통 문구 대신 data에 담긴 토스 거절 사유를 쓴다 */
+function confirmFailReason(error: unknown): string {
+  if (error instanceof ApiError && error.code === 'PAY_CONFIRM_FAILED') {
+    const tossMessage = (error.data as { tossMessage?: unknown } | null)?.tossMessage;
+    if (typeof tossMessage === 'string' && tossMessage.trim()) return tossMessage;
+  }
+  return errorMessage(error);
+}
 
 /** 결제 인증을 마치고 돌아온 뒤의 크레딧 충전 결과. 돌아온 값으로 결제 승인을 한 번 요청한다 */
 export function PaymentResultScreenPhone({ request }: { request: PaymentConfirmRequest }) {
@@ -13,7 +23,7 @@ export function PaymentResultScreenPhone({ request }: { request: PaymentConfirmR
   const queryClient = useQueryClient();
   // 충전되면 상점 헤더의 보유 크레딧이 쓰는 내 정보(/users/me)를 다시 불러온다. 확인 중(202)은 아직 충전 전이다
   const refreshMyInfo = () => void queryClient.invalidateQueries({ queryKey: userKeys.me, exact: true });
-  const { mutate, isPending, data } = useMutation({
+  const { mutate, isPending, data, error } = useMutation({
     mutationFn: () => confirmPayment(client, request),
     onSuccess: (result) => { if (result.status === 'DONE') refreshMyInfo(); },
   });
@@ -38,6 +48,7 @@ export function PaymentResultScreenPhone({ request }: { request: PaymentConfirmR
       </header>
       <section className="flex-1 p-4 font-pixel text-[#261608]">
         {isPending && <p role="status" className="text-xs">결제를 확인하는 중…</p>}
+        {error && <p role="alert" className="text-xs text-[#7f1d1d]">결제가 완료되지 않아 크레딧이 충전되지 않았습니다. {confirmFailReason(error)}</p>}
         {data?.status === 'DONE' && <>
           <p role="status" className="text-xs mb-2">{data.chargedCredit.toLocaleString('ko-KR')} 크레딧을 충전했습니다.</p>
           <p className="text-xs">보유 크레딧 {data.creditBalance.toLocaleString('ko-KR')}</p>
