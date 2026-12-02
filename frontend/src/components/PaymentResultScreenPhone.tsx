@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { ChevronLeft } from 'lucide-react';
 import { useApiClient } from '../api/ApiProvider';
 import { ApiError, errorMessage } from '../api/errors';
 import { confirmPayment, getPayment, recordPaymentFail, type PaymentConfirmRequest } from '../api/payments';
@@ -25,7 +26,7 @@ function confirmFailReason(error: unknown): string {
 }
 
 /** 결제 인증을 마치고 돌아온 뒤의 크레딧 충전 결과. 돌아온 값으로 결제 승인을 한 번 요청한다 */
-export function PaymentResultScreenPhone({ request }: { request: PaymentConfirmRequest }) {
+export function PaymentResultScreenPhone({ request, onBack }: { request: PaymentConfirmRequest; onBack: () => void }) {
   const client = useApiClient();
   const queryClient = useQueryClient();
   // 충전되면 상점 헤더의 보유 크레딧이 쓰는 내 정보(/users/me)를 다시 불러온다. 확인 중(202)은 아직 충전 전이다
@@ -51,6 +52,9 @@ export function PaymentResultScreenPhone({ request }: { request: PaymentConfirmR
   return (
     <PhoneShell>
       <header className="bg-[#faecc7] border-b-2 border-[#261608] p-2 flex items-center gap-3 shrink-0 font-pixel text-[#261608]">
+        <button type="button" onClick={onBack} className={BUTTON} aria-label="상점으로 돌아가기">
+          <ChevronLeft className="w-4 h-4 inline" aria-hidden="true" /> 상점으로
+        </button>
         <h1 className="text-sm font-black">크레딧 충전 결과</h1>
       </header>
       <section className="flex-1 p-4 font-pixel text-[#261608]">

@@ -869,7 +869,12 @@ function AppContent() {
               }} />
             </div>
         ) : viewMode === 'payment_result' && paymentSuccess ? (
-          <div className={viewWrap}><PaymentResultScreenPhone request={paymentSuccess} /></div>
+          <div className={viewWrap}>
+            <PaymentResultScreenPhone request={paymentSuccess} onBack={() => {
+              setActiveTab('campus');
+              setView({ mode: 'gameplay', schoolId: null, openShopOnArrival: true });
+            }} />
+          </div>
         ) : viewMode === 'payment_result' && paymentFail ? (
           <div className={viewWrap}><PaymentFailScreenPhone fail={paymentFail} /></div>
         ) : viewMode === 'member_support' ? (
