@@ -24,6 +24,8 @@ export interface MyInfo {
   clicker: { level: number; clickPower: number; nextLevelRequiredScore: number | null };
   totalContribScore: number;
   totalAttackScore: number;
+  /** 보유 크레딧. 원본은 DB의 `users.credit_balance`. */
+  creditBalance: number;
 }
 
 /** Needs a signed-in session; without one the server answers 401 COMMON_UNAUTHORIZED. */
