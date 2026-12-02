@@ -215,3 +215,17 @@ test('결제 결과 화면에서 상점으로 돌아가기를 누르면 게임 �
   // then: 충전한 크레딧을 바로 쓸 수 있게 크레딧 충전 화면과 같이 상점으로 돌아간다
   assert.ok(await screen.findByRole('dialog', { name: '캠퍼스 잡화점' }));
 });
+
+test('결제 인증 실패 화면에서 상점으로 돌아가기를 누르면 게임 화면으로 돌아가 상점을 연다', async () => {
+  // given: 토스 결제창에서 결제를 취소해 failUrl로 돌아와 실패 안내를 보고 있다
+  dom.window.sessionStorage.setItem('sour.payment.orderId', ORDER_ID);
+  dom.window.history.replaceState(null, '', `/?payment=fail&code=PAY_PROCESS_CANCELED&message=${encodeURIComponent('사용자에 의해 결제가 취소되었습니다.')}&orderId=${ORDER_ID}`);
+  mount({ '/payments/fail': { data: { orderId: ORDER_ID, status: 'ABORTED' } } });
+  await screen.findByRole('alert');
+
+  // when
+  fireEvent.click(screen.getByRole('button', { name: '상점으로 돌아가기' }));
+
+  // then: 다시 충전하거나 상점을 이어서 쓸 수 있게 상점으로 돌아간다
+  assert.ok(await screen.findByRole('dialog', { name: '캠퍼스 잡화점' }));
+});
