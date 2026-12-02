@@ -167,3 +167,24 @@ test('토스가 결제 요청을 막으면(약관 미동의) 토스 안내를 �
   assert.ok(screen.getByRole('button', { name: '5,000원 결제하기' }));
   assert.ok(!calls.some((call) => call.path.endsWith('/payments/fail')));
 });
+
+test('구매자가 토스 결제창을 닫으면(취소) 실패를 기록하고 충전되지 않았다고 알리고, 닫힌 주문의 결제하기를 없앤다', async () => {
+  // given: 5,000원 주문의 결제위젯이 그려졌고, 구매자가 결제창을 열었다가 닫는다 (PC 결제창은 failUrl로 가지 않고 requestPayment가 USER_CANCEL로 실패한다)
+  const calls = mount((path) => path.endsWith('/payments/fail')
+    ? ok({ orderId: ORDER_ID, status: 'ABORTED' })
+    : ok({ orderId: ORDER_ID, orderName: '크레딧 5,000', amount: 5000 }, 201));
+  fireEvent.click(screen.getByRole('button', { name: '5,000원' }));
+  const pay = await screen.findByRole('button', { name: '5,000원 결제하기' });
+  Object.assign(globalThis, { __tossRequestError: Object.assign(new Error('취소되었습니다.'), { code: 'USER_CANCEL' }) });
+
+  // when
+  fireEvent.click(pay);
+
+  // then: 실패로 닫힌 주문은 결제 승인이 409로 막히므로, 결제하기를 없애 금액을 다시 골라 새 주문으로 결제하게 한다
+  const alert = await screen.findByRole('alert');
+  assert.equal(alert.textContent, '결제가 완료되지 않아 크레딧이 충전되지 않았습니다. 취소되었습니다.');
+  await waitFor(() => assert.ok(calls.some((call) => call.path.endsWith('/payments/fail'))));
+  assert.deepEqual(calls.filter((call) => call.path.endsWith('/payments/fail')).map((call) => ({ method: call.method, body: call.body })),
+    [{ method: 'POST', body: JSON.stringify({ orderId: ORDER_ID, code: 'USER_CANCEL', message: '취소되었습니다.' }) }]);
+  assertAbsent(screen.queryByRole('button', { name: '5,000원 결제하기' }));
+});
