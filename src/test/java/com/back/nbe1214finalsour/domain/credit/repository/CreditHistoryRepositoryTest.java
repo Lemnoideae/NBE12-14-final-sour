@@ -239,4 +239,34 @@ class CreditHistoryRepositoryTest {
         assertThat(chargeRow.itemName()).isNull();
         assertThat(chargeRow.orderId()).isEqualTo("charge-test-order-0001");
     }
+
+    @Test
+    @DisplayName("크레딧 내역을 페이지 크기만큼 잘라 가져오고, 전체 개수와 다음 페이지 여부를 알려 준다")
+    void findPageByUserIdSplitsPages() {
+        // given: 같은 회원의 사용 내역 3건. 잔액은 7,800 → 3,900 → 0 순으로 줄어든다
+        CreditHistory oldest = creditHistoryRepository.saveAndFlush(
+                CreditHistory.use(userId, userItemId, 3900L, 7800L, null));
+        CreditHistory middle = creditHistoryRepository.saveAndFlush(
+                CreditHistory.use(userId, insertLogoUserItem(userId), 3900L, 3900L, null));
+        CreditHistory newest = creditHistoryRepository.saveAndFlush(
+                CreditHistory.use(userId, insertLogoUserItem(userId), 3900L, 0L, null));
+        setCreatedAt(oldest.getId(), OffsetDateTime.parse("2026-11-24T14:00:00+09:00"));
+        setCreatedAt(middle.getId(), OffsetDateTime.parse("2026-11-24T14:01:00+09:00"));
+        setCreatedAt(newest.getId(), OffsetDateTime.parse("2026-11-24T14:02:00+09:00"));
+        entityManager.clear();
+
+        // when
+        Page<CreditHistoryRow> first = creditHistoryRepository.findPageByUserId(userId, PageRequest.of(0, 2));
+        Page<CreditHistoryRow> second = creditHistoryRepository.findPageByUserId(userId, PageRequest.of(1, 2));
+
+        // then
+        assertThat(first.getContent()).extracting(CreditHistoryRow::creditHistoryId)
+                .containsExactly(newest.getId(), middle.getId());
+        assertThat(first.getTotalElements()).isEqualTo(3);
+        assertThat(first.hasNext()).isTrue();
+
+        assertThat(second.getContent()).extracting(CreditHistoryRow::creditHistoryId)
+                .containsExactly(oldest.getId());
+        assertThat(second.hasNext()).isFalse();
+    }
 }
