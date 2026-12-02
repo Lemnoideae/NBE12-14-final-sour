@@ -876,7 +876,12 @@ function AppContent() {
             }} />
           </div>
         ) : viewMode === 'payment_result' && paymentFail ? (
-          <div className={viewWrap}><PaymentFailScreenPhone fail={paymentFail} /></div>
+          <div className={viewWrap}>
+            <PaymentFailScreenPhone fail={paymentFail} onBack={() => {
+              setActiveTab('campus');
+              setView({ mode: 'gameplay', schoolId: null, openShopOnArrival: true });
+            }} />
+          </div>
         ) : viewMode === 'member_support' ? (
             <div className={viewWrap}>
             <SupportMemberScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} />

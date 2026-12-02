@@ -83,7 +83,7 @@ export function PaymentResultScreenPhone({ request, onBack }: { request: Payment
 }
 
 /** 결제 인증에 실패해 돌아왔을 때의 결과. 결제 승인 전이라 돈은 나가지 않았다. 저장해 둔 주문번호로 실패를 한 번 기록한다 */
-export function PaymentFailScreenPhone({ fail }: { fail: { code: string; message: string | null } }) {
+export function PaymentFailScreenPhone({ fail, onBack }: { fail: { code: string; message: string | null }; onBack: () => void }) {
   const client = useApiClient();
   const { mutate } = useMutation({
     mutationFn: (orderId: string) => recordPaymentFail(client, { orderId, code: fail.code, message: fail.message }),
@@ -99,6 +99,9 @@ export function PaymentFailScreenPhone({ fail }: { fail: { code: string; message
   return (
     <PhoneShell>
       <header className="bg-[#faecc7] border-b-2 border-[#261608] p-2 flex items-center gap-3 shrink-0 font-pixel text-[#261608]">
+        <button type="button" onClick={onBack} className={BUTTON} aria-label="상점으로 돌아가기">
+          <ChevronLeft className="w-4 h-4 inline" aria-hidden="true" /> 상점으로
+        </button>
         <h1 className="text-sm font-black">크레딧 충전 결과</h1>
       </header>
       <section className="flex-1 p-4 font-pixel text-[#261608]">
