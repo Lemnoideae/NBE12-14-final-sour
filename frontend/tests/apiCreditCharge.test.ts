@@ -60,3 +60,16 @@ test('충전 금액을 고르면 그 금액으로 주문을 만들고 서버가 
   await screen.findByText('크레딧 5,000 · 5,000원');
   assert.deepEqual(calls, [{ path: '/api/v1/payments', method: 'POST', body: JSON.stringify({ amount: 5000 }) }]);
 });
+
+test('주문을 만들지 못하면 서버 오류 메시지를 보여 주고 금액을 다시 고를 수 있다', async () => {
+  // given: 서버가 500 COMMON_INTERNAL_ERROR로 응답한다 (ErrorCode.java의 문구 그대로)
+  mount(() => new Response(JSON.stringify({ code: 'COMMON_INTERNAL_ERROR', message: '서버 오류가 발생했습니다.', data: null }), { status: 500 }));
+
+  // when
+  fireEvent.click(screen.getByRole('button', { name: '5,000원' }));
+
+  // then
+  const alert = await screen.findByRole('alert');
+  assert.equal(alert.textContent, '주문을 만들지 못했습니다. 서버 오류가 발생했습니다.');
+  assert.equal((screen.getByRole('button', { name: '5,000원' }) as HTMLButtonElement).disabled, false);
+});
