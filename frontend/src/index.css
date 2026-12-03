@@ -331,6 +331,8 @@
 @keyframes attack-pebble-y { from { transform: translateY(var(--pebble-from-y)) rotate(0deg); } to { transform: translateY(0) rotate(540deg); } }
 .attack-pebble-x { animation: attack-pebble-x 430ms linear forwards; }
 .attack-pebble-y { animation: attack-pebble-y 430ms cubic-bezier(0.5, 0, 1, 1) forwards; }
+@keyframes attack-chip { from { transform: translate(0, 0); opacity: 1; } to { transform: translate(var(--chip-dx), var(--chip-dy)); opacity: 0; } }
+.attack-chip { animation: attack-chip 420ms ease-out forwards; }
 
 /* Animations */
 @keyframes float-number {
