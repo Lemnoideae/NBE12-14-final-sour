@@ -18,6 +18,8 @@ type Phase = 'idle' | 'buying' | 'uncertain' | 'checking';
 const LOGO_REFRESH: Partial<Record<ShopItem['type'], readonly QueryKey[]>> = {
   // 학교 로고: 내 정보(university.logoUrl), 학교 상세·검색, 지도, 학교 순위, 연합 목록
   LOGO_UNIVERSITY: [userKeys.me, universityKeys.all, mapKeys.universities, rankingKeys.all, allianceKeys.all],
+  // 학과 로고: 학과 순위
+  LOGO_DEPARTMENT: [rankingKeys.all],
 };
 interface Attempt { userId: number; itemId: number; idempotencyKey: string; previousExpiry: string | null; abort: AbortController; release: () => void }
 export interface ItemShopView {
