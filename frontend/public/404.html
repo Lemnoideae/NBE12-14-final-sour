@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>페이지를 찾을 수 없어요 - 대대대</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
+    <style>
+      /* React 번들 밖의 정적 페이지라 Tailwind를 쓸 수 없다. 색과 글꼴은 src/index.css와 상점 카드에 맞춘다 */
+      @font-face { font-family: 'Maplestory'; src: url('https://fastly.jsdelivr.net/gh/projectnoonnu/noonfonts_20-04@2.1/MaplestoryOTFLight.woff') format('woff'); font-weight: 400; font-display: swap; }
+      @font-face { font-family: 'Maplestory'; src: url('https://fastly.jsdelivr.net/gh/projectnoonnu/noonfonts_20-04@2.1/MaplestoryOTFBold.woff') format('woff'); font-weight: 700; font-display: swap; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { position: relative; min-height: 100vh; overflow-x: hidden; background: #bfe3f7; color: #261608; font-family: 'Maplestory', sans-serif; letter-spacing: -0.02em; }
+      svg { shape-rendering: crispEdges; }
+      .cloud { position: absolute; }
+      .cloud-left { left: 8%; top: 40px; width: 120px; }
+      .cloud-right { right: 10%; top: 110px; width: 88px; }
+      .ground { position: absolute; left: 0; right: 0; bottom: 0; height: 110px; background: #48bb3c; border-top: 4px solid #261608; }
+      .ground::before { content: ''; position: absolute; left: 0; right: 0; top: -10px; height: 6px; background: repeating-linear-gradient(90deg, #38a134 0 6px, transparent 6px 18px); }
+      .flower { position: absolute; width: 28px; }
+      .flower-left { left: 14%; bottom: 52px; }
+      .flower-right { right: 18%; bottom: 34px; }
+      main { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 48px 16px 140px; }
+      .card { width: 100%; max-width: 380px; padding: 24px 20px 20px; text-align: center; background: #fdf5df; border: 3px solid #261608; box-shadow: 4px 4px 0 #261608; }
+      .code { margin: 12px 0 4px; font-family: 'Press Start 2P', monospace; font-size: 28px; letter-spacing: 2px; color: #8b5327; }
+      h1 { margin: 8px 0 6px; font-size: 20px; font-weight: 700; }
+      .lead { margin: 0 0 18px; font-size: 14px; line-height: 1.6; color: #6e3d16; }
+      .home { display: inline-block; padding: 11px 18px; font-size: 15px; font-weight: 700; color: #fdf5df; text-decoration: none; background: #8b5327; border: 3px solid #261608; box-shadow: 2px 2px 0 #261608; }
+      .home:hover { background: #6e3d16; }
+      .home:active { transform: translate(2px, 2px); box-shadow: none; }
+      .home:focus-visible { outline: 3px solid #facc15; outline-offset: 2px; }
+      .divider { margin: 18px 0 10px; border-top: 2px dashed #d9b98a; }
+      .hint { margin: 0; font-size: 13px; line-height: 1.6; color: #8b5327; }
+      .path { margin: 6px 0 0; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: #8b5327; word-break: break-all; }
+      .brand { margin: 24px 0 0; font-size: 13px; font-weight: 700; color: #6e3d16; }
+    </style>
+  </head>
+  <body>
+    <svg class="cloud cloud-left" viewBox="0 0 24 10" aria-hidden="true"><path fill="#261608" d="M6 2h6v1h2v1h4v1h2v4H2V7H1V5h2V4h3Z"/><path fill="#ffffff" d="M6 3h6v1h2v1h4v1h1v2H3V7H2V6h2V5h2Z"/><path fill="#dbeefa" d="M3 7h16v1H3Z"/></svg>
+    <svg class="cloud cloud-right" viewBox="0 0 24 10" aria-hidden="true"><path fill="#261608" d="M6 2h6v1h2v1h4v1h2v4H2V7H1V5h2V4h3Z"/><path fill="#ffffff" d="M6 3h6v1h2v1h4v1h1v2H3V7H2V6h2V5h2Z"/><path fill="#dbeefa" d="M3 7h16v1H3Z"/></svg>
+    <div class="ground" aria-hidden="true"></div>
+    <svg class="flower flower-left" viewBox="0 0 8 8" aria-hidden="true"><path fill="#237820" d="M3 4h1v4H3Z"/><path fill="#fde047" d="M3 1h1v1h1v1H4v1H3V3H2V2h1Z"/><path fill="#b96a34" d="M3 2h1v1H3Z"/></svg>
+    <svg class="flower flower-right" viewBox="0 0 8 8" aria-hidden="true"><path fill="#237820" d="M3 4h1v4H3Z"/><path fill="#f9a8d4" d="M3 1h1v1h1v1H4v1H3V3H2V2h1Z"/><path fill="#fef3c7" d="M3 2h1v1H3Z"/></svg>
+    <main>
+      <section class="card">
+        <svg width="96" height="96" viewBox="0 0 24 24" role="img" aria-label="왼쪽을 가리키는 물음표 나무 표지판">
+          <path fill="#261608" d="M10 9h4v14h-4Z"/>
+          <path fill="#8b5327" d="M11 10h2v13h-2Z"/>
+          <path fill="#b96a34" d="M11 10h1v13h-1Z"/>
+          <path fill="#261608" d="M4 3h17v8H4v-1H3V9H2V8H1V6h1V5h1V4h1Z"/>
+          <path fill="#f1bc7a" d="M5 4h15v6H5v-1H4V8H3V6h1V5h1Z"/>
+          <path fill="#b96a34" d="M5 9h15v1H5Z"/>
+          <path fill="#261608" d="M11 5h3v1h1v2h-1v1h-2V8h1V7h1V6h-2v1h-1Z"/>
+          <path fill="#261608" d="M5 21h14v2H5Z"/>
+          <path fill="#48bb3c" d="M6 21h3v1H6ZM15 21h3v1h-3Z"/>
+          <path fill="#38a134" d="M7 20h1v1H7ZM16 20h1v1h-1Z"/>
+        </svg>
+        <p class="code">404</p>
+        <h1>캠퍼스에서 길을 잃었어요</h1>
+        <p class="lead">주소가 잘못됐거나 없어진 페이지예요.<br />내 캠퍼스로 돌아가서 다시 시작해 보세요.</p>
+        <a class="home" href="/">내 캠퍼스로 돌아가기</a>
+        <div class="divider"></div>
+        <p class="hint">북마크가 오래됐거나 주소를 잘못 입력했을 수 있어요.</p>
+        <p class="path">요청한 주소: <span id="requested-path"></span></p>
+      </section>
+      <p class="brand">대대대 · 대학교 대 대학교</p>
+    </main>
+    <script>
+      // textContent로 넣어 주소에 섞인 HTML이 실행되지 않게 한다. %인코딩된 한글 주소는 풀어서 보여 준다
+      (function () {
+        var path = location.pathname;
+        try { path = decodeURI(path); } catch (e) { /* 잘못된 %인코딩은 원래 주소 그대로 */ }
+        document.getElementById('requested-path').textContent = path;
+      })();
+    </script>
+  </body>
+</html>
