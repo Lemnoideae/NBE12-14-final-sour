@@ -862,7 +862,8 @@ function AppContent() {
           </div>
         ) : viewMode === 'my_info' ? (
           <div className={viewWrap}>
-            <MyInfoScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} library={campusClicks.library} />
+            <MyInfoScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} library={campusClicks.library}
+              onOpenPaymentHistory={() => setView({ mode: 'payment_history', schoolId: null })} />
           </div>
         ) : viewMode === 'nickname' ? (
           <div className={viewWrap}><NicknameScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} /></div>

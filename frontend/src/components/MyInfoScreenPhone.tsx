@@ -4,9 +4,15 @@ import { ImageFallback } from './SharedImage';
 import { LibraryBonusControl } from './LibraryBonusControl';
 import type { LibraryClickControl } from '../hooks/useCampusClicks';
 
-export function MyInfoScreenPhone({ library, ...props }: AccountScreenProps & { library?: LibraryClickControl | null }) {
+export function MyInfoScreenPhone({ library, onOpenPaymentHistory, ...props }: AccountScreenProps & {
+  library?: LibraryClickControl | null;
+  /** 크레딧 결제 내역. 결제 상세(실패·만료·확인 중)는 문제가 생겼을 때만 보므로 상점이 아니라 내 정보에서 연다 */
+  onOpenPaymentHistory?: () => void;
+}) {
   return <AccountScreenShell {...props} title="내 정보" signedOutText="로그인하면 내 정보를 볼 수 있어요">{(info) =>
-    <><ProfileCard info={info} />{library && <LibraryBonusControl control={library} />}</>}</AccountScreenShell>;
+    <><ProfileCard info={info} />{library && <LibraryBonusControl control={library} />}
+      {onOpenPaymentHistory && <button type="button" onClick={onOpenPaymentHistory}
+        className="pixel-plaque plaque-parchment min-h-11 px-3 text-xs font-bold cursor-pointer">결제 내역</button>}</>}</AccountScreenShell>;
 }
 
 function ProfileCard({ info }: { info: MyInfo }) {
