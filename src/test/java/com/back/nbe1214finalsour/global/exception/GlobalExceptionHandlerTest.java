@@ -1,5 +1,6 @@
 package com.back.nbe1214finalsour.global.exception;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -11,6 +12,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import io.micrometer.core.instrument.Metrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
@@ -52,6 +55,21 @@ class GlobalExceptionHandlerTest {
     @Nested
     @DisplayName("BusinessException")
     class Business {
+
+        @Test
+        @DisplayName("비즈니스 예외를 ErrorCode와 HTTP 상태별로 센다")
+        void countsByErrorCode() throws Exception {
+            SimpleMeterRegistry registry = new SimpleMeterRegistry();
+            Metrics.addRegistry(registry);
+            try {
+                mockMvc.perform(get("/test/business")).andExpect(status().isForbidden());
+
+                assertThat(registry.counter("app.business.errors", "code", "COMMON_FORBIDDEN", "status", "403").count())
+                        .isEqualTo(1.0);
+            } finally {
+                Metrics.removeRegistry(registry);
+            }
+        }
 
         @Test
         @DisplayName("ErrorCode의 HTTP 상태·코드·메시지로 응답하고 로그용 detail은 노출하지 않는다")
