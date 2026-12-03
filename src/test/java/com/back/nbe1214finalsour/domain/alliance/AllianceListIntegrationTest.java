@@ -7,6 +7,7 @@ import com.back.nbe1214finalsour.domain.alliance.service.AllianceService;
 import com.back.nbe1214finalsour.domain.user.entity.User;
 import com.back.nbe1214finalsour.domain.user.repository.UserRepository;
 import com.back.nbe1214finalsour.global.crypto.EmailHasher;
+import com.back.nbe1214finalsour.global.redis.RedisKey;
 import com.back.nbe1214finalsour.global.security.AuthUser;
 import com.back.nbe1214finalsour.global.security.Role;
 import com.back.nbe1214finalsour.global.security.jwt.JwtProvider;
@@ -15,12 +16,16 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -43,6 +48,7 @@ class AllianceListIntegrationTest {
     @Autowired AllianceMatchService matches;
     @Autowired AllianceInvitationService invitations;
     @Autowired EntityManager em;
+    @Autowired StringRedisTemplate redis;
 
     @Test
     void recruitingDirectoryUsesStableIdCursorAndRequiresLogin() throws Exception {
@@ -136,7 +142,7 @@ class AllianceListIntegrationTest {
     }
 
     @Test
-    void inProgressDetailReturnsPersistedScoresToBothMembersWhileListHidesScores() throws Exception {
+    void inProgressDetailWithoutRedisReturnsPersistedScoresWhileListHidesScores() throws Exception {
         User a = member();
         User b = member();
         long aId = create(a, "score A");
@@ -161,6 +167,37 @@ class AllianceListIntegrationTest {
         read(b, "/" + bId + "/matches?status=IN_PROGRESS").andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].id").value(id))
                 .andExpect(jsonPath("$.data.items[0].myScore").isEmpty());
+    }
+
+    @Test
+    void inProgressDetailReturnsRedisScoresToBothMembersWithoutChangingDatabase() throws Exception {
+        User a = member();
+        User b = member();
+        long aId = create(a, "live score A");
+        long bId = create(b, "live score B");
+        join(a, member(), aId);
+        join(b, member(), bId);
+        long id = matches.requestMatch(a.getId(), aId, bId, 6).getId();
+        matches.acceptMatch(b.getId(), id);
+        em.flush();
+        jdbc.update("UPDATE alliance_match SET a_score=40, b_score=25 WHERE id=?", id);
+        em.clear();
+
+        String key = RedisKey.MATCH_SCORE.of(id);
+        try {
+            redis.opsForHash().putAll(key, Map.of("A", "120", "B", "75"));
+            for (User viewer : new User[]{a, b}) {
+                read(viewer, "/matches/" + id).andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.status").value("IN_PROGRESS"))
+                        .andExpect(jsonPath("$.data.aScore").value(120))
+                        .andExpect(jsonPath("$.data.bScore").value(75));
+            }
+            em.flush();
+            assertThat(jdbc.queryForObject("SELECT a_score FROM alliance_match WHERE id=?", Long.class, id)).isEqualTo(40L);
+            assertThat(jdbc.queryForObject("SELECT b_score FROM alliance_match WHERE id=?", Long.class, id)).isEqualTo(25L);
+        } finally {
+            redis.delete(key);
+        }
     }
 
     @Test
