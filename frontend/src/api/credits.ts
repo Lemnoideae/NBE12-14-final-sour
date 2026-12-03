@@ -28,6 +28,5 @@ export interface CreditHistoryResponse {
 
 /** 내 크레딧 충전·사용 내역 한 페이지 (20건) */
 export function getMyCreditHistory(client: ApiClient, page = 0, signal?: AbortSignal): Promise<CreditHistoryResponse> {
-    void client; void page; void signal;
-    throw new Error('미구현');
+    return client.get('/credits/me/history', { query: { page, size: 20 }, signal });
 }
