@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -30,41 +31,38 @@ public class CampusSnapshotService {
 
     public CampusSnapshotResponse getSnapshot(AuthUser user, String include) {
         EnumSet<Part> parts = parse(include);
-        UniversityActivityResponse activity = null;
-        UniversityDetailResponse detail = null;
-        ActiveEffectResponse effect = null;
-        List<String> failed = new ArrayList<>();
-        RuntimeException first = null;
+        SnapshotCollector collector = new SnapshotCollector(user);
+        UniversityActivityResponse activity = parts.contains(Part.ACTIVITY)
+                ? collector.fetch("activity", () -> clickActivityService.getActivity(user.universityId())) : null;
+        UniversityDetailResponse detail = parts.contains(Part.DETAIL)
+                ? collector.fetch("detail", () -> universityQueryService.getUniversityDetail(user.universityId(), user.universityId())) : null;
+        ActiveEffectResponse effect = parts.contains(Part.EFFECT)
+                ? collector.fetch("effect", () -> activeEffectService.findActive(user.userId()).map(ActiveEffectResponse::from).orElse(null)) : null;
+        if (collector.failed.size() == parts.size()) throw collector.first;
+        return new CampusSnapshotResponse(activity, detail, effect, List.copyOf(collector.failed));
+    }
 
-        if (parts.contains(Part.ACTIVITY)) {
-            try {
-                activity = clickActivityService.getActivity(user.universityId());
-            } catch (RuntimeException e) {
-                first = e;
-                failed.add("activity");
-                log.warn("캠퍼스 활동 조회 실패", e);
-            }
+    private static class SnapshotCollector {
+        private final AuthUser user;
+        private final List<String> failed = new ArrayList<>();
+        private RuntimeException first;
+
+        private SnapshotCollector(AuthUser user) {
+            this.user = user;
         }
-        if (parts.contains(Part.DETAIL)) {
+
+        private <T> T fetch(String part, Supplier<T> query) {
             try {
-                detail = universityQueryService.getUniversityDetail(user.universityId(), user.universityId());
-            } catch (RuntimeException e) {
-                if (first == null) first = e;
-                failed.add("detail");
-                log.warn("캠퍼스 학교 상세 조회 실패", e);
-            }
-        }
-        if (parts.contains(Part.EFFECT)) {
-            try {
-                effect = activeEffectService.findActive(user.userId()).map(ActiveEffectResponse::from).orElse(null);
+                return query.get();
             } catch (RuntimeException e) {
                 if (first == null) first = e;
-                failed.add("effect");
-                log.warn("캠퍼스 적용 효과 조회 실패", e);
+                failed.add(part);
+                log.warn("캠퍼스 조회 실패: part={}, userId={}, universityId={}, error={}",
+                        part, user.userId(), user.universityId(), e.toString());
+                log.debug("캠퍼스 {} 조회 실패 상세", part, e);
+                return null;
             }
         }
-        if (failed.size() == parts.size()) throw first;
-        return new CampusSnapshotResponse(activity, detail, effect, List.copyOf(failed));
     }
 
     private EnumSet<Part> parse(String include) {

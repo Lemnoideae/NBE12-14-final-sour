@@ -1,5 +1,9 @@
 package com.back.nbe1214finalsour.domain.campus;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.back.nbe1214finalsour.domain.campus.service.CampusSnapshotService;
 import com.back.nbe1214finalsour.domain.click.dto.UniversityActivityResponse;
 import com.back.nbe1214finalsour.domain.click.service.ClickActivityService;
@@ -12,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.annotation.Transactional;
+import org.slf4j.LoggerFactory;
 import java.util.Optional;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.BDDMockito.*;
@@ -55,6 +60,35 @@ class CampusSnapshotServiceTest {
         assertThat(result.failed()).containsExactly("activity");
         then(detail).shouldHaveNoInteractions();
         then(effect).should().findActive(1L);
+    }
+
+    @Test
+    void partialFailureWarnHasNoThrowableAndDebugKeepsStack() {
+        // given: 출력 설정과 무관하게 로그 이벤트의 예외 첨부 여부를 확인한다.
+        Logger logger = (Logger) LoggerFactory.getLogger(CampusSnapshotService.class);
+        Level previous = logger.getLevel();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        logger.setLevel(Level.DEBUG);
+        try {
+            given(activity.getActivity(7L)).willThrow(new IllegalStateException("조회 오류"));
+            given(effect.findActive(1L)).willReturn(Optional.empty());
+            // when
+            service().getSnapshot(user, "activity,effect");
+            // then
+            var warn = appender.list.stream().filter(event -> event.getLevel() == Level.WARN).toList();
+            assertThat(warn).hasSize(1);
+            assertThat(warn.getFirst().getFormattedMessage())
+                    .contains("activity", "userId=1", "universityId=7", "IllegalStateException", "조회 오류");
+            assertThat(warn.getFirst().getThrowableProxy()).isNull();
+            assertThat(appender.list.stream().filter(event -> event.getLevel() == Level.DEBUG).toList())
+                    .singleElement().satisfies(event -> assertThat(event.getThrowableProxy()).isNotNull());
+        } finally {
+            logger.detachAppender(appender);
+            logger.setLevel(previous);
+            appender.stop();
+        }
     }
 
     @Test
