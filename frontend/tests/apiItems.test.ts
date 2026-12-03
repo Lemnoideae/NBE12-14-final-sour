@@ -438,6 +438,23 @@ test('로고 상품은 이미지를 골라 구매하면 이미지를 보내고, 
   assert.equal(f.queryClient.getQueryData<MyInfo>(userKeys.me)?.creditBalance, 600);
 });
 
+test('로고 이미지를 고르면 구매하기 전에 그 이미지를 미리 보여 준다', async () => {
+  // given: 개인 로고 변경권 구매 창을 열었다
+  const logo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'my-logo.png', { type: 'image/png' });
+  const f = mount({ profile: { ...ME, creditBalance: 1000 } });
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: '서버 로고 구매 선택' }));
+  const dialog = screen.getByRole('dialog', { name: '구매 확인 · 서버 로고' });
+
+  // when
+  fireEvent.change(within(dialog).getByLabelText('로고 이미지'), { target: { files: [logo] } });
+
+  // then: 서버에 보내지 않고 브라우저가 만든 임시 주소(blob:)로 보여 준다. 로고는 덮어쓰기라 잘못 고르면 다시 사야 한다
+  const preview = within(dialog).getByRole('img', { name: '고른 로고 미리보기' });
+  assert.match(preview.getAttribute('src') ?? '', /^blob:/);
+  assert.equal(f.buys().length, 0);
+});
+
 for (const state of ['empty', 'failure'] as const) {
   test(`목록 ${state}를 목업으로 대체하지 않고 실제 재조회를 제공한다`, async () => {
     let healthy = false;
