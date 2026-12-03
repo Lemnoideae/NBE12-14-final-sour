@@ -10,6 +10,9 @@ import com.back.nbe1214finalsour.domain.user.repository.UserStatusCache;
 import com.back.nbe1214finalsour.global.exception.BusinessException;
 import com.back.nbe1214finalsour.global.exception.ErrorCode;
 import com.back.nbe1214finalsour.global.redis.RedisKey;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Metrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -136,5 +139,57 @@ class ClickActionGuardTest {
         then(stringRedisTemplate).shouldHaveNoInteractions();
         then(actionRateLimiter).shouldHaveNoInteractions();
         then(clickCountLimiter).shouldHaveNoInteractions();
+    }
+    @Test
+    @DisplayName("검사를 통과한 요청은 행동 종류별로 요청 1건과 클릭 수를 센다")
+    void verifyAndGetBaseScore_countsAcceptedAction() {
+        // given
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        Metrics.addRegistry(registry);
+        try {
+            given(userStatusCache.find(USER_ID)).willReturn(Optional.of(UserStatus.ACTIVE));
+            given(stringRedisTemplate.opsForValue()).willReturn(valueOperations);
+            given(valueOperations.setIfAbsent(anyString(), anyString(), any(Duration.class))).willReturn(true);
+            given(userClickerLevelCache.loadIfAbsent(USER_ID)).willReturn(1L);
+            given(clickerService.getClickerById(1L)).willReturn(new Clicker(1L, 10, 0L));
+            given(scoreRestoreService.isReady()).willReturn(true);
+            given(objectMapper.writeValueAsString(any())).willReturn("[]");
+
+            // when
+            clickActionGuard.verifyAndGetBaseScore(USER_ID, "sub-1", 7, ClickActionGuard.ClickType.ATTACK);
+
+            // then
+            assertThat(registry.counter("game.actions", "type", "attack").count()).isEqualTo(1.0);
+            assertThat(registry.counter("game.clicks", "type", "attack").count()).isEqualTo(7.0);
+            assertThat(registry.counter("game.actions", "type", "click").count()).isZero();
+        } finally {
+            Metrics.removeRegistry(registry);
+        }
+    }
+
+    @Test
+    @DisplayName("검사에서 막힌 요청은 행동 지표에 세지 않는다")
+    void verifyAndGetBaseScore_doesNotCountRejectedAction() {
+        // given
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        Metrics.addRegistry(registry);
+        try {
+            given(scoreRestoreService.isReady()).willReturn(false);
+
+            // when
+            assertThatThrownBy(() -> clickActionGuard.verifyAndGetBaseScore(USER_ID, "sub-1", 7, ClickActionGuard.ClickType.CLICK))
+                    .isInstanceOf(BusinessException.class);
+
+            // then
+            // 다른 테스트가 만든 카운터가 전역 레지스트리를 거쳐 보일 수 있어, 값이 0인지로 확인한다
+            assertThat(total(registry, "game.actions")).isZero();
+            assertThat(total(registry, "game.clicks")).isZero();
+        } finally {
+            Metrics.removeRegistry(registry);
+        }
+    }
+
+    private static double total(SimpleMeterRegistry registry, String name) {
+        return registry.find(name).counters().stream().mapToDouble(Counter::count).sum();
     }
 }
