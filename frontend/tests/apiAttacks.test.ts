@@ -618,6 +618,22 @@ test('공격 탭은 응답이 정한 크리티컬·배율로 클릭처럼 데미
   assert.equal(f.calls.length, 1);
 });
 
+test('공격 탭을 누르면 화면 밖에서 돌멩이가 날아가고, 돌멩이가 도착한 뒤에 데미지를 띄운다', async () => {
+  // given
+  mount({ respond: () => ok({ ...ANSWER, criticalIndex: [0], damageRateIndex: SLOT_RATES }) });
+  await waitFor(() => assert.ok(attackButton()));
+
+  // when
+  fireEvent.click(attackButton());
+
+  // then
+  const pebble = screen.getByTestId('attack-pebble');
+  assert.deepEqual(tapNumbers(), [], '돌멩이가 날아가는 동안에는 데미지를 띄우지 않는다');
+  fireEvent.animationEnd(pebble);
+  assert.deepEqual(tapNumbers(), ['-3'], '도착하면 탭 데미지를 띄운다');
+  assert.equal(screen.queryAllByTestId('attack-pebble').length, 0, '도착한 돌멩이는 사라진다');
+});
+
 test('지원 탭은 + 데미지를 띄우고, 공격으로 받은 칸은 지원에 쓰지 않는다', async () => {
   const f = mount({ allies: [SCHOOL_ID.snu], respond: (body) => body.targetUniversityId === SCHOOL_ID.snu
     ? ok({ ...ASSIST, criticalIndex: [1], damageRateIndex: SLOT_RATES })
