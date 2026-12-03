@@ -27,7 +27,8 @@ export function PaymentHistoryScreenPhone({ onBack }: { onBack: () => void }) {
     queryKey: ['payments', 'me', page],
     queryFn: ({ signal }) => getMyPayments(client, page, signal),
   });
-  const backLabel = '상점으로';
+  // 결제 내역은 내 정보 화면에서 들어온다
+  const backLabel = '내 정보로';
   return (
     <PhoneShell>
       <header className="bg-[#faecc7] border-b-2 border-[#261608] p-2 flex items-center gap-3 shrink-0 font-pixel text-[#261608]">

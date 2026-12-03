@@ -887,10 +887,7 @@ function AppContent() {
             </div>
         ) : viewMode === 'payment_history' ? (
             <div className={viewWrap}>
-              <PaymentHistoryScreenPhone onBack={() => {
-                setActiveTab('campus');
-                setView({ mode: 'gameplay', schoolId: null, openShopOnArrival: true });
-              }} />
+              <PaymentHistoryScreenPhone onBack={() => setViewMode('my_info')} />
             </div>
         ) : viewMode === 'payment_result' && paymentSuccess ? (
           <div className={viewWrap}>
