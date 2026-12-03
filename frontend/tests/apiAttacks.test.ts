@@ -649,6 +649,22 @@ test('돌멩이가 이미 8개 날아가는 중이면 9번째 공격 탭은 돌�
   assert.equal(tapNumbers().length, 1, '9번째 탭의 데미지는 바로 띄운다');
 });
 
+test('돌멩이가 도착하면 그 자리에 파편 4개가 튀고, 파편은 애니메이션이 끝나면 사라진다', async () => {
+  // given: 공격 탭으로 돌멩이 하나가 날아가는 중이다
+  mount({ respond: () => ok({ ...ANSWER, criticalIndex: [0], damageRateIndex: SLOT_RATES }) });
+  await waitFor(() => assert.ok(attackButton()));
+  fireEvent.click(attackButton());
+
+  // when
+  fireEvent.animationEnd(screen.getByTestId('attack-pebble'));
+
+  // then
+  const chips = screen.getAllByTestId('attack-chip');
+  assert.equal(chips.length, 4);
+  for (const chip of chips) fireEvent.animationEnd(chip);
+  assert.equal(screen.queryAllByTestId('attack-chip').length, 0, '다 튄 파편은 남지 않는다');
+});
+
 test('지원 탭은 + 데미지를 띄우고, 공격으로 받은 칸은 지원에 쓰지 않는다', async () => {
   const f = mount({ allies: [SCHOOL_ID.snu], respond: (body) => body.targetUniversityId === SCHOOL_ID.snu
     ? ok({ ...ASSIST, criticalIndex: [1], damageRateIndex: SLOT_RATES })
