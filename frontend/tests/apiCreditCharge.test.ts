@@ -95,6 +95,20 @@ test('충전 금액을 고르면 그 금액으로 주문을 만들고 서버가 
   assert.deepEqual(calls, [{ path: '/api/v1/payments', method: 'POST', body: JSON.stringify({ amount: 5000 }) }]);
 });
 
+test('환불 불가에 동의하지 않고 금액을 누르면 주문을 만들지 않는다', async () => {
+  // given: 서버는 주문을 만들 수 있지만 사용자는 아직 동의 체크박스를 누르지 않았다
+  const calls = mount(() => ok({ orderId: ORDER_ID, orderName: '크레딧 5,000', amount: 5000 }, 201));
+
+  // when
+  fireEvent.click(screen.getByRole('button', { name: '5,000원' }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  // then
+  for (const label of ['2,500원', '5,000원', '10,000원']) assert.equal((screen.getByRole('button', { name: label }) as HTMLButtonElement).disabled, true, label);
+  assert.equal((screen.getByRole('checkbox', { name: '충전한 크레딧은 환불되지 않는다는 데 동의합니다.' }) as HTMLInputElement).checked, false);
+  assert.deepEqual(calls, []);
+});
+
 test('주문을 만들지 못하면 서버 오류 메시지를 보여 주고 금액을 다시 고를 수 있다', async () => {
   // given: 서버가 500 COMMON_INTERNAL_ERROR로 응답한다 (ErrorCode.java의 문구 그대로)
   mount(() => new Response(JSON.stringify({ code: 'COMMON_INTERNAL_ERROR', message: '서버 오류가 발생했습니다.', data: null }), { status: 500 }));
