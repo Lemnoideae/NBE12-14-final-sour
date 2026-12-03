@@ -78,8 +78,10 @@ function mount(respond: (path: string) => Response,
   return calls;
 }
 
-// 금액 버튼을 눌러 그 금액으로 주문을 만든다
+// 환불 불가에 동의하고 금액 버튼을 눌러 그 금액으로 주문을 만든다
 function chooseAmount(label: string) {
+  const agreement = screen.getByRole('checkbox', { name: '충전한 크레딧은 환불되지 않는다는 데 동의합니다.' }) as HTMLInputElement;
+  if (!agreement.checked) fireEvent.click(agreement);
   fireEvent.click(screen.getByRole('button', { name: label }));
 }
 

@@ -25,6 +25,8 @@ export function CreditChargeScreenPhone({ onBack, onGoToLogin, tossClientKey = r
     // 결제창 취소(USER_CANCEL). PC 결제창은 failUrl로 가지 않으므로 여기서 실패를 기록하고 주문을 비운다.
     // 실패로 닫힌 주문은 결제 승인이 409로 막히므로, 금액을 다시 골라 새 주문으로 결제하게 한다
     const [canceled, setCanceled] = useState<string | null>(null);
+    // 충전한 크레딧은 환불되지 않는다. 동의해야 금액 버튼(= 주문 생성)을 누를 수 있다
+    const [agreed, setAgreed] = useState(false);
     const fail = useMutation({ mutationFn: ({ orderId, message }: { orderId: string; message: string }) =>
         recordPaymentFail(client, { orderId, code: 'USER_CANCEL', message }) });
     const cancel = (orderId: string, message: string) => {
@@ -46,10 +48,15 @@ export function CreditChargeScreenPhone({ onBack, onGoToLogin, tossClientKey = r
                         <p className="text-xs mb-3">충전할 금액을 고르세요. 1원 = 1크레딧</p>
                         <div className="grid grid-cols-3 gap-2">
                             {CHARGE_AMOUNTS.map((amount) => (
-                                <button key={amount} type="button" className={BUTTON} disabled={order.isPending}
+                                <button key={amount} type="button" className={BUTTON} disabled={!agreed || order.isPending}
                                     onClick={() => { setCanceled(null); order.mutate(amount); }}>{amount.toLocaleString('ko-KR')}원</button>
                             ))}
                         </div>
+                        <label className="flex items-start gap-2 text-xs mt-3 cursor-pointer">
+                            <input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)}
+                                className="mt-0.5 w-4 h-4 shrink-0 accent-[#8b5327] cursor-pointer" />
+                            <span>충전한 크레딧은 환불되지 않는다는 데 동의합니다.</span>
+                        </label>
                         {canceled !== null && <p role="alert" className="text-xs mt-3 text-[#7f1d1d]">결제가 완료되지 않아 크레딧이 충전되지 않았습니다. {canceled}</p>}
                         {order.isError && <p role="alert" className="text-xs mt-3 text-[#7f1d1d]">주문을 만들지 못했습니다. {errorMessage(order.error)}</p>}
                         {order.data && <p role="status" className="text-xs mt-3">{order.data.orderName} · {order.data.amount.toLocaleString('ko-KR')}원</p>}
