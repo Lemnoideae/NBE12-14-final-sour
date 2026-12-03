@@ -189,7 +189,7 @@ test('API 상점과 구매 확인의 SVG와 버튼은 명시적 접근성 속성
     items: [{ id: 1, name: '검증 상품', content: '효과', type: 'MULTIPLIER', payType: 'CONTRIBUTION', price: 10, durationSeconds: 60 }],
     catalogNotice: null, reloadCatalog: () => {}, effect: undefined, effectNotice: null, effectChecking: false,
     reloadEffect: () => {}, registerEffectPanel: () => () => {}, pauseEffectRefresh: () => () => {}, effectRefreshPaused: false, effectFetching: false, effectNextRefreshAt: null,
-    balance: 100, pending: false, error: null, status: null, receipt: null, disabledReason: () => null,
+    balance: 100, creditBalance: 0, pending: false, error: null, status: null, receipt: null, disabledReason: () => null,
     purchase: () => {}, reconcile: null,
   };
   const { container } = render(React.createElement(ItemShopProvider, { value: shop, children: React.createElement(ShopScreenPhone, { embedded: true, onNavigateTab: () => {}, onOpenPurchaseHistory: () => {} }) }));
@@ -384,7 +384,7 @@ test('메인 화면은 헤더·main·푸터로 나뉘고 연합·대결 진입�
   clickTestView('🎮 메인 게임 화면');
   const main = document.querySelector('main[data-game-main]');
   const footer = main?.parentElement?.querySelector(':scope > footer');
-  const hud = main?.parentElement?.querySelector(':scope > div > header');
+  const hud = main?.parentElement?.querySelector(':scope > div #campus-hud header');
   assert.ok(main && footer && hud, '헤더·main·푸터가 같은 화면 컨테이너의 형제여야 한다');
   // 긴 학교명을 위해 헤더에는 연합·대결 버튼을 두지 않는다.
   assert.doesNotMatch(hud.textContent ?? '', /연합·대결/);
@@ -428,7 +428,7 @@ test('헤더 학교명은 시연 선택값을 따르고 지역 줄 없이 한 �
   mount();
   clickTestView('🎮 메인 게임 화면');
   withToolSetting('[시연] 학교명', (control) => fireEvent.change(control, { target: { value: 'long' } }));
-  const hud = document.querySelector('main[data-game-main]')!.parentElement!.querySelector(':scope > div > header')!;
+  const hud = document.querySelector('main[data-game-main]')!.parentElement!.querySelector(':scope > div #campus-hud header')!;
   assert.equal(hud.querySelector('h1')?.textContent, '한국방송통신대학교 프라임칼리지 서울캠퍼스');
   assert.doesNotMatch(hud.textContent ?? '', /서울 · 수도권/);
 });

@@ -30,22 +30,32 @@ const { soundManager } = await import('../src/utils/sound');
 soundManager.enabled = false;
 const profile = { id: 30, nickname: '학생', email: 'test@example.test', role: 'USER', status: 'ACTIVE', profileImageUrl: null,
   university: { id: 8, name: '한양대학교', logoUrl: null }, department: { id: 1, name: '공학과' },
-  clicker: { level: 1, clickPower: 1, nextLevelRequiredScore: 10 }, totalContribScore: 1000, totalAttackScore: 0, creditBalance: 0 };
+  clicker: { level: 1, clickPower: 1, nextLevelRequiredScore: 10 }, totalContribScore: 1000, totalAttackScore: 0, creditBalance: 1100 };
 const item = { id: 711, name: '아메리카노', content: '효과', type: 'MULTIPLIER', payType: 'CONTRIBUTION', price: 250, durationSeconds: 60 };
+// 내 결제 내역 (서버가 생성 시각 최신순으로 준다). 결제수단은 DONE·CANCELED일 때만 있다
+const payments = [
+  { orderId: 'b6f1e2d3-8a7c-4b5e-9f0a-1c2d3e4f5a6b', orderName: '크레딧 5,000', amount: 5000, status: 'DONE', method: '카드', createdAt: '2026-12-02T22:00:00+09:00' },
+  { orderId: 'c7a2f3e4-9b8d-4c6f-8a1b-2d3e4f5a6b7c', orderName: '크레딧 2,500', amount: 2500, status: 'ABORTED', method: null, createdAt: '2026-12-02T21:30:00+09:00' },
+];
 const clients: Array<ReturnType<typeof createQueryClient>> = [];
 afterEach(() => { cleanup(); for (const client of clients.splice(0)) client.clear(); });
 after(() => { assets.deregister(); dom.window.close(); });
-function mount(wideQuery?: EventTarget & { matches: boolean }, buy?: () => Promise<Response>) {
+// paymentList: 내 결제 내역 전체. /payments/me는 page 쿼리에 맞춰 20건씩 잘라 준다
+function mount(wideQuery?: EventTarget & { matches: boolean }, buy?: () => Promise<Response>, paymentList = payments) {
   if (wideQuery) Object.defineProperty(dom.window, 'matchMedia', { configurable: true, value: (query: string) => query === GAME_WIDE_QUERY ? wideQuery : Object.assign(new dom.window.EventTarget(), { matches: false }) });
   else stubMatchMedia(dom.window as unknown as Window, []);
   const client = createApiClient({ fetch: (async (input) => {
-    const path = new URL(String(input), 'http://localhost').pathname.replace(/^\/api\/v1/u, '');
+    const url = new URL(String(input), 'http://localhost');
+    const path = url.pathname.replace(/^\/api\/v1/u, '');
     if (path.endsWith('/purchase') && buy) return buy();
+    const page = Number(url.searchParams.get('page') ?? 0);
     const responses: Record<string, unknown> = { '/users/me': profile,
       '/map/universities': [{ rank: 1, universityId: 5, name: '서울대학교', logoUrl: null, totalScore: 100, libraries: [] }],
       '/universities/5': { id: 5, name: '서울대학교', logoUrl: null, totalScore: 100, rank: 1, rankChange: 0,
         memberCount: 1, topDepartments: [], topContributors: [], isMyUniversity: false, isMyAlly: false },
-      '/clickers': [], '/items/me/active': null, '/items': [item], '/alliances/me': null, '/rankings/universities': { items: [], myUniversity: null, hasNext: false, page: 0, size: 20, totalCount: 0 } };
+      '/clickers': [], '/items/me/active': null, '/items': [item], '/alliances/me': null, '/rankings/universities': { items: [], myUniversity: null, hasNext: false, page: 0, size: 20, totalCount: 0 },
+      '/payments/me': { items: paymentList.slice(page * 20, page * 20 + 20), page, size: 20, totalCount: paymentList.length,
+        hasNext: (page + 1) * 20 < paymentList.length } };
     return path in responses ? Response.json({ code: 'SUCCESS', message: '', data: responses[path] })
       : Response.json({ code: 'NOT_FOUND', message: 'No fixture' }, { status: 404 });
   }) as typeof fetch });
@@ -197,4 +207,75 @@ test('세션 종료는 상점 대화상자를 닫는다', async () => {
   const shop = await screen.findByRole('dialog', { name: '캠퍼스 잡화점' });
   act(() => client.session.signOut());
   assert.equal(shop.isConnected, false);
+});
+
+test('상점 헤더에 내 정보의 보유 크레딧을 표시한다', async () => {
+  // given: 내 정보(profile)의 보유 크레딧 1,100
+  mount();
+  const opener = screen.getByRole('navigation', { name: '주요 메뉴' }).querySelector('button')!;
+
+  // when
+  fireEvent.click(opener);
+
+  // then
+  const shop = await screen.findByRole('dialog', { name: '캠퍼스 잡화점' });
+  assert.ok(within(shop).getByText('보유 크레딧 1,100'));
+});
+
+test('상점에서 크레딧 충전을 누르면 충전 금액 3개를 보여 주고, 상점으로 돌아가면 상점을 다시 연다', async () => {
+  // given
+  mount();
+  fireEvent.click(screen.getByRole('navigation', { name: '주요 메뉴' }).querySelector('button')!);
+  const shop = await screen.findByRole('dialog', { name: '캠퍼스 잡화점' });
+
+  // when
+  fireEvent.click(within(shop).getByRole('button', { name: '크레딧 충전' }));
+
+  // then: 충전 금액은 백엔드 ChargeAmount의 세 가지
+  await screen.findByRole('heading', { name: '크레딧 충전', level: 1 });
+  for (const label of ['2,500원', '5,000원', '10,000원']) assert.ok(screen.getByRole('button', { name: label }));
+  fireEvent.click(screen.getByRole('button', { name: '상점으로 돌아가기' }));
+  assert.ok(await screen.findByRole('dialog', { name: '캠퍼스 잡화점' }));
+});
+test('상점에서 결제 내역을 누르면 크레딧 결제 내역을 최신순으로 상태와 함께 보여 준다', async () => {
+  // given: 결제 2건 (충전 완료 5,000원, 결제 실패 2,500원)
+  mount();
+  fireEvent.click(screen.getByRole('navigation', { name: '주요 메뉴' }).querySelector('button')!);
+  const shop = await screen.findByRole('dialog', { name: '캠퍼스 잡화점' });
+
+  // when
+  fireEvent.click(within(shop).getByRole('button', { name: '결제 내역' }));
+
+  // then: 서버가 준 순서 그대로, 주문명·금액·상태를 보여 준다. 실패한 결제에는 결제수단이 없다
+  await screen.findByRole('heading', { name: '크레딧 결제 내역', level: 1 });
+  const rows = within(await screen.findByRole('list', { name: '결제 내역' })).getAllByRole('listitem');
+  assert.equal(rows.length, 2);
+  for (const text of ['크레딧 5,000', '5,000원', '충전 완료', '카드']) assert.ok(rows[0].textContent?.includes(text), text);
+  for (const text of ['크레딧 2,500', '2,500원', '결제 실패']) assert.ok(rows[1].textContent?.includes(text), text);
+});
+
+test('결제 내역이 20건을 넘으면 다음 페이지로 나머지를 보고 이전 페이지로 처음 20건에 돌아온다', async () => {
+  // given: 결제 21건. 최신 20건은 충전 완료 2,500원, 가장 오래된 1건은 기간 만료 5,000원 (서버는 최신순으로 20건씩 준다)
+  const many = Array.from({ length: 21 }, (_, index) => ({
+    orderId: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+    orderName: index === 20 ? '크레딧 5,000' : '크레딧 2,500', amount: index === 20 ? 5000 : 2500,
+    status: index === 20 ? 'EXPIRED' : 'DONE', method: index === 20 ? null : '카드',
+    createdAt: new Date(Date.UTC(2026, 11, 2, 12, 0) - index * 60_000).toISOString(),
+  }));
+  mount(undefined, undefined, many);
+  fireEvent.click(screen.getByRole('navigation', { name: '주요 메뉴' }).querySelector('button')!);
+  fireEvent.click(within(await screen.findByRole('dialog', { name: '캠퍼스 잡화점' })).getByRole('button', { name: '결제 내역' }));
+  await waitFor(() => assert.equal(within(screen.getByRole('list', { name: '결제 내역' })).getAllByRole('listitem').length, 20));
+
+  // when
+  fireEvent.click(screen.getByRole('button', { name: '다음 페이지' }));
+
+  // then: 2페이지에는 남은 1건, 이전 페이지로 돌아가면 다시 20건
+  await waitFor(() => {
+    const rows = within(screen.getByRole('list', { name: '결제 내역' })).getAllByRole('listitem');
+    assert.equal(rows.length, 1);
+    assert.ok(rows[0].textContent?.includes('기간 만료'));
+  });
+  fireEvent.click(screen.getByRole('button', { name: '이전 페이지' }));
+  await waitFor(() => assert.equal(within(screen.getByRole('list', { name: '결제 내역' })).getAllByRole('listitem').length, 20));
 });
