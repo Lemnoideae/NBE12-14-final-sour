@@ -47,8 +47,8 @@ const credits = [
   { creditHistoryId: 1, type: 'CHARGE', amount: 5000, balanceAfter: 5000, item: null, orderId: 'b6f1e2d3-8a7c-4b5e-9f0a-1c2d3e4f5a6b',
     createdAt: '2026-12-03T10:00:00+09:00' },
 ];
-// paymentList: 내 결제 내역 전체. /payments/me는 page 쿼리에 맞춰 20건씩 잘라 준다
-function mount(wideQuery?: EventTarget & { matches: boolean }, buy?: () => Promise<Response>, paymentList = payments) {
+// paymentList·creditList: 내 결제 내역·크레딧 내역 전체. /payments/me와 /credits/me/history는 page 쿼리에 맞춰 20건씩 잘라 준다
+function mount(wideQuery?: EventTarget & { matches: boolean }, buy?: () => Promise<Response>, paymentList = payments, creditList = credits) {
   if (wideQuery) Object.defineProperty(dom.window, 'matchMedia', { configurable: true, value: (query: string) => query === GAME_WIDE_QUERY ? wideQuery : Object.assign(new dom.window.EventTarget(), { matches: false }) });
   else stubMatchMedia(dom.window as unknown as Window, []);
   const client = createApiClient({ fetch: (async (input) => {
@@ -63,7 +63,8 @@ function mount(wideQuery?: EventTarget & { matches: boolean }, buy?: () => Promi
       '/clickers': [], '/items/me/active': null, '/items': [item], '/alliances/me': null, '/rankings/universities': { items: [], myUniversity: null, hasNext: false, page: 0, size: 20, totalCount: 0 },
       '/payments/me': { items: paymentList.slice(page * 20, page * 20 + 20), page, size: 20, totalCount: paymentList.length,
         hasNext: (page + 1) * 20 < paymentList.length },
-      '/credits/me/history': { items: credits, page: 0, size: 20, totalCount: credits.length, hasNext: false, creditBalance: 1100 } };
+      '/credits/me/history': { items: creditList.slice(page * 20, page * 20 + 20), page, size: 20, totalCount: creditList.length,
+        hasNext: (page + 1) * 20 < creditList.length, creditBalance: creditList[0]?.balanceAfter ?? 0 } };
     return path in responses ? Response.json({ code: 'SUCCESS', message: '', data: responses[path] })
       : Response.json({ code: 'NOT_FOUND', message: 'No fixture' }, { status: 404 });
   }) as typeof fetch });
@@ -322,4 +323,29 @@ test('상점에서 크레딧 내역을 누르면 현재 잔액과 충전·사용
   for (const text of ['학교 로고 변경권', '사용', '-3,900', '1,100']) assert.ok(rows[0].textContent?.includes(text), text);
   for (const text of ['충전', '+5,000', '5,000']) assert.ok(rows[1].textContent?.includes(text), text);
   assertAbsent(screen.queryByRole('button', { name: '결제 내역' }));
+});
+
+test('크레딧 내역이 20건을 넘으면 다음 페이지로 나머지를 보고 이전 페이지로 처음 20건에 돌아온다', async () => {
+  // given: 2,500 충전 21번. 최신순이라 변동 뒤 잔액이 52,500부터 2,500씩 줄어든다
+  const many = Array.from({ length: 21 }, (_, index) => ({
+    creditHistoryId: 21 - index, type: 'CHARGE', amount: 2500, balanceAfter: 2500 * (21 - index), item: null,
+    orderId: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+    createdAt: new Date(Date.UTC(2026, 11, 3, 1, 0) - index * 60_000).toISOString(),
+  }));
+  mount(undefined, undefined, payments, many);
+  fireEvent.click(screen.getByRole('navigation', { name: '주요 메뉴' }).querySelector('button')!);
+  fireEvent.click(within(await screen.findByRole('dialog', { name: '캠퍼스 잡화점' })).getByRole('button', { name: '크레딧 내역' }));
+  await waitFor(() => assert.equal(within(screen.getByRole('list', { name: '크레딧 내역' })).getAllByRole('listitem').length, 20));
+
+  // when
+  fireEvent.click(screen.getByRole('button', { name: '다음 페이지' }));
+
+  // then: 2페이지에는 첫 충전(변동 뒤 잔액 2,500) 1건, 이전 페이지로 돌아가면 다시 20건
+  await waitFor(() => {
+    const rows = within(screen.getByRole('list', { name: '크레딧 내역' })).getAllByRole('listitem');
+    assert.equal(rows.length, 1);
+    assert.ok(rows[0].textContent?.includes('변동 뒤 잔액2,500'));
+  });
+  fireEvent.click(screen.getByRole('button', { name: '이전 페이지' }));
+  await waitFor(() => assert.equal(within(screen.getByRole('list', { name: '크레딧 내역' })).getAllByRole('listitem').length, 20));
 });
