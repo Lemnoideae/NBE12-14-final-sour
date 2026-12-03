@@ -40,7 +40,7 @@ export function CreditChargeScreenPhone({ onBack, onGoToLogin, tossClientKey = r
                 </button>
                 <h1 className="text-sm font-black">크레딧 충전</h1>
             </header>
-            <section aria-label="충전 금액" className="flex-1 p-4 font-pixel text-[#261608]">
+            <section aria-label="충전 금액" className="flex-1 min-h-0 overflow-y-auto p-4 font-pixel text-[#261608]">
                 {signedIn ? (
                     <>
                         <p className="text-xs mb-3">충전할 금액을 고르세요. 1원 = 1크레딧</p>
