@@ -1,14 +1,24 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useApiClient, useAuthSession } from '../api/ApiProvider';
 import { getActiveItemEffect, itemKeys, purchaseItem, useItemCatalog, type EffectSnapshot, type ItemPurchaseResponse, type ShopItem } from '../api/items';
 import { errorMessage, isApiError } from '../api/errors';
 import { selectByMode } from '../api/mode';
 import { userKeys, useMyInfo, type MyInfo } from '../api/users';
+import { universityKeys } from '../api/universities';
+import { mapKeys } from '../api/map';
+import { rankingKeys } from '../api/rankings';
+import { allianceKeys } from '../api/alliances';
 import type { ClickUpgradeGate } from './useCampusClicks';
 import { createUuid } from '../utils/uuid';
 
 type Phase = 'idle' | 'buying' | 'uncertain' | 'checking';
+
+/** 로고를 산 뒤 다시 불러올 데이터. 그 로고가 보이는 화면의 데이터만 고른다 */
+const LOGO_REFRESH: Partial<Record<ShopItem['type'], readonly QueryKey[]>> = {
+  // 학교 로고: 내 정보(university.logoUrl), 학교 상세·검색, 지도, 학교 순위, 연합 목록
+  LOGO_UNIVERSITY: [userKeys.me, universityKeys.all, mapKeys.universities, rankingKeys.all, allianceKeys.all],
+};
 interface Attempt { userId: number; itemId: number; idempotencyKey: string; previousExpiry: string | null; abort: AbortController; release: () => void }
 export interface ItemShopView {
   items: readonly ShopItem[];
@@ -137,6 +147,7 @@ export function useApiItemShopController(gate: ClickUpgradeGate): ItemShopView {
     try {
       const result = await purchaseItem(client, item.id, createUuid(), undefined, logoImage);
       queryClient.setQueryData<MyInfo>(userKeys.me, (current) => current?.id === profile.id ? { ...current, creditBalance: result.myCreditBalance } : current);
+      for (const queryKey of LOGO_REFRESH[item.type] ?? []) void queryClient.invalidateQueries({ queryKey });
       setReceipt(result);
       setStatus(`${item.name} 구매 완료. 로고를 바꿨습니다.`);
     } catch (failure) {
