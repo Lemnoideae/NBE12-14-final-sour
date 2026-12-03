@@ -38,6 +38,9 @@ class AllianceMatchServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private AllianceMatchScoreTracking scoreTracking;
+
     @InjectMocks
     private AllianceMatchService allianceMatchService;
 
@@ -532,7 +535,10 @@ class AllianceMatchServiceTest {
 
         // 수락 시점에 대결 시작
         assertThat(result.getStartedAt())
-                .isBetween(before, after);
+                .isBetween(
+                        before.truncatedTo(java.time.temporal.ChronoUnit.MICROS),
+                        after.truncatedTo(java.time.temporal.ChronoUnit.MICROS)
+                );
 
         // 종료 시각 = 시작 시각 + 6시간
         assertThat(result.getEndedAt())

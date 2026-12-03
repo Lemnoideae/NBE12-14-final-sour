@@ -36,6 +36,18 @@ public class AllianceMatch extends BaseTimeEntity {
     @Column(name = "b_university_2_id")
     private Long bUniversity2Id;
 
+    @Column(name = "a_university_1_contribution")
+    private Long aUniversity1Contribution;
+
+    @Column(name = "a_university_2_contribution")
+    private Long aUniversity2Contribution;
+
+    @Column(name = "b_university_1_contribution")
+    private Long bUniversity1Contribution;
+
+    @Column(name = "b_university_2_contribution")
+    private Long bUniversity2Contribution;
+
     @Column(name = "winner_alliance_id")
     private Long winnerAllianceId;
 
@@ -158,6 +170,10 @@ public class AllianceMatch extends BaseTimeEntity {
         aUniversity2Id = a2;
         bUniversity1Id = b1;
         bUniversity2Id = b2;
+        aUniversity1Contribution = 0L;
+        aUniversity2Contribution = 0L;
+        bUniversity1Contribution = 0L;
+        bUniversity2Contribution = 0L;
     }
 
     // 신청자 취소, 상대 거절, 기한 만료 모두 같은 CANCELED 상태로 귀결됨.
@@ -166,6 +182,15 @@ public class AllianceMatch extends BaseTimeEntity {
             throw new IllegalStateException("대기 중인 대결 신청만 취소할 수 있습니다.");
         }
         this.status = AllianceMatchStatus.CANCELED;
+    }
+
+    public void recordFinalContributions(long a1, long a2, long b1, long b2) {
+        // 구버전 대결의 NULL 표시는 보존한다. 정산 이력에는 검증된 기여도가 별도로 남는다.
+        if (aUniversity1Contribution == null) return;
+        aUniversity1Contribution = a1;
+        aUniversity2Contribution = a2;
+        bUniversity1Contribution = b1;
+        bUniversity2Contribution = b2;
     }
 
     public void finish(OffsetDateTime finishedAt, long aScore, long bScore) {

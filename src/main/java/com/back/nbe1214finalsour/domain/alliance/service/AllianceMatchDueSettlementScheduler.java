@@ -22,6 +22,7 @@ public class AllianceMatchDueSettlementScheduler {
     private final AllianceMatchRepository matchRepository;
     private final AllianceMatchSettlementRepository settlementRepository;
     private final AllianceMatchSettlementSnapshotProvider snapshotProvider;
+    private final AllianceMatchScoreTracking scoreTracking;
     private final AllianceMatchSettlementPreparationService preparationService;
     private final AllianceMatchSettlementOrchestrator orchestrator;
 
@@ -30,6 +31,7 @@ public class AllianceMatchDueSettlementScheduler {
         for (Long matchId : matchRepository.findDueInProgressIds(OffsetDateTime.now())) {
             try {
                 if (!settlementRepository.existsById(matchId)) {
+                    scoreTracking.finalizeScore(matchId);
                     AllianceMatchSettlementSnapshot snapshot = snapshotProvider.loadFinalSnapshot(matchId);
                     if (snapshot == null) {
                         throw new IllegalStateException("최종 대결 점수 스냅샷이 없습니다.");

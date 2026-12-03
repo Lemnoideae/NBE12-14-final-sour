@@ -138,6 +138,7 @@ public enum RedisKey {
     // 대결·연합 (Match, Alliance)
     /** 대결 점수. field: A, B */
     MATCH_SCORE("match:%s:score", Structure.HASH, ValueFormat.PLAIN),
+    MATCH_SETTLEMENT_SNAPSHOT("match:%s:settlement:snapshot", Structure.HASH, ValueFormat.PLAIN),
     /** 연합 점수. field: universityId → 점수 */
     ALLIANCE_SCORE("alliance:%s:score", Structure.HASH, ValueFormat.PLAIN),
 

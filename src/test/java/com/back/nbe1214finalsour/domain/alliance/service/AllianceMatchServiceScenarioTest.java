@@ -38,6 +38,9 @@ class AllianceMatchServiceScenarioTest {
     @Mock AllianceUniversityRepository allianceUniversityRepository;
     @Mock AllianceMatchRepository allianceMatchRepository;
     @Mock UserRepository userRepository;
+    @Mock
+    private AllianceMatchScoreTracking scoreTracking;
+
     @InjectMocks AllianceMatchService service;
 
     private Alliance alliance(String name) {
