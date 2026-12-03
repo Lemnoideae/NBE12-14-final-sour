@@ -20,5 +20,7 @@ export function matchScoreView(match: MatchScore, myAllianceId: number, now: num
   const minutes = Math.floor((end - now) / 60_000);
   const status = Number.isFinite(end) && end <= now ? '정산 대기 중'
     : Number.isFinite(end) ? `남은 시간 ${Math.floor(minutes / 60)}시간 ${minutes % 60}분` : '종료 시각 확인 중';
-  return { ...scores, status };
+  const myPercent = Math.round(scores.ratio);
+  return { ...scores, myPercent, opponentPercent: 100 - myPercent, status,
+    urgent: Number.isFinite(end) && end > now && end - now < 10 * 60_000 };
 }

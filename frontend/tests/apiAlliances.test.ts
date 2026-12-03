@@ -230,7 +230,7 @@ for (const mode of ['active', 'scheduled', 'incoming', 'empty', 'error'] as cons
       within(board).getByRole('button', { name: '다시 시도' });
       return;
     }
-    const label = mode === 'active' ? /우리 연합 7 1,234 : 987 상대 상대 연합/ : mode === 'scheduled' ? /상대 연합 대결 시작까지 1시간 0분/ : mode === 'incoming' ? /수락 대기 1건 이상/ : /새 대결 신청/;
+    const label = mode === 'active' ? /우리 연합 7 1,234점 56%, 상대 상대 연합 987점 44%/ : mode === 'scheduled' ? /상대 연합 대결 시작까지 1시간 0분/ : mode === 'incoming' ? /수락 대기 1건 이상/ : /새 대결 신청/;
     const action = await within(board).findByRole('button', { name: label });
     const expected = mode === 'incoming' ? '신청 현황' : mode === 'empty' ? '새 신청' : '진행·예정';
     await waitFor(() => assert.equal(within(menu).getByRole('tab', { name: expected }).getAttribute('aria-selected'), 'true'));
@@ -999,7 +999,7 @@ test('받은 연합은 대결 번호로 찾아 확인 뒤 수락하고, 진행 �
   assert.equal(field(card, '남은 시간'), '3시간 0분');
   assert.equal(field(card, '현재 점수'), '0 : 0');
   assert.equal(field(card, '점수'), undefined);
-  within(card).getByText('진행 중 점수는 최대 1분 늦게 반영돼요.');
+  assertAbsent(within(card).queryByText('진행 중 점수는 최대 1분 늦게 반영돼요.'));
   assertAbsent(within(card).queryByRole('button', { name: '수락' }));
   await waitFor(() => assert.ok(f.details().length > before, '수락 뒤 연합 상세(대결 중)를 다시 읽는다'));
 });

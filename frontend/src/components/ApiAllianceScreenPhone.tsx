@@ -21,6 +21,7 @@ import { AllianceConfirmation } from './AllianceConfirmation';
 import { AllianceInvitationPanel } from './AllianceInvitationPanel';
 import { GamePanelTabs } from './GamePanelTabs';
 import { LoadNotice } from './LoadNotice';
+import { MatchScoreLine, matchScoreLabel } from './MatchScoreLine';
 import { PhoneShell } from './PhoneShell';
 
 // Alliance screen in API mode: create and detail (SCRUM-177), join applications by number (SCRUM-178), matches by number
@@ -390,11 +391,9 @@ function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }:
       {failed ? <><p role="alert">현황을 불러오지 못했어요.</p><button type="button" className={BUTTON} onClick={() => {
         void active.refetch(); void scheduled.refetch(); void incoming.refetch(); if (activeRow) void detail.refetch();
       }}>다시 시도</button></> : loading ? <p role="status">확인 중</p> : score && activeRow ? <>
-        <button type="button" className="flex flex-col gap-1 text-left" onClick={() => showLive(activeRow.id)}>
-          <span className="font-bold">우리 {alliance.name} {score.myScore.toLocaleString('ko-KR')} : {score.opponentScore.toLocaleString('ko-KR')} 상대 {activeRow.opponent.name}</span>
-          <span aria-hidden="true" className="block w-full h-3 bg-[#b45309]"><span className="block h-full bg-[#0369a1]" style={{ width: `${score.ratio}%` }} /></span>
-          <span>{score.status}</span>
-        </button><p>진행 중 점수는 최대 1분 늦게 반영돼요.</p>
+        <button type="button" className="w-full min-w-0 text-left" aria-label={matchScoreLabel(score, alliance.name, activeRow.opponent.name)} onClick={() => showLive(activeRow.id)}>
+          <MatchScoreLine view={score} mine={alliance.name} opponent={activeRow.opponent.name} />
+        </button>
       </> : scheduledRow ? <button type="button" className="text-left font-bold" onClick={() => showLive(scheduledRow.id)}>
         {scheduledRow.opponent.name} 대결 시작까지 {scheduledRow.scheduledStartAt ? timeLeft(scheduledRow.scheduledStartAt, now()) ?? '확인 중' : '확인 중'}</button>
         : incomingPage?.items.length ? <button type="button" className="text-left font-bold" onClick={() => choose('requests')}>
@@ -621,7 +620,6 @@ function MatchCard({ userId, matchId, alliance, visible, now, history = false, o
             </>}
           </dl>
           {match.status === 'SCHEDULED' && <p>예약을 수락했어요. 시작 여부는 서버가 결정하며 15초마다 다시 확인해요. 수락한 예약은 취소할 수 없어요.</p>}
-          {match.status === 'IN_PROGRESS' && <p>진행 중 점수는 최대 1분 늦게 반영돼요.</p>}
           {match.status === 'CANCELED' && <p>신청 취소, 거절, 수락 마감 경과 또는 예약 시작 조건 불충족으로 끝난 대결이에요.</p>}
           {side === null && <p>우리 연합(#{allianceId})의 대결이 아니에요. 보기만 할 수 있어요.</p>}
           {!history && match.status === 'REQUESTED' && side && <MatchActions key={match.id} userId={userId} match={match} side={side} />}
