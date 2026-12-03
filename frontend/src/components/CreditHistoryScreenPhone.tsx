@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft } from 'lucide-react';
 import { useApiClient } from '../api/ApiProvider';
@@ -11,9 +12,10 @@ const dateFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', da
 /** 내 크레딧 충전·사용 내역 (GET /credits/me/history). 크레딧이 실제로 움직인 기록만 있고, 서버가 생성 시각 최신순으로 준다 */
 export function CreditHistoryScreenPhone({ onBack }: { onBack: () => void }) {
   const client = useApiClient();
+  const [page, setPage] = useState(0);
   const history = useQuery({
-    queryKey: ['credits', 'me', 0],
-    queryFn: ({ signal }) => getMyCreditHistory(client, 0, signal),
+    queryKey: ['credits', 'me', page],
+    queryFn: ({ signal }) => getMyCreditHistory(client, page, signal),
   });
   const backLabel = '상점으로';
   return (
@@ -34,6 +36,10 @@ export function CreditHistoryScreenPhone({ onBack }: { onBack: () => void }) {
           </ol>
         </>}
       </section>
+      <nav aria-label="크레딧 내역 페이지" className="shrink-0 p-3 border-t-2 border-[#261608] bg-[#faecc7] flex justify-between gap-3 font-pixel">
+        <button type="button" className={BUTTON} onClick={() => setPage(page - 1)} disabled={page === 0 || history.isFetching}>이전 페이지</button>
+        <button type="button" className={BUTTON} onClick={() => setPage(page + 1)} disabled={history.isFetching || !history.data?.hasNext}>다음 페이지</button>
+      </nav>
     </PhoneShell>
   );
 }
