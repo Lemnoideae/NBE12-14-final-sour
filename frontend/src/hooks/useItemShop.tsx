@@ -140,10 +140,9 @@ export function useApiItemShopController(gate: ClickUpgradeGate): ItemShopView {
       setReceipt(result);
       setStatus(`${item.name} 구매 완료. 로고를 바꿨습니다.`);
     } catch (failure) {
-      // 잔액은 서버가 조건부 차감으로 검사한다. 모자라면 문구를 보여 주고 충전으로 안내한다
-      if (!isApiError(failure) || failure.code !== 'ITEM_NOT_ENOUGH_CREDIT') throw failure;
+      // 잔액·이미지는 서버가 검사한다. 서버 문구를 보여 주고, 크레딧이 모자라면 충전으로 안내한다
       setError(errorMessage(failure));
-      setCreditShortage(true);
+      setCreditShortage(isApiError(failure) && failure.code === 'ITEM_NOT_ENOUGH_CREDIT');
     } finally {
       changePhase('idle');
     }
