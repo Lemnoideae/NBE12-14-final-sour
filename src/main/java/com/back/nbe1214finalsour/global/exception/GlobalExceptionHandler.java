@@ -4,6 +4,7 @@ import com.back.nbe1214finalsour.domain.payment.dto.PaymentRejectReason;
 import com.back.nbe1214finalsour.domain.payment.exception.PaymentConfirmRejectedException;
 import com.back.nbe1214finalsour.global.response.ApiResponse;
 import com.back.nbe1214finalsour.global.response.FieldErrorDetail;
+import io.micrometer.core.instrument.Metrics;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.exception.ConstraintViolationException;
 import org.jspecify.annotations.Nullable;
@@ -48,6 +49,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<Object> handleBusinessException(BusinessException ex, WebRequest request) {
         ErrorCode errorCode = ex.getErrorCode();
+        Metrics.counter("app.business.errors",
+                "code", errorCode.name(),
+                "status", String.valueOf(errorCode.getStatus().value())).increment();
         return handleExceptionInternal(ex, ApiResponse.fail(errorCode), new HttpHeaders(), errorCode.getStatus(), request);
     }
 

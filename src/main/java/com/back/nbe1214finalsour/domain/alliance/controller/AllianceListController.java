@@ -7,6 +7,7 @@ import com.back.nbe1214finalsour.domain.alliance.entity.AllianceMatchStatus;
 import com.back.nbe1214finalsour.domain.alliance.entity.AllianceStatus;
 import com.back.nbe1214finalsour.domain.alliance.entity.AllianceUniversityStatus;
 import com.back.nbe1214finalsour.domain.alliance.service.AllianceListService;
+import com.back.nbe1214finalsour.domain.alliance.service.AllianceMatchQueryService;
 import com.back.nbe1214finalsour.global.response.ApiResponse;
 import com.back.nbe1214finalsour.global.security.AuthUser;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -20,9 +21,11 @@ import static com.back.nbe1214finalsour.domain.alliance.dto.AllianceLists.DEFAUL
 @RequestMapping("/api/v1/alliances")
 public class AllianceListController implements AllianceListApiDocs {
     private final AllianceListService lists;
+    private final AllianceMatchQueryService matchQueries;
 
-    public AllianceListController(AllianceListService lists) {
+    public AllianceListController(AllianceListService lists, AllianceMatchQueryService matchQueries) {
         this.lists = lists;
+        this.matchQueries = matchQueries;
     }
 
     @Override
@@ -73,6 +76,6 @@ public class AllianceListController implements AllianceListApiDocs {
     @Override
     @GetMapping("/matches/{matchId}")
     public ApiResponse<AllianceMatchResponse> match(@AuthenticationPrincipal AuthUser user, @PathVariable long matchId) {
-        return ApiResponse.ok(new AllianceMatchResponse(lists.match(matchId, user.universityId())));
+        return ApiResponse.ok(matchQueries.match(matchId, user.universityId()));
     }
 }

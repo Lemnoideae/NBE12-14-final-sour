@@ -3,6 +3,7 @@ package com.back.nbe1214finalsour.domain.click.scheduler;
 import com.back.nbe1214finalsour.domain.click.service.ScoreFlushService;
 import com.back.nbe1214finalsour.domain.click.service.ScoreRestoreService;
 import com.back.nbe1214finalsour.global.redis.RedisKey;
+import io.micrometer.core.instrument.Metrics;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Slf4j
 @Component
@@ -29,6 +31,10 @@ public class ScoreFlushScheduler {
             RedisScript.of(new ClassPathResource("redis/release-lock.lua"), Long.class);
 
     private boolean rankMembersInitialized;
+
+    // 마지막으로 flush에 성공한 시각(epoch 초). 대시보드에서 time() - 이 값으로 밀림을 본다
+    private final AtomicLong lastSuccessEpochSeconds = Metrics.gauge(
+            "score.flush.last.success", new AtomicLong(System.currentTimeMillis() / 1000));
 
     @Scheduled(fixedDelayString = "${scheduling.score-flush-delay}")
     public void run() {
@@ -58,6 +64,7 @@ public class ScoreFlushScheduler {
                 }
             }
             scoreFlushService.flush();
+            lastSuccessEpochSeconds.set(System.currentTimeMillis() / 1000);
         } catch (Exception e) {
             log.error("[ScoreFlush] 점수 반영 실패, 다음 회차에 재시도", e);
         } finally {

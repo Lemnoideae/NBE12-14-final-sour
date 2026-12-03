@@ -4,6 +4,10 @@ server:
   # 신뢰 대역은 server.tomcat.remoteip.internal-proxies (기본: 사설·루프백 대역, 환경 변수 SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES).
   # CloudFront 엣지는 공인 대역이라 신뢰되지 않는다. 운영 경로에 맞춘 설정은 GitHub Issue #66
   forward-headers-strategy: native
+  # Tomcat 스레드 지표(tomcat_threads_busy_threads 등)를 Prometheus로 내보낸다. 기본값은 꺼짐
+  tomcat:
+    mbeanregistry:
+      enabled: true
 
 spring:
   application:

@@ -149,7 +149,12 @@ with sync_playwright() as p:
                 expect(page.get_by_test_id('clicker-summary-bar')).to_be_visible()
                 expect(page.get_by_role('navigation', name='주요 메뉴')).to_be_visible()
                 if active:
-                    expect(page.get_by_test_id('match-score-band')).to_be_visible()
+                    band = page.get_by_test_id('match-score-band')
+                    expect(band).to_be_visible()
+                    band_box = band.bounding_box()
+                    for name in ['score-name-mine', 'score-percent-mine', 'match-score-mine', 'score-bar', 'match-score-opponent', 'score-percent-opponent', 'score-name-opponent']:
+                        box = band.get_by_test_id(name).bounding_box()
+                        assert band_box and box and box['x'] >= band_box['x'] and box['x'] + box['width'] <= band_box['x'] + band_box['width'], (width, name, band_box, box)
                 page.wait_for_timeout(350)
                 after = dimensions(page)
                 page.screenshot(path=str(OUT / f'{width}-{int(active)}-after.png'))

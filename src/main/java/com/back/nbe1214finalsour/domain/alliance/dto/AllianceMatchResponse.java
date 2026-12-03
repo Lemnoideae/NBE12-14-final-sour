@@ -15,7 +15,11 @@ public record AllianceMatchResponse(
         this(match.getId(), match.getAllianceAId(), match.getAllianceBId(),
                 match.getWinnerAllianceId(), match.getStatus(), match.getDurationHours(),
                 match.getRequestExpiredAt(), match.getScheduledStartAt(),
-                match.getStartedAt(), match.getEndedAt(),
-                match.getAScore(), match.getBScore());
+                match.getStartedAt(), match.getEndedAt(), match.getAScore(), match.getBScore());
+    }
+
+    public AllianceMatchResponse withScores(long aScore, long bScore) {
+        return new AllianceMatchResponse(id, allianceAId, allianceBId, winnerAllianceId, status, durationHours,
+                requestExpiredAt, scheduledStartAt, startedAt, endedAt, aScore, bScore);
     }
 }

@@ -15,6 +15,7 @@ import { INITIAL_KEY_GATE, keyPressDown, keyPressUp, CLICK_KEYS } from '../utils
 import { formatContribution } from '../utils/formatContribution';
 import { wobbleBuildings } from '../utils/campusWobble';
 import { useCampusGrowthRoom } from '../hooks/useCampusGrowthRoom';
+import { useTouchGate } from '../hooks/useTouchGate';
 
 export interface CampusViewProps {
   /** `isCrit` is only a proposal: a returned outcome (API mode: decided by the server) overrides it. */
@@ -74,6 +75,7 @@ export const CampusView: React.FC<CampusViewProps> = ({
   const { campus, clickNotice, state: { contribution: myContribution } } = useMockGame();
   // Keyboard clicks count on a full press and release only; held-key repeats never count (2026-11-08 지시).
   const keyGate = useRef(INITIAL_KEY_GATE);
+  const touchGate = useTouchGate();
   // Cheer uses the player's school (M4), e.g. 한양대 → "한양 파이팅!".
   const mySchool = useMySchool();
   const cheer = `${mySchool.shortName.replace(/(?:대학교|대)$/, '')} 파이팅! 🏛️`;
@@ -254,7 +256,22 @@ export const CampusView: React.FC<CampusViewProps> = ({
         tabIndex: 0,
         'aria-label': '캠퍼스 클릭 영역',
         ...({ 'data-my-campus': '', 'data-campus-ui': '' } as Record<string, string>),
-        onClick: (e) => handleCampusTap(e.clientX, e.clientY),
+        style: { touchAction: 'none' },
+        onPointerDown: (e) => {
+          if (e.pointerType !== 'touch') return;
+          const target = e.target as Element;
+          if (target.closest('button, a, [role="button"]') !== e.currentTarget) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          if (touchGate.down(e.pointerId, Date.now())) handleCampusTap(e.clientX, e.clientY);
+        },
+        onPointerUp: (e) => touchGate.release(e.pointerId),
+        onPointerCancel: (e) => touchGate.release(e.pointerId),
+        onLostPointerCapture: (e) => touchGate.release(e.pointerId),
+        onClick: (e) => {
+          const pointerType = (e.nativeEvent as PointerEvent).pointerType;
+          if (pointerType === 'touch' || (e.detail !== 0 && !touchGate.shouldClick(pointerType, Date.now()))) return;
+          handleCampusTap(e.clientX, e.clientY);
+        },
         onKeyDown: (e) => {
           if (e.target !== e.currentTarget || !CLICK_KEYS.includes(e.key)) return;
           e.preventDefault();
