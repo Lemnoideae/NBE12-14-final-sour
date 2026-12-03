@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type SubmitEvent } from 'react';
 import { LockKeyhole, Package } from 'lucide-react';
 import type { ShopItem } from '../api/items';
-import { drinkArt } from '../data/campusItemArt.ts';
+import { drinkArt, logoArt } from '../data/campusItemArt.ts';
 import type { ItemShopView } from '../hooks/useItemShop';
 import { ActiveItemEffect } from './ActiveItemEffect';
 import { CampusItemSprite } from './CampusItemArt.tsx';
@@ -104,7 +104,7 @@ export function ApiItemShop({ shop, onConfirmationChange, onOpenCreditCharge }: 
       <div className="grid grid-cols-2 gap-2">
         {shop.items.map((item) => {
           const unavailable = !supported(item);
-          const art = drinkArt(item);
+          const art = drinkArt(item) ?? logoArt(item);
           const Fallback = unavailable ? LockKeyhole : Package;
           return <button key={item.id} type="button" disabled={unavailable} onClick={() => setSelectedId(item.id)}
             aria-label={`${item.name} ${unavailable ? '구매 준비 중' : '구매 선택'}`}
