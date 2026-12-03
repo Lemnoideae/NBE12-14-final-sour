@@ -6,6 +6,11 @@ import type { ItemShopView } from '../hooks/useItemShop';
 import { ActiveItemEffect } from './ActiveItemEffect';
 import { CampusItemSprite } from './CampusItemArt.tsx';
 
+/** 기여도 물약과 크레딧 로고 변경권만 판다. 둘 다 같은 구매 API를 쓴다 */
+const LOGO_TYPES: ReadonlySet<ShopItem['type']> = new Set(['LOGO_UNIVERSITY', 'LOGO_DEPARTMENT', 'LOGO_PROFILE']);
+const supported = (item: ShopItem) => (item.payType === 'CONTRIBUTION' && item.type === 'MULTIPLIER')
+  || (item.payType === 'CREDIT' && LOGO_TYPES.has(item.type));
+
 function PurchaseDialog({ item, shop, onClose }: { item: ShopItem; shop: ItemShopView; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -23,11 +28,13 @@ function PurchaseDialog({ item, shop, onClose }: { item: ShopItem; shop: ItemSho
     <dialog ref={ref} aria-labelledby={titleId} aria-describedby={helpId} onClose={onClose} className="item-purchase-dialog rpg-box p-4 bg-[#fffbeb] text-[#261608] font-pixel">
       <h2 id={titleId} className="text-sm font-black">구매 확인 · {item.name}</h2>
       <p className="mt-2 text-xs">{item.content}</p>
-      <p id={helpId} className="my-3 text-xs font-bold">
-        비용 {item.price.toLocaleString('ko-KR')}점 · 보유 기여도 {shop.balance?.toLocaleString('ko-KR') ?? '—'}점.
-        {shop.balance !== null && shop.balance >= item.price && ` 구매 후 ${(shop.balance - item.price).toLocaleString('ko-KR')}점.`}
-        {' '}기존 효과는 교체되며 클리커 레벨과 학교·학과 점수는 유지됩니다.
-      </p>
+      {item.payType === 'CREDIT'
+        ? <p id={helpId} className="my-3 text-xs font-bold">비용 {item.price.toLocaleString('ko-KR')} 크레딧.</p>
+        : <p id={helpId} className="my-3 text-xs font-bold">
+          비용 {item.price.toLocaleString('ko-KR')}점 · 보유 기여도 {shop.balance?.toLocaleString('ko-KR') ?? '—'}점.
+          {shop.balance !== null && shop.balance >= item.price && ` 구매 후 ${(shop.balance - item.price).toLocaleString('ko-KR')}점.`}
+          {' '}기존 효과는 교체되며 클리커 레벨과 학교·학과 점수는 유지됩니다.
+        </p>}
       {reason && <p role="status" className="text-xs mb-2">{reason}</p>}
       {shop.error && <p role="alert" className="text-xs text-[#b91c1c] mb-2">{shop.error}</p>}
       {shop.reconcile && <button type="button" onClick={shop.reconcile} className="pixel-plaque plaque-yellow min-h-12 px-3 mb-2 text-xs font-bold cursor-pointer">구매 결과 서버 확인</button>}
@@ -74,7 +81,7 @@ export function ApiItemShop({ shop, onConfirmationChange }: { shop: ItemShopView
       {!selected && shop.reconcile && <button type="button" onClick={shop.reconcile} className="pixel-plaque plaque-yellow min-h-12 px-3 text-xs font-pixel font-bold cursor-pointer">구매 결과 서버 확인</button>}
       <div className="grid grid-cols-2 gap-2">
         {shop.items.map((item) => {
-          const unavailable = item.payType !== 'CONTRIBUTION' || item.type !== 'MULTIPLIER';
+          const unavailable = !supported(item);
           const art = drinkArt(item);
           const Fallback = unavailable ? LockKeyhole : Package;
           return <button key={item.id} type="button" disabled={unavailable} onClick={() => setSelectedId(item.id)}
@@ -92,7 +99,7 @@ export function ApiItemShop({ shop, onConfirmationChange }: { shop: ItemShopView
             <span className="contents game-shelf-api-details">
               <span className="block text-[10px] font-bold">{item.price.toLocaleString('ko-KR')}{item.payType === 'CREDIT' ? ' 크레딧' : '점'}</span>
               {item.durationSeconds !== null && <span className="block text-[10px]">지속 {item.durationSeconds}초</span>}
-              {unavailable && <span className="block text-[10px]">{item.payType === 'CREDIT' ? '결제 준비 중' : '지원 준비 중'}</span>}
+              {unavailable && <span className="block text-[10px]">지원 준비 중</span>}
             </span>
           </button>;
         })}
