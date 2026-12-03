@@ -30,6 +30,8 @@ export interface ItemShopView {
   error: string | null;
   status: string | null;
   receipt: ItemPurchaseResponse | null;
+  /** 로고 구매를 서버가 크레딧 부족(ITEM_NOT_ENOUGH_CREDIT)으로 거절했다. 구매 창에서 충전 화면으로 안내한다 */
+  creditShortage: boolean;
   disabledReason: (item: ShopItem) => string | null;
   /** 로고 상품(크레딧)은 고른 이미지를 함께 넘긴다 */
   purchase: (itemId: number, logoImage?: Blob) => void;
@@ -86,6 +88,7 @@ export function useApiItemShopController(gate: ClickUpgradeGate): ItemShopView {
   const attempt = useRef<Attempt | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [creditShortage, setCreditShortage] = useState(false);
   const [receipt, setReceipt] = useState<ItemPurchaseResponse | null>(null);
   useEffect(() => {
     const cancel = () => {
@@ -130,12 +133,17 @@ export function useApiItemShopController(gate: ClickUpgradeGate): ItemShopView {
   // 로고 상품: 같은 구매 API에 이미지를 담아 보낸다. 성공하면 상점 헤더가 쓰는 내 정보의 보유 크레딧을 차감 후 잔액으로 바꾼다
   const buyLogo = async (item: ShopItem, logoImage: Blob | undefined, profile: MyInfo | undefined) => {
     if (!logoImage || !profile || profile.id !== userId) return;
-    changePhase('buying'); setError(null); setStatus(null); setReceipt(null);
+    changePhase('buying'); setError(null); setStatus(null); setReceipt(null); setCreditShortage(false);
     try {
       const result = await purchaseItem(client, item.id, createUuid(), undefined, logoImage);
       queryClient.setQueryData<MyInfo>(userKeys.me, (current) => current?.id === profile.id ? { ...current, creditBalance: result.myCreditBalance } : current);
       setReceipt(result);
       setStatus(`${item.name} 구매 완료. 로고를 바꿨습니다.`);
+    } catch (failure) {
+      // 잔액은 서버가 조건부 차감으로 검사한다. 모자라면 문구를 보여 주고 충전으로 안내한다
+      if (!isApiError(failure) || failure.code !== 'ITEM_NOT_ENOUGH_CREDIT') throw failure;
+      setError(errorMessage(failure));
+      setCreditShortage(true);
     } finally {
       changePhase('idle');
     }
@@ -216,7 +224,7 @@ export function useApiItemShopController(gate: ClickUpgradeGate): ItemShopView {
       });
     },
     balance: signedIn ? me.data?.totalContribScore ?? null : null,
-    creditBalance: signedIn ? me.data?.creditBalance ?? null : null,
+    creditBalance: signedIn ? me.data?.creditBalance ?? null : null, creditShortage,
     pending: phase === 'buying' || phase === 'checking', error, status, receipt, disabledReason,
     purchase: (id, logoImage) => { void buy(id, logoImage); }, reconcile: phase === 'uncertain' ? () => { void reconcile(); } : null,
   };

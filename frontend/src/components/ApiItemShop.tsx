@@ -11,7 +11,7 @@ const LOGO_TYPES: ReadonlySet<ShopItem['type']> = new Set(['LOGO_UNIVERSITY', 'L
 const supported = (item: ShopItem) => (item.payType === 'CONTRIBUTION' && item.type === 'MULTIPLIER')
   || (item.payType === 'CREDIT' && LOGO_TYPES.has(item.type));
 
-function PurchaseDialog({ item, shop, onClose }: { item: ShopItem; shop: ItemShopView; onClose: () => void }) {
+function PurchaseDialog({ item, shop, onClose, onOpenCreditCharge }: { item: ShopItem; shop: ItemShopView; onClose: () => void; onOpenCreditCharge?: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -53,6 +53,8 @@ function PurchaseDialog({ item, shop, onClose }: { item: ShopItem; shop: ItemSho
       {previewUrl && <img src={previewUrl} alt="고른 로고 미리보기" className="w-16 h-16 object-contain border-2 border-[#261608] bg-white mb-3" />}
       {reason && <p role="status" className="text-xs mb-2">{reason}</p>}
       {shop.error && <p role="alert" className="text-xs text-[#b91c1c] mb-2">{shop.error}</p>}
+      {logo && shop.creditShortage && onOpenCreditCharge && <button type="button" onClick={onOpenCreditCharge}
+        className="pixel-plaque plaque-yellow min-h-12 px-3 mb-2 text-xs font-bold cursor-pointer">크레딧 충전</button>}
       {shop.reconcile && <button type="button" onClick={shop.reconcile} className="pixel-plaque plaque-yellow min-h-12 px-3 mb-2 text-xs font-bold cursor-pointer">구매 결과 서버 확인</button>}
       <div className="grid grid-cols-2 gap-2">
         <form method="dialog"><button ref={cancelRef} type="submit" className="pixel-plaque plaque-parchment min-h-12 w-full px-2 text-xs font-bold cursor-pointer">취소</button></form>
@@ -68,7 +70,11 @@ function PurchaseDialog({ item, shop, onClose }: { item: ShopItem; shop: ItemSho
 }
 
 /** API-only shelf. The existing mock shelf and image-change preview remain untouched in mock mode. */
-export function ApiItemShop({ shop, onConfirmationChange }: { shop: ItemShopView; onConfirmationChange?: (confirming: boolean) => void }) {
+export function ApiItemShop({ shop, onConfirmationChange, onOpenCreditCharge }: {
+  shop: ItemShopView; onConfirmationChange?: (confirming: boolean) => void;
+  /** 로고 구매가 크레딧 부족으로 거절되면 구매 창에서 충전 화면으로 보낸다 (상점 헤더의 크레딧 충전과 같음) */
+  onOpenCreditCharge?: () => void;
+}) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const selected = shop.items.find((item) => item.id === selectedId) ?? null;
   const confirming = selected !== null;
@@ -120,7 +126,7 @@ export function ApiItemShop({ shop, onConfirmationChange }: { shop: ItemShopView
           </button>;
         })}
       </div>
-      {selected && <PurchaseDialog item={selected} shop={shop} onClose={() => setSelectedId(null)} />}
+      {selected && <PurchaseDialog item={selected} shop={shop} onClose={() => setSelectedId(null)} onOpenCreditCharge={onOpenCreditCharge} />}
     </section>
   );
 }
