@@ -283,3 +283,16 @@ test('결제 내역이 20건을 넘으면 다음 페이지로 나머지를 보�
   fireEvent.click(screen.getByRole('button', { name: '이전 페이지' }));
   await waitFor(() => assert.equal(within(screen.getByRole('list', { name: '결제 내역' })).getAllByRole('listitem').length, 20));
 });
+
+test('결제 내역에서 내 정보로 돌아가기를 누르면 들어왔던 내 정보 화면으로 돌아간다', async () => {
+  // given: 내 정보 → 결제 내역으로 들어왔다
+  mount();
+  await openPaymentHistory();
+  await screen.findByRole('heading', { name: '크레딧 결제 내역', level: 1 });
+
+  // when
+  fireEvent.click(screen.getByRole('button', { name: '내 정보로 돌아가기' }));
+
+  // then
+  assert.ok(await screen.findByRole('heading', { name: '내 정보', level: 1 }));
+});
