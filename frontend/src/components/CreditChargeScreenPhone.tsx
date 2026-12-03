@@ -1,0 +1,94 @@
+import { useEffect, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { ANONYMOUS, loadTossPayments, type TossPaymentsWidgets } from '@tosspayments/tosspayments-sdk';
+import { ChevronLeft } from 'lucide-react';
+import { useApiClient, useAuthSession } from '../api/ApiProvider';
+import { errorMessage } from '../api/errors';
+import { CHARGE_AMOUNTS, createPaymentOrder, type PaymentOrder } from '../api/payments';
+import { paymentReturnUrls, rememberPendingOrder, resolveTossClientKey } from '../api/tossPayments';
+import { PhoneShell } from './PhoneShell';
+
+const BUTTON = 'pixel-plaque plaque-wood min-h-11 min-w-11 px-3 py-2 text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default';
+
+/** 크레딧 충전. 충전 금액을 고른다 (1원 = 1크레딧, PaymentApiDocs) */
+export function CreditChargeScreenPhone({ onBack, onGoToLogin, tossClientKey = resolveTossClientKey() }: {
+    onBack: () => void; onGoToLogin: () => void;
+    /** 토스 결제위젯 클라이언트 키. 기본은 .env의 VITE_TOSS_CLIENT_KEY, 테스트는 직접 넘긴다 */
+    tossClientKey?: string | null;
+}) {
+    const backLabel = '상점으로';
+    // 주문 생성 API는 로그인이 필요하다. 비회원에게는 금액 대신 로그인 안내를 보여 준다 (구매 내역 화면과 같은 방식)
+    const signedIn = useAuthSession().status === 'signed-in';
+    const client = useApiClient();
+    // 금액 버튼을 누를 때마다 새 주문(READY)을 만든다. 결제 인증을 시작하지 않은 주문은 서버 스케줄러가 만료시킨다
+    const order = useMutation({ mutationFn: (amount: number) => createPaymentOrder(client, amount) });
+    return (
+        <PhoneShell>
+            <header className="bg-[#faecc7] border-b-2 border-[#261608] p-2 flex items-center gap-3 shrink-0 font-pixel text-[#261608]">
+                <button type="button" onClick={onBack} className={BUTTON} aria-label={`${backLabel} 돌아가기`}>
+                    <ChevronLeft className="w-4 h-4 inline" aria-hidden="true" /> {backLabel}
+                </button>
+                <h1 className="text-sm font-black">크레딧 충전</h1>
+            </header>
+            <section aria-label="충전 금액" className="flex-1 p-4 font-pixel text-[#261608]">
+                {signedIn ? (
+                    <>
+                        <p className="text-xs mb-3">충전할 금액을 고르세요. 1원 = 1크레딧</p>
+                        <div className="grid grid-cols-3 gap-2">
+                            {CHARGE_AMOUNTS.map((amount) => (
+                                <button key={amount} type="button" className={BUTTON} disabled={order.isPending}
+                                    onClick={() => order.mutate(amount)}>{amount.toLocaleString('ko-KR')}원</button>
+                            ))}
+                        </div>
+                        {order.isError && <p role="alert" className="text-xs mt-3 text-[#7f1d1d]">주문을 만들지 못했습니다. {errorMessage(order.error)}</p>}
+                        {order.data && <p role="status" className="text-xs mt-3">{order.data.orderName} · {order.data.amount.toLocaleString('ko-KR')}원</p>}
+                        {/* 주문이 바뀌면 key가 바뀌어 위젯 영역을 새로 만들고 새 금액으로 다시 그린다 */}
+                        {order.data && tossClientKey && <PaymentWidgets key={order.data.orderId} clientKey={tossClientKey} order={order.data} />}
+                    </>
+                ) : (
+                    <>
+                        <p role="status" className="text-xs mb-3">크레딧을 충전하려면 로그인해 주세요.</p>
+                        <button type="button" className={BUTTON} onClick={onGoToLogin}>로그인</button>
+                    </>
+                )}
+            </section>
+        </PhoneShell>
+    );
+}
+
+/**
+ * 주문 금액으로 토스 결제위젯(주문서형)을 그린다: setAmount → 결제수단 UI → 약관 UI. 다 그리면 결제하기 버튼을 보여 준다.
+ * customerKey는 ANONYMOUS다. 회원 구분은 우리 DB(payment.user_id)가 하고, 토스의 회원 기능(저장 카드 등)은 쓰지 않는다
+ */
+function PaymentWidgets({ clientKey, order }: { clientKey: string; order: PaymentOrder }) {
+    const [widgets, setWidgets] = useState<TossPaymentsWidgets | null>(null);
+    useEffect(() => {
+        let active = true;
+        void (async () => {
+            const toss = await loadTossPayments(clientKey);
+            const created = toss.widgets({ customerKey: ANONYMOUS });
+            await created.setAmount({ currency: 'KRW', value: order.amount });
+            await Promise.all([
+                created.renderPaymentMethods({ selector: '#payment-method', variantKey: 'DEFAULT' }),
+                created.renderAgreement({ selector: '#agreement', variantKey: 'AGREEMENT' }),
+            ]);
+            if (active) setWidgets(created);
+        })();
+        return () => { active = false; };
+    }, [clientKey, order.amount]);
+    // 결제 인증 시작. 토스 결제창으로 페이지를 떠나므로, 돌아와서 쓸 orderId를 먼저 저장한다
+    const pay = () => {
+        if (!widgets) return;
+        rememberPendingOrder(order.orderId);
+        void widgets.requestPayment({ orderId: order.orderId, orderName: order.orderName, ...paymentReturnUrls(window.location.origin) });
+    };
+    return (
+        <>
+            <div id="payment-method" className="mt-3" />
+            <div id="agreement" />
+            {widgets && <button type="button" className={`${BUTTON} w-full mt-2`} onClick={pay}>
+                {order.amount.toLocaleString('ko-KR')}원 결제하기
+            </button>}
+        </>
+    );
+}

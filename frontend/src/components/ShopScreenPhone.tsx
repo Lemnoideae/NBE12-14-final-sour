@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertTriangle, Award, Check, ReceiptText, Store, X } from 'lucide-react';
+import { AlertTriangle, Award, Check, Coins, CreditCard, ReceiptText, Store, X } from 'lucide-react';
 import { soundManager } from '../utils/sound';
 import { BottomNav, NavTab } from './BottomNav';
 import { type MockStoreItem } from '../data/gameRules';
@@ -14,6 +14,8 @@ interface ShopScreenPhoneProps {
   embedded?: boolean;
   onConfirmationChange?: (confirming: boolean) => void;
   onOpenPurchaseHistory?: () => void;
+  onOpenCreditCharge?: () => void;
+  onOpenPaymentHistory?: () => void;
   onNavigateTab: (tab: NavTab) => void;
 }
 
@@ -36,6 +38,15 @@ export function ShopScreenPhone(props: ShopScreenPhoneProps) {
         <h2 className="flex items-center gap-1.5 text-sm font-black"><Store aria-hidden="true" className="size-4 shrink-0" />캠퍼스 잡화점</h2>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <p className="inline-flex items-center gap-1 border-2 border-[#261608] bg-[#fdf5df] px-2 py-1 text-xs font-bold text-[#261608]"><Award aria-hidden="true" className="size-4 shrink-0" />보유 기여도 {shop.balance?.toLocaleString('ko-KR') ?? '—'}점</p>
+          <p className="inline-flex items-center gap-1 border-2 border-[#261608] bg-[#fdf5df] px-2 py-1 text-xs font-bold text-[#261608]"><Coins aria-hidden="true" className="size-4 shrink-0" />보유 크레딧 {shop.creditBalance?.toLocaleString('ko-KR') ?? '—'}</p>
+          {props.onOpenCreditCharge && <button type="button" onClick={props.onOpenCreditCharge}
+                                               className="pixel-plaque plaque-parchment min-h-11 min-w-11 px-3 py-2 inline-flex items-center gap-1 text-xs font-bold cursor-pointer">
+            <Coins aria-hidden="true" className="size-4 shrink-0" />크레딧 충전
+          </button>}
+          {props.onOpenPaymentHistory && <button type="button" onClick={props.onOpenPaymentHistory}
+            className="pixel-plaque plaque-parchment min-h-11 min-w-11 px-3 py-2 inline-flex items-center gap-1 text-xs font-bold cursor-pointer">
+            <CreditCard aria-hidden="true" className="size-4 shrink-0" />결제 내역
+          </button>}
           {props.onOpenPurchaseHistory && <button type="button" onClick={props.onOpenPurchaseHistory}
             className="pixel-plaque plaque-parchment min-h-11 min-w-11 px-3 py-2 inline-flex items-center gap-1 text-xs font-bold cursor-pointer">
             <ReceiptText aria-hidden="true" className="size-4 shrink-0" />구매 내역

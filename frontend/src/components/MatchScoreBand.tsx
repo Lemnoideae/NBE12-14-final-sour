@@ -11,7 +11,7 @@ export function MatchScoreBand({ score, onOpen, now = Date.now() }: { score: Sco
   if (!view) return null;
   const { myScore, opponentScore, ratio, status } = view;
   return <button type="button" data-testid="match-score-band" onClick={onOpen}
-    className="w-full min-h-11 flex flex-wrap items-center gap-x-1 px-2 py-1 text-xs font-bold text-[#261608] bg-[#faecc7] border-2 border-[#76502b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#261608]"
+    className="w-full min-h-11 flex flex-wrap items-center gap-x-1 px-2 py-1 font-pixel text-xs font-bold text-[#261608] bg-[#faecc7] border-2 border-[#76502b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#261608]"
     title="진행 중 점수는 최대 1분 늦게 반영됩니다">
     <span className="flex min-w-0 flex-1 basis-full sm:basis-auto items-center gap-1">
       <span aria-hidden="true">⚔</span>

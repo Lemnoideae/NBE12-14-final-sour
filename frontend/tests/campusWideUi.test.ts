@@ -1,0 +1,255 @@
+import assert from 'node:assert/strict';
+import { after, afterEach, test } from 'node:test';
+import { registerHooks } from 'node:module';
+import React from 'react';
+import { JSDOM } from 'jsdom';
+import { assertAbsent, assertSameNode } from './helpers/domAssert';
+import { installDialogStub } from './helpers/dialogStub';
+
+const assets = registerHooks({ load(url, context, nextLoad) {
+  if (/\.(jpg|png|webp|svg)(\?.*)?$/.test(url)) return { format: 'module', source: 'export default "/asset";', shortCircuit: true };
+  return nextLoad(url, context);
+} });
+const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost', pretendToBeVisual: true });
+for (const [key, value] of Object.entries({ window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
+  localStorage: dom.window.localStorage, HTMLElement: dom.window.HTMLElement, Node: dom.window.Node,
+  requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window), cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window),
+  IS_REACT_ACT_ENVIRONMENT: true })) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+dom.window.HTMLElement.prototype.scrollIntoView = function () {};
+installDialogStub(dom.window);
+const { render, screen, fireEvent, cleanup, within, act } = await import('@testing-library/react');
+const { default: App } = await import('../src/App');
+const { MockGameProvider, useMockGame } = await import('../src/hooks/useMockGame');
+const { CompactCampusHud } = await import('../src/components/CompactCampusHud');
+const { SharedImageProvider } = await import('../src/hooks/useSharedImages');
+const { SCHOOL_ID } = await import('../src/data/schoolIds');
+const { GAME_WIDE_QUERY } = await import('../src/utils/deviceMode');
+let game: ReturnType<typeof useMockGame>;
+function Probe() { game = useMockGame(); return null; }
+function mount() { return render(React.createElement(MockGameProvider, null, React.createElement(React.Fragment, null, React.createElement(App), React.createElement(Probe)))); }
+afterEach(() => { cleanup(); dom.window.localStorage.clear(); });
+after(() => { assets.deregister(); dom.window.close(); });
+
+test('접기·복원은 포커스와 접근성 상태를 바꾸고 캠퍼스 점수를 올리지 않는다', () => {
+  mount();
+  const before = game.state.schoolScore;
+  const expand = screen.getByRole('button', { name: '넓게 보기' });
+  assert.equal(expand.getAttribute('aria-expanded'), 'true');
+  fireEvent.click(expand);
+  assert.equal(game.state.schoolScore, before);
+  const restore = screen.getByRole('button', { name: '원래대로' });
+  assertSameNode(document.activeElement, restore);
+  assert.equal(restore.getAttribute('aria-expanded'), 'false');
+  for (const id of ['campus-profile', 'campus-hud', 'campus-bubble', 'campus-chat']) {
+    const area = document.getElementById(id);
+    assert.ok(area, id);
+    assert.equal(area.dataset.hidden, 'true');
+    assert.ok(area.firstElementChild?.hasAttribute('inert'));
+  }
+  assert.ok(screen.getByRole('button', { name: /^상세 스탯 열기/ }));
+  assert.ok(screen.getByRole('navigation', { name: '주요 메뉴' }));
+  fireEvent.click(restore);
+  assertSameNode(document.activeElement, screen.getByRole('button', { name: '넓게 보기' }));
+  assert.equal(document.getElementById('campus-hud')?.dataset.hidden, 'false');
+  assert.equal(game.state.schoolScore, before);
+});
+
+test('선택은 재마운트 후 복원하고 다른 탭에서는 접힘을 적용하지 않는다', () => {
+  const view = mount();
+  fireEvent.click(screen.getByRole('button', { name: '넓게 보기' }));
+  view.unmount();
+  mount();
+  assert.ok(screen.getByRole('button', { name: '원래대로' }));
+  fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '순위' }));
+  assert.equal(document.getElementById('campus-profile')?.dataset.hidden, 'false');
+  assertAbsent(screen.queryByRole('button', { name: '원래대로' }));
+  fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '캠퍼스' }));
+  assert.ok(screen.getByRole('button', { name: '원래대로' }));
+});
+
+test('프레임의 여지가 없으면 접기 버튼이 없지만 저장된 복원 버튼은 남는다', () => {
+  const original = globalThis.ResizeObserver;
+  class Observer {
+    constructor(private callback: ResizeObserverCallback) {}
+    observe(target: Element) {
+      if (target.hasAttribute('data-my-campus')) {
+        Object.defineProperty(target, 'getBoundingClientRect', { configurable: true, value: () => ({ width: 366, height: 390 }) });
+        this.callback([], this as unknown as ResizeObserver);
+      }
+    }
+    unobserve() {}
+    disconnect() {}
+  }
+  globalThis.ResizeObserver = Observer as unknown as typeof ResizeObserver;
+  try {
+    const view = mount();
+    assertAbsent(screen.queryByRole('button', { name: '넓게 보기' }));
+    view.unmount();
+    dom.window.localStorage.setItem('campus-wide-view', 'true');
+    mount();
+    assert.ok(screen.getByRole('button', { name: '원래대로' }));
+  } finally { globalThis.ResizeObserver = original; }
+});
+
+test('넓은 화면에서는 저장된 접힘을 적용하지 않는다', () => {
+  dom.window.localStorage.setItem('campus-wide-view', 'true');
+  const original = dom.window.matchMedia;
+  dom.window.matchMedia = (query) => ({ matches: query === GAME_WIDE_QUERY, media: query, onchange: null,
+    addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true });
+  try {
+    mount();
+    assert.equal(document.getElementById('campus-profile')?.dataset.hidden, 'false');
+    assertAbsent(screen.queryByRole('button', { name: '원래대로' }));
+    assertAbsent(screen.queryByRole('button', { name: '넓게 보기' }));
+  } finally { dom.window.matchMedia = original; }
+});
+
+test('저장소 쓰기 실패에도 접고 펼치며 포커스가 이동한다', (t) => {
+  t.mock.method(dom.window.Storage.prototype, 'setItem', () => { throw new Error('blocked'); });
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: '넓게 보기' }));
+  const restore = screen.getByRole('button', { name: '원래대로' });
+  assertSameNode(document.activeElement, restore);
+  fireEvent.click(restore);
+  assertSameNode(document.activeElement, screen.getByRole('button', { name: '넓게 보기' }));
+});
+
+test('펼침 전환 중 측정이 작동해도 포커스가 유지되고 종료 후 재측정한다', async () => {
+  const original = globalThis.ResizeObserver;
+  let notify: (() => void) | undefined;
+  let height = 300;
+  class Observer {
+    constructor(private callback: ResizeObserverCallback) {}
+    observe(target: Element) {
+      if (!target.hasAttribute('data-my-campus')) return;
+      Object.defineProperty(target, 'getBoundingClientRect', { configurable: true, value: () => ({ width: 366, height }) });
+      notify = () => this.callback([], this as unknown as ResizeObserver);
+      notify();
+    }
+    unobserve() {}
+    disconnect() {}
+  }
+  globalThis.ResizeObserver = Observer as unknown as typeof ResizeObserver;
+  try {
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: '넓게 보기' }));
+    height = 390;
+    fireEvent.click(screen.getByRole('button', { name: '원래대로' }));
+    const expand = screen.getByRole('button', { name: '넓게 보기' });
+    act(() => notify?.());
+    assertSameNode(document.activeElement, expand);
+    height = 300;
+    await act(() => new Promise((resolve) => setTimeout(resolve, 350)));
+    assertSameNode(document.activeElement, screen.getByRole('button', { name: '넓게 보기' }));
+    height = 390;
+    act(() => notify?.());
+    assertAbsent(screen.queryByRole('button', { name: '넓게 보기' }));
+    assertSameNode(document.activeElement, screen.getByRole('button', { name: '캠퍼스 클릭 영역' }));
+  } finally { globalThis.ResizeObserver = original; }
+});
+
+test('말풍선 줄 높이는 버튼 유무에 관계없이 같다', () => {
+  const original = globalThis.ResizeObserver;
+  let notify: (() => void) | undefined;
+  let height = 300;
+  class Observer {
+    constructor(private callback: ResizeObserverCallback) {}
+    observe(target: Element) {
+      if (!target.hasAttribute('data-my-campus')) return;
+      Object.defineProperty(target, 'getBoundingClientRect', { configurable: true, value: () => ({ width: 366, height }) });
+      notify = () => this.callback([], this as unknown as ResizeObserver);
+      notify();
+    }
+    unobserve() {}
+    disconnect() {}
+  }
+  globalThis.ResizeObserver = Observer as unknown as typeof ResizeObserver;
+  try {
+    mount();
+    const row = screen.getByRole('button', { name: '넓게 보기' }).parentElement;
+    assert.ok(row);
+    assert.ok(row.classList.contains('min-h-11'));
+    height = 390;
+    act(() => notify?.());
+    assertAbsent(screen.queryByRole('button', { name: '넓게 보기' }));
+    assert.ok(row.classList.contains('min-h-11'));
+  } finally { globalThis.ResizeObserver = original; }
+});
+
+test('내 캠퍼스에서 접은 선택은 방문에서도 적용되고 방문 복원이 내 캠퍼스에도 반영된다', () => {
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: '넓게 보기' }));
+  fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '지도' }));
+  fireEvent.click(screen.getByRole('button', { name: '부산대학교 방문' }));
+  assert.equal(document.getElementById('campus-profile')?.dataset.hidden, 'true');
+  assert.ok(screen.getByRole('button', { name: '원래대로' }));
+  for (const id of ['campus-profile', 'campus-hud', 'campus-bubble']) {
+    const area = document.getElementById(id);
+    assert.equal(area?.dataset.hidden, 'true');
+    assert.ok(area?.firstElementChild?.hasAttribute('inert'));
+  }
+  assert.ok(screen.getByText('방문 중', { selector: '.campus-compact-hud span' }));
+  assert.ok(!screen.getByTestId('spectator-bar').closest('[inert]'));
+  assert.ok(!screen.getByRole('navigation', { name: '주요 메뉴' }).closest('[inert]'));
+  assert.ok(screen.getByRole('button', { name: /캠퍼스 \(관전 모드\)/ }));
+  for (const id of ['visit-tag', 'visit-score', 'visit-rank']) {
+    const nodes = screen.getAllByTestId(id);
+    assert.equal(nodes.length, 1);
+    assert.ok(nodes[0].closest('[inert]'));
+  }
+  fireEvent.click(screen.getByRole('button', { name: '원래대로' }));
+  assert.equal(document.getElementById('campus-hud')?.dataset.hidden, 'false');
+  fireEvent.click(screen.getByRole('button', { name: '넓게 보기' }));
+  fireEvent.click(screen.getByRole('button', { name: '내 학교로 돌아가기' }));
+  assert.ok(screen.getByRole('button', { name: '원래대로' }));
+  fireEvent.click(screen.getByRole('button', { name: '원래대로' }));
+  assert.ok(screen.getByRole('button', { name: '넓게 보기' }));
+});
+
+test('방문 접힘 중 다른 탭으로 이동하면 상단 바를 다시 표시한다', () => {
+  mount();
+  fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '지도' }));
+  fireEvent.click(screen.getByRole('button', { name: '부산대학교 방문' }));
+  fireEvent.click(screen.getByRole('button', { name: '넓게 보기' }));
+  fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '순위' }));
+  assert.equal(document.getElementById('campus-profile')?.dataset.hidden, 'false');
+  assertAbsent(screen.queryByRole('button', { name: '원래대로' }));
+});
+
+test('방문에서 여유가 사라지면 포커스가 관전 프레임으로 이동한다', () => {
+  const original = globalThis.ResizeObserver;
+  let notify: (() => void) | undefined;
+  let height = 300;
+  class Observer {
+    constructor(private callback: ResizeObserverCallback) {}
+    observe(target: Element) {
+      if (!target.hasAttribute('data-visit-frame')) return;
+      Object.defineProperty(target, 'getBoundingClientRect', { configurable: true, value: () => ({ width: 366, height }) });
+      notify = () => this.callback([], this as unknown as ResizeObserver);
+      notify();
+    }
+    unobserve() {}
+    disconnect() {}
+  }
+  globalThis.ResizeObserver = Observer as unknown as typeof ResizeObserver;
+  try {
+    mount();
+    fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '지도' }));
+    fireEvent.click(screen.getByRole('button', { name: '부산대학교 방문' }));
+    screen.getByRole('button', { name: '넓게 보기' }).focus();
+    height = 390;
+    act(() => notify?.());
+    assertAbsent(screen.queryByRole('button', { name: '넓게 보기' }));
+    assertSameNode(document.activeElement, screen.getByRole('button', { name: /캠퍼스 \(관전 모드\)/ }));
+  } finally { globalThis.ResizeObserver = original; }
+});
+
+test('한 줄 HUD는 점수 포맷과 순위 없음을 표시한다', () => {
+  const props = { schoolName: '한양대학교', schoolInitial: '한', schoolId: SCHOOL_ID.hanyang, badgeColor: '#fff', score: 1234567, rank: 5, controls: 'hud', onRestore() {} };
+  const tree = (rank: number | null) => React.createElement(SharedImageProvider, null, React.createElement(CompactCampusHud, { ...props, rank }));
+  const view = render(tree(5));
+  assert.ok(screen.getByText('1,234,567점'));
+  assert.ok(screen.getByText('전국 5위'));
+  view.rerender(tree(null));
+  assert.ok(screen.getByText('순위 없음'));
+});

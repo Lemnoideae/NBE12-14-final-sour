@@ -11,7 +11,8 @@ perf/
 │   ├── accounts.js             # VU → 학교·계정 이메일
 │   ├── sessions.js             # 사전 발급 토큰, 요청 간격 공통 설정
 │   ├── clicks.js               # 클릭 단독 요청과 임계값
-│   └── mixed.js                # 클릭·공격 교대 요청과 임계값
+│   ├── mixed.js                # 클릭·공격 교대 요청과 임계값
+│   └── combat.js               # 클릭·공격·지원 8:1:1 요청, 연합 짝, 임계값
 ├── scenarios/
 │   ├── clicks/                 # POST /api/v1/clicks
 │   │   ├── tokens.js           # 두 종류의 테스트에 쓸 access 토큰을 미리 발급
@@ -19,9 +20,13 @@ perf/
 │   │   ├── load.js             # 부하 테스트
 │   │   ├── spike.js            # 스파이크 테스트
 │   │   └── stress.js           # 스트레스 테스트 (운영 불가)
-│   └── mixed/                  # POST /api/v1/clicks + /api/v1/attacks
-│       ├── smoke.js            # 6 VU, 1분
-│       └── load.js             # 기본 50 VU까지 2분 증가, 10분 유지, 30초 감소
+│   ├── mixed/                  # POST /api/v1/clicks + /api/v1/attacks
+│   │   ├── smoke.js            # 6 VU, 1분
+│   │   └── load.js             # 기본 50 VU까지 2분 증가, 10분 유지, 30초 감소
+│   └── combat/                 # POST /api/v1/clicks + /api/v1/attacks + /api/v1/assists
+│       ├── alliances.js        # 학교 2곳씩 연합 50개 만들기 (먼저 실행)
+│       ├── smoke.js            # 10 VU(연합 5개), 1분
+│       └── load.js             # 기본 100 VU까지 2분 증가, 10분 유지, 30초 감소
 ├── tests/                      # 로컬 HTTP 모형 서버로 시나리오 계약 검증
 └── results/                    # 결과 JSON (커밋하지 않음)
 ```
@@ -139,6 +144,34 @@ k6 run -e MIXED_TEST_ENV=1 -e VUS=50 --summary-export perf/results/mixed-load.js
 - 공격 비중 48~52%(램프·종료 구간의 차이 허용), API별 실패율 1% 미만·p95 300ms 미만·p99 1초 미만을 초기 기준으로 둔다. `200`이어도 본문·학교 ID·수락 수가 다르거나 공격 피해가 0이면 실패다. 0 피해는 별도 집계하며 한 건도 허용하지 않는다. 401·403·429는 즉시 중단한다.
 - `mixed_successful_requests{name:clicks}`와 `{name:attacks}`의 `rate`는 전체 실행의 API별 성공 RPS다. **지속 처리량은 유지 구간**에서 Grafana의 API별 실제 RPS·p95와 함께 판단한다. VU 수가 목표 RPS는 아니다. 앱 CPU·GC, HikariCP 대기, PostgreSQL의 동맹 조회 지연도 같은 시간 구간에서 본다. 스모크 후 50 → 100 → 200 VU처럼 별도 실행으로 늘린다.
 - 로컬 모형 서버 회귀 검증: `python3 perf/tests/mixed_test.py` (k6 필요, 실서버에는 요청하지 않음).
+
+## 클릭·공격·지원 8:1:1 테스트
+
+실행하려면 `MIXED_TEST_ENV=1`이 필요하다. 운영 주소는 클릭 테스트와 같이 `ALLOW_PROD=1`을 붙여야 하고, VU는 `PROD_MAX_VUS`까지다.
+학교 점수가 바뀌고, 테스트 연합이 `ALLIANCE_HOURS`(기본 72시간) 동안 남는다(연합을 지우는 API는 없다).
+운영에서 실행하면 그 점수와 연합이 운영 화면에 그대로 보인다. 짧게 남기려면 `alliances.js`를 `-e ALLIANCE_HOURS=6`으로 실행한다.
+
+연합은 학교 순서(`universities.csv`)로 2곳씩 묶는다: 1·2번, 3·4번, … 99·100번 학교.
+
+- 지원: 내 연합의 짝 학교
+- 공격: 다음 짝의 첫 학교. 이번 실행에서 VU가 있는 학교 안에서만 돌아서(VU 10개면 9·10번 학교 → 1번 학교) 점수가 쌓이는 학교만 공격한다
+
+```bash
+# BASE_URL과 PER_UNIVERSITY는 모든 명령에서 같게 설정한다 (미지정 시 localhost:8080, 50).
+# 토큰은 100개 이상 필요하다 (학교마다 1번 계정의 토큰으로 학교 ID와 연합을 다룬다)
+k6 run -e VUS=100 perf/scenarios/clicks/tokens.js
+k6 run -e MIXED_TEST_ENV=1 perf/scenarios/combat/alliances.js
+k6 run -e MIXED_TEST_ENV=1 --summary-export perf/results/combat-smoke.json perf/scenarios/combat/smoke.js
+k6 run -e MIXED_TEST_ENV=1 -e VUS=100 --summary-export perf/results/combat-load.json perf/scenarios/combat/load.js
+```
+
+- `alliances.js`는 짝마다 앞 학교의 1번 계정이 연합을 만들고, 뒤 학교의 1번 계정이 신청하고, 앞 학교 계정이 승인한다. 이미 그 짝으로 연합이 있으면 건너뛰어서 다시 실행해도 된다. 테스트 학교가 다른 학교와 연합이면 바로 멈춘다
+- **8:1:1은 VU마다 10번 요청 중** 클릭 8번, 공격 1번, 지원 1번이다. VU마다 시작 위치를 달리해 공격·지원이 같은 초에 몰리지 않는다. 회원당 한도는 세 API가 함께 쓰므로 VU 1개 = 계정 1개, 1초에 한 번이다
+- 공격 대상 학교에 점수가 없으면 피해가 0이라 실패로 센다. 점수가 없는 새 환경이면 혼합 테스트의 2번처럼 초기 점수를 준비한다
+- 기준: 공격·지원 비중 각 8~12%, API별 성공률 99% 초과·p95 300ms 미만·p99 1초 미만. `200`이어도 학교 ID·수락 수가 다르거나 피해·지원 점수가 0이면 실패다
+- 401·403·429, `ATTACK_ALLY_UNIVERSITY`, `ASSIST_NOT_ALLY`가 나오면 바로 멈춘다. 시작 전에도 쓰는 학교의 연합을 확인해서, 없으면 요청을 보내지 않는다
+- 공격·지원은 요청마다 DB로 연합 관계를 확인한다(`AllianceAllyChecker`). 클릭과 달리 요청의 20%가 DB를 쓰므로 HikariCP 대기와 PostgreSQL 지연도 함께 본다
+- 로컬 모형 서버 회귀 검증: `python3 perf/tests/combat_test.py` (k6 필요, 실서버에는 요청하지 않음)
 
 ## 운영 보호 장치
 
