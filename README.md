@@ -16,6 +16,8 @@
 혼자 누르는 게임이 아닙니다. 다른 학교를 공격해 점수를 깎고, 연합을 맺은 학교에는 점수를 보태고, 연합끼리 시간을 정해 대결합니다.
 모은 기여도로 클리커를 업그레이드하거나 물약을 사서 더 세게 클릭할 수 있고, 학교·연합 채팅방에서 같은 편끼리 작전을 짤 수 있습니다.
 
+#### [용어집](./docs/용어집.md)
+
 ## 팀 시큼이들
 
 | <img src="https://github.com/PHH1123.png" width="100" /> | <img src="https://github.com/Lemnoideae.png" width="100" /> | <img src="https://github.com/lion1230.png" width="100" /> | <img src="https://github.com/hunhee99.png" width="100" /> |
@@ -27,13 +29,13 @@
 
 ## 기술 스택
 
-| 분야 | 기술                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-|---|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Backend | ![Java](https://img.shields.io/badge/Java_25-007396?logo=openjdk&logoColor=white) ![Spring Boot](https://img.shields.io/badge/Spring_Boot_4.1-6DB33F?logo=springboot&logoColor=white) ![Spring Security](https://img.shields.io/badge/Spring_Security-6DB33F?logo=springsecurity&logoColor=white) ![Spring Data JPA](https://img.shields.io/badge/Spring_Data_JPA-6DB33F?logo=spring&logoColor=white) ![WebSocket](https://img.shields.io/badge/WebSocket_STOMP-010101?logo=socketdotio&logoColor=white) |
-| Data | ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white) ![Redis](https://img.shields.io/badge/Redis-DC382D?logo=redis&logoColor=white) ![Flyway](https://img.shields.io/badge/Flyway-CC0200?logo=flyway&logoColor=white)                                                                                                                               |
-| Frontend | ![React](https://img.shields.io/badge/React_19-61DAFB?logo=react&logoColor=black) ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white) ![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white) ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?logo=tailwindcss&logoColor=white) ![TanStack Query](https://img.shields.io/badge/TanStack_Query-FF4154?logo=reactquery&logoColor=white)                                     |
-| Infra | ![AWS](https://img.shields.io/badge/AWS-232F3E?logo=amazonwebservices&logoColor=white) ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white) ![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?logo=githubactions&logoColor=white) ![Prometheus](https://img.shields.io/badge/Prometheus-E6522C?logo=prometheus&logoColor=white) ![Grafana](https://img.shields.io/badge/Grafana-F46800?logo=grafana&logoColor=white)                                     |
-| Test | ![JUnit5](https://img.shields.io/badge/JUnit_5-25A162?logo=junit5&logoColor=white) ![Testcontainers](https://img.shields.io/badge/Testcontainers-291A3F?logo=testcontainers&logoColor=white)                                                                                                                                                                                                                                                                                                             |
+| 분야 | 기술                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+|---|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Backend | ![Java 25](https://img.shields.io/badge/Java_25-007396?logo=openjdk&logoColor=white) ![Spring Boot 4.1.2](https://img.shields.io/badge/Spring_Boot_4.1.2-6DB33F?logo=springboot&logoColor=white) ![Spring Security](https://img.shields.io/badge/Spring_Security-6DB33F?logo=springsecurity&logoColor=white) ![Spring Data JPA](https://img.shields.io/badge/Spring_Data_JPA-6DB33F?logo=spring&logoColor=white) ![WebSocket](https://img.shields.io/badge/WebSocket_STOMP-010101?logo=socketdotio&logoColor=white)         |
+| Data | ![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL_17-4169E1?logo=postgresql&logoColor=white) ![Redis 7.4](https://img.shields.io/badge/Redis_7.4-DC382D?logo=redis&logoColor=white) ![Flyway](https://img.shields.io/badge/Flyway-CC0200?logo=flyway&logoColor=white)                                                                                                                                                                                                                                                |
+| Frontend | ![React 19](https://img.shields.io/badge/React_19-61DAFB?logo=react&logoColor=black) ![TypeScript 7.0.2](https://img.shields.io/badge/TypeScript_7.0.2-3178C6?logo=typescript&logoColor=white) ![Vite 8.3.6](https://img.shields.io/badge/Vite_8.3.6-646CFF?logo=vite&logoColor=white) ![Tailwind CSS 4.3.4](https://img.shields.io/badge/Tailwind_CSS_4.3.4-06B6D4?logo=tailwindcss&logoColor=white) ![TanStack Query 5.108.0](https://img.shields.io/badge/TanStack_Query_5.108.0-FF4154?logo=reactquery&logoColor=white) |
+| Infra | ![AWS](https://img.shields.io/badge/AWS-232F3E?logo=amazonwebservices&logoColor=white) ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white) ![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?logo=githubactions&logoColor=white) ![Prometheus 3.5.0](https://img.shields.io/badge/Prometheus_3.5.0-E6522C?logo=prometheus&logoColor=white) ![Grafana 12.1.0](https://img.shields.io/badge/Grafana_12.1.0-F46800?logo=grafana&logoColor=white)                              |
+| Test | ![JUnit5](https://img.shields.io/badge/JUnit_5-25A162?logo=junit5&logoColor=white) ![Testcontainers](https://img.shields.io/badge/Testcontainers-291A3F?logo=testcontainers&logoColor=white) ![Floci 2.5.0](https://img.shields.io/badge/Floci_2.5.0-F79400?logo=testcontainers&logoColor=white)                                                                                                                                                                                                                                 |
 
 ## 아키텍처
 
@@ -51,13 +53,14 @@
 │   │   ├── java/com/back/nbe1214finalsour
 │   │   │   ├── domain
 │   │   │   │   ├── auth            # 회원가입·로그인·이메일 인증
-│   │   │   │   ├── user            # 내 정보, 관리자 회원 관리
+│   │   │   │   ├── user            # 내 정보, 관리자 회원 관리, 개발·부하 테스트 계정
 │   │   │   │   ├── university      # 학교·학과, 랭킹, 지도
 │   │   │   │   ├── click           # 클릭·공격·지원, 점수 1분 배치
 │   │   │   │   ├── abuse           # 매크로 의심 시 봇 확인
 │   │   │   │   ├── clicker         # 클리커 레벨표, 업그레이드
-│   │   │   │   ├── item            # 상점: 물약·로고 변경권 구매
+│   │   │   │   ├── item            # 상점: 물약·로고 변경권(학교·학과·개인), 로고 이미지 S3 업로드
 │   │   │   │   ├── userItem        # 구매 이력
+│   │   │   │   ├── payment         # 크레딧 충전 (토스페이먼츠 결제 승인·실패·정리)
 │   │   │   │   ├── credit          # 크레딧 잔액·사용 내역
 │   │   │   │   ├── contribution    # 기여도 잔액 조회
 │   │   │   │   ├── alliance        # 연합, 연합 대결·정산
@@ -69,7 +72,8 @@
 │   │   │   │       ├── dto
 │   │   │   │       ├── entity
 │   │   │   │       ├── repository
-│   │   │   │       └── service     # 도메인마다 같은 계층 구조
+│   │   │   │       ├── service     # 도메인마다 같은 기본 계층
+│   │   │   │       └── ...         # 필요한 도메인만 scheduler, event, mail 등
 │   │   │   └── global
 │   │   │       ├── config
 │   │   │       ├── exception       # 에러 코드, 공통 예외 처리
@@ -77,21 +81,27 @@
 │   │   │       ├── security        # JWT 인증, 인가 규칙
 │   │   │       ├── redis           # Redis 키 규칙
 │   │   │       ├── crypto          # 이메일 암호화·해시
+│   │   │       ├── metrics         # 모니터링 커스텀 지표 (접속자 수)
 │   │   │       └── ...             # async, jpa, time, turnstile
 │   │   └── resources
 │   │       ├── db/migration        # Flyway 스키마·시드
 │   │       ├── redis               # Lua 스크립트
-│   │       └── application.yaml
+│   │       ├── application.yaml
+│   │       └── application-prod.yaml
 │   └── test                        # 단위 테스트 + 통합 테스트 (Testcontainers)
 ├── frontend                        # React + Vite
 │   ├── src
 │   │   ├── api
 │   │   ├── components
 │   │   ├── hooks
-│   │   └── ...
+│   │   └── ...                     # data, utils, assets
 │   └── tests
-├── .github/workflows               # CI
-├── compose.yaml                    # 로컬용 Postgres·Redis·Floci
+├── monitoring                      # 로컬용 Prometheus·Grafana
+├── perf                            # k6 부하 테스트 시나리오
+├── docs                            # 용어집, 버전 선정 기준, 채팅 STOMP 문서
+├── .github/workflows               # CI, 백엔드 배포
+├── compose.yaml                    # 로컬용 Postgres·Redis·Floci (+ monitoring)
+├── Dockerfile
 └── build.gradle.kts
 ```
 
@@ -151,6 +161,16 @@
 - **원인** 클릭 API는 요청 하나에 최대 20번의 클릭을 받으므로, 요청 횟수를 제한하지 않으면 점수가 무한정 오른다.
 - **해결** 사용자별로 "10초에 요청 12번", "1분에 클릭 900번" 한도를 Redis 카운터로 센다. 넘으면 429로 거절하고 의심 표시를 남긴다. 의심 표시가 있는 동안 클릭은 막히고, Cloudflare Turnstile 봇 확인을 통과해야 풀린다.
 - **결과** 서버를 여러 대 띄워도 같은 Redis에서 세므로 한도가 정확하다. 관리자는 한도 초과 순위로 의심 사용자를 확인할 수 있다.
+
+</details>
+
+<details>
+<summary><b>클릭이 몰리면 서버가 버티지 못한다</b> — 관측 끄기 + upstream keepalive</summary>
+
+- **문제** 학교 100곳 × 학생 50명(VU 5,000)이 1초마다 클릭하는 부하 테스트에서, 94초(약 VU 3,900)에 `dial: i/o timeout`이 나고 초당 495건밖에 처리하지 못했다. 목표(초당 5,000건)의 10분의 1 수준이다. (App·Redis 각각 EC2 t4g.small 1대)
+- **원인** 앱 CPU가 모자라 nginx가 새 연결을 앱에 넘기지 못했다. JFR로 보니 Micrometer가 Redis 명령과 보안 필터 하나하나마다 관측 객체를 만들고 기록하느라 CPU를 쓰고 있었다. 또 nginx가 앱에 요청할 때마다 TCP 연결을 새로 열고 닫았다.
+- **해결** 지금 쓰지 않는 관측을 껐다(Redis 명령 관측, Spring Security 필터 관측, 필요해지면 다시 켠다). nginx → 앱 연결은 upstream keepalive로 유지하고 재사용하게 했다(커넥션 풀과 같은 방식).
+- **결과** 초당 처리량이 495 → 638(Redis 관측, +29%) → 678(Security 관측, +6%) → 906건(keepalive, +33%)으로 **약 83% 늘었다**. 목표인 초당 5,000건은 인스턴스 6대가 필요해 오토 스케일링으로 최대 6대까지 늘릴 예정이다. 다만 실제 운영 트래픽은 초당 수백 건 수준일 것으로 본다.
 
 </details>
 

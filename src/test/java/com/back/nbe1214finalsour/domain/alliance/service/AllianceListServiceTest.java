@@ -1,6 +1,7 @@
 package com.back.nbe1214finalsour.domain.alliance.service;
 
 import com.back.nbe1214finalsour.domain.alliance.dto.AllianceLists.*;
+import com.back.nbe1214finalsour.domain.alliance.dto.AllianceMatchResponse;
 import com.back.nbe1214finalsour.domain.alliance.entity.AllianceMatch;
 import com.back.nbe1214finalsour.domain.alliance.entity.AllianceMatchStatus;
 import com.back.nbe1214finalsour.domain.alliance.entity.AllianceStatus;
@@ -189,10 +190,10 @@ class AllianceListServiceTest {
     @Test
     @DisplayName("대결 상세 조회 시 첫 번째 연합에 접근할 수 있으면 두 번째 연합은 검사하지 않는다")
     void match_firstAllianceAllowedShortCircuits() {
-        AllianceMatch match = matching(AllianceMatchStatus.IN_PROGRESS);
+        AllianceMatch match = matching(AllianceMatchStatus.REQUESTED);
         when(reader.canRead(ALLIANCE_ID, SCHOOL_ID, NOW, false)).thenReturn(true);
 
-        assertThat(service.match(MATCH_ID, SCHOOL_ID)).isSameAs(match);
+        assertThat(service.match(MATCH_ID, SCHOOL_ID)).isEqualTo(new AllianceMatchResponse(match));
         verify(reader).canRead(ALLIANCE_ID, SCHOOL_ID, NOW, false);
         verify(reader, never()).canRead(eq(OTHER_ALLIANCE_ID), any(), any(), anyBoolean());
     }
@@ -205,7 +206,7 @@ class AllianceListServiceTest {
         doReturn(false).when(reader).canRead(ALLIANCE_ID, SCHOOL_ID, NOW, false);
         doReturn(true).when(reader).canRead(OTHER_ALLIANCE_ID, SCHOOL_ID, NOW, false);
 
-        assertThat(service.match(MATCH_ID, SCHOOL_ID)).isSameAs(match);
+        assertThat(service.match(MATCH_ID, SCHOOL_ID)).isEqualTo(new AllianceMatchResponse(match));
         verify(reader).canRead(ALLIANCE_ID, SCHOOL_ID, NOW, false);
         verify(reader).canRead(OTHER_ALLIANCE_ID, SCHOOL_ID, NOW, false);
     }
@@ -229,7 +230,7 @@ class AllianceListServiceTest {
         AllianceMatch match = matching(AllianceMatchStatus.FINISHED);
         when(reader.canRead(ALLIANCE_ID, SCHOOL_ID, NOW, true)).thenReturn(true);
 
-        assertThat(service.match(MATCH_ID, SCHOOL_ID)).isSameAs(match);
+        assertThat(service.match(MATCH_ID, SCHOOL_ID)).isEqualTo(new AllianceMatchResponse(match));
         verify(reader).canRead(ALLIANCE_ID, SCHOOL_ID, NOW, true);
     }
 

@@ -26,7 +26,7 @@ const { GameAllianceFlow } = await import('../src/components/GameAllianceFlow');
 const { GameCompetitionPanel } = await import('../src/components/GameCompetitionPanel');
 const { INITIAL_MAP_CONTEXT } = await import('../src/components/MapScreenPhone');
 const { userKeys } = await import('../src/api/users');
-const { allianceKeys } = await import('../src/api/alliances');
+const { allianceKeys, useAllianceMatch } = await import('../src/api/alliances');
 const { matchScores, matchScoreView } = await import('../src/utils/matchScoreView');
 const clients: Array<ReturnType<typeof createQueryClient>> = [];
 afterEach(async () => {
@@ -96,6 +96,68 @@ test('비로그인에서는 조회하지 않고 띠도 없다', async () => {
   assertAbsent(screen.queryByTestId('match-score-band'));
 });
 
+test('대결 상태와 오류에 따른 조회 간격과 목록 갱신 횟수', async (t: TestContext) => {
+  let next = 0;
+  const intervals = new Map<number, { callback: () => void; delay: number }>();
+  t.mock.method(timeoutManager, 'setInterval', (callback: () => void, delay: number) => {
+    const id = ++next; intervals.set(id, { callback, delay }); return id;
+  });
+  t.mock.method(timeoutManager, 'clearInterval', (id: number | undefined) => { if (id !== undefined) intervals.delete(id); });
+  let current: typeof match.status | 'REQUESTED' | 'SCHEDULED' | 'FINISHED' | 'CANCELED' = 'IN_PROGRESS';
+  let fail = false;
+  let calls = 0;
+  const api = createApiClient({ fetch: (async () => {
+    calls++;
+    return fail ? new Response('', { status: 500 }) : ok({ ...match, status: current });
+  }) as typeof fetch });
+  const queryClient = createQueryClient(); clients.push(queryClient);
+  queryClient.setDefaultOptions({ queries: { retry: false } });
+  let invalidations = 0;
+  const original = queryClient.invalidateQueries.bind(queryClient);
+  t.mock.method(queryClient, 'invalidateQueries', (...args: Parameters<typeof original>) => { invalidations++; return original(...args); });
+  function Probe({ visible }: { visible: boolean }) {
+    const query = useAllianceMatch(5, 31, visible);
+    return React.createElement('output', { 'data-testid': 'poll-state' }, query.isError ? 'error' : query.data?.status ?? 'loading');
+  }
+  const tree = (visible: boolean) => React.createElement(ApiProvider, { client: api, queryClient, children: React.createElement(Probe, { visible }) });
+  const view = render(tree(true));
+  await waitFor(() => assert.equal(screen.getByTestId('poll-state').textContent, 'IN_PROGRESS'));
+  await waitFor(() => assert.ok([...intervals.values()].some((entry) => entry.delay === 1000)));
+  const invalidationsAtStart = invalidations;
+  const tick = async (delay: number) => {
+    const before = calls;
+    await act(async () => { for (const entry of [...intervals.values()]) if (entry.delay === delay) entry.callback(); });
+    await waitFor(() => assert.ok(calls > before));
+  };
+  await tick(1000);
+  await tick(1000);
+  assert.equal(invalidations, invalidationsAtStart);
+  for (const status of ['REQUESTED', 'SCHEDULED'] as const) {
+    current = status;
+    await tick(status === 'REQUESTED' ? 1000 : 15000);
+    await waitFor(() => assert.equal(screen.getByTestId('poll-state').textContent, status));
+    await waitFor(() => assert.ok([...intervals.values()].some((entry) => entry.delay === 15000)));
+  }
+  fail = true;
+  await tick(15000);
+  await waitFor(() => assert.equal(screen.getByTestId('poll-state').textContent, 'error'));
+  await waitFor(() => assert.ok([...intervals.values()].some((entry) => entry.delay === 15000)));
+  fail = false; current = 'IN_PROGRESS';
+  await tick(15000);
+  await waitFor(() => assert.equal(screen.getByTestId('poll-state').textContent, 'IN_PROGRESS'));
+  for (const status of ['FINISHED', 'CANCELED'] as const) {
+    current = status;
+    await act(async () => { await queryClient.refetchQueries({ queryKey: allianceKeys.match(5, 31) }); });
+    await waitFor(() => assert.equal(screen.getByTestId('poll-state').textContent, status));
+    await waitFor(() => assert.equal(intervals.size, 0));
+  }
+  current = 'IN_PROGRESS';
+  await act(async () => { await queryClient.refetchQueries({ queryKey: allianceKeys.match(5, 31) }); });
+  await waitFor(() => assert.ok(intervals.size > 0));
+  view.rerender(tree(false));
+  await waitFor(() => assert.equal(intervals.size, 0));
+});
+
 test('숨긴 캠퍼스는 반복 조회를 중지한다', async (t: TestContext) => {
   let next = 0;
   const intervals = new Map<number, () => void>();
@@ -148,10 +210,15 @@ for (const wide of [false, true]) {
 test('점수 표시 규칙: A·B·비당사자·0:0·종료·시각 없음', () => {
   const now = Date.parse('2030-01-01T00:00:00Z');
   const data = { ...match, endedAt: '2030-01-01T02:00:00Z' };
-  assert.deepEqual(matchScoreView(data, 25, now), { myScore: 40, opponentScore: 25, ratio: 40 / 65 * 100, status: '남은 시간 2시간 0분' });
-  assert.deepEqual(matchScoreView(data, 26, now), { myScore: 25, opponentScore: 40, ratio: 25 / 65 * 100, status: '남은 시간 2시간 0분' });
+  assert.deepEqual(matchScoreView(data, 25, now), { myScore: 40, opponentScore: 25, ratio: 40 / 65 * 100, myPercent: 62, opponentPercent: 38, status: '남은 시간 2시간 0분', urgent: false });
+  assert.deepEqual(matchScoreView(data, 26, now), { myScore: 25, opponentScore: 40, ratio: 25 / 65 * 100, myPercent: 38, opponentPercent: 62, status: '남은 시간 2시간 0분', urgent: false });
   assert.equal(matchScoreView(data, 99, now), null);
-  assert.equal(matchScoreView({ ...data, aScore: 0, bScore: 0 }, 25, now)?.ratio, 50);
+  assert.equal(matchScoreView({ ...data, aScore: 0, bScore: 0 }, 25, now)?.myPercent, 50);
+  assert.equal(matchScoreView({ ...data, aScore: 0, bScore: 10 }, 25, now)?.opponentPercent, 100);
+  assert.equal(matchScoreView(data, 25, Date.parse('2030-01-01T01:50:00Z'))?.urgent, false);
+  assert.equal(matchScoreView(data, 25, Date.parse('2030-01-01T01:50:01Z'))?.urgent, true);
+  assert.equal(matchScoreView(data, 25, now + 3 * 3600_000)?.urgent, false);
+  assert.equal(matchScoreView({ ...data, endedAt: null }, 25, now)?.urgent, false);
   assert.equal(matchScoreView(data, 25, now + 3 * 3600_000)?.status, '정산 대기 중');
   assert.equal(matchScoreView({ ...data, endedAt: null }, 25, now)?.status, '종료 시각 확인 중');
 });
@@ -182,14 +249,19 @@ test('띠: 이름, 점수, 시간, 우열 막대와 접근 가능한 버튼', ()
     match: { ...match, aScore: 0, bScore: 0, endedAt: '2030-01-01T02:00:00Z' }, allianceId: 25 };
   const now = Date.parse('2030-01-01T00:00:00Z');
   const view = render(React.createElement(MatchScoreBand, { score, now, onOpen: () => { opened++; } }));
-  const button = screen.getByRole('button', { name: /우리 우리연합 0.*상대 0 상대연합.*남은 시간 2시간 0분/ });
+  const button = screen.getByRole('button', { name: /우리 우리연합 0점 50%, 상대 상대연합 0점 50%, 남은 시간 2시간 0분/ });
   assert.equal(screen.getByTestId('match-score-ratio').style.width, '50%');
+  assert.equal(button.hasAttribute('title'), false);
+  assert.doesNotMatch(button.textContent ?? '', /1분 늦게/);
+  assert.match(screen.getByTestId('score-status').className, /text-\[#261608\]/);
   fireEvent.click(button);
   assert.equal(opened, 1);
   view.rerender(React.createElement(MatchScoreBand, { score: { ...score, myScore: 75, opponentScore: 25, match: { ...score.match, aScore: 75, bScore: 25 } }, now, onOpen() {} }));
   assert.equal(screen.getByTestId('match-score-ratio').style.width, '75%');
   assert.equal(screen.getByTestId('match-score-mine').textContent, '75');
   assert.equal(screen.getByTestId('match-score-opponent').textContent, '25');
+  view.rerender(React.createElement(MatchScoreBand, { score, now: Date.parse('2030-01-01T01:51:00Z'), onOpen() {} }));
+  assert.match(screen.getByTestId('score-status').className, /text-\[#b91c1c\]/);
   view.rerender(React.createElement(MatchScoreBand, { score: { ...score, myScore: 25, opponentScore: 75, match: { ...score.match, aScore: 25, bScore: 75 } }, now: now + 3 * 3600_000, onOpen() {} }));
   assert.equal(screen.getByTestId('match-score-ratio').style.width, '25%');
   assert.match(button.textContent ?? '', /정산 대기 중/);

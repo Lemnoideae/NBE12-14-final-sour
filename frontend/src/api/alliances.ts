@@ -80,6 +80,7 @@ export const MATCH_ERROR_CODES = {
 } as const;
 /** While a match can still change by itself (accepted, expired, ended), its card reads it again this often. */
 export const MATCH_REFRESH_MS = 15_000;
+export const LIVE_MATCH_REFRESH_MS = 1_000;
 
 /** Alliance.MAX_SCHOOLS: the founder plus one approved school. */
 export const ALLIANCE_MAX_SCHOOLS = 2;
@@ -436,7 +437,12 @@ export function useAllianceMatch(userId: number, matchId: number, visible: boole
     queryFn: ({ signal }) => getMatch(client, matchId, signal),
     enabled,
     staleTime: 0,
-    refetchInterval: (query) => visible && enabled && (query.state.status === 'error' || matchMayChange(query.state.data?.status)) ? MATCH_REFRESH_MS : false,
+    refetchInterval: (query) => {
+      if (!visible || !enabled) return false;
+      if (query.state.status === 'error') return MATCH_REFRESH_MS;
+      if (query.state.data?.status === 'IN_PROGRESS') return LIVE_MATCH_REFRESH_MS;
+      return matchMayChange(query.state.data?.status) ? MATCH_REFRESH_MS : false;
+    },
   });
   useRefetchOnReveal(visible && enabled, query.refetch);
   const status = query.data?.status;
