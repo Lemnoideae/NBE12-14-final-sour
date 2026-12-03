@@ -23,7 +23,10 @@ function PurchaseDialog({ item, shop, onClose }: { item: ShopItem; shop: ItemSho
     return () => dialog.close();
   }, []);
   const reason = shop.disabledReason(item);
-  const submit = (event: SubmitEvent<HTMLFormElement>) => { event.preventDefault(); shop.purchase(item.id); };
+  const logo = item.payType === 'CREDIT';
+  // 로고 상품은 고른 이미지를 함께 보낸다 (PNG·JPG·WEBP, 5MB 이하는 서버가 검사한다)
+  const [logoImage, setLogoImage] = useState<File | null>(null);
+  const submit = (event: SubmitEvent<HTMLFormElement>) => { event.preventDefault(); shop.purchase(item.id, logoImage ?? undefined); };
   return (
     <dialog ref={ref} aria-labelledby={titleId} aria-describedby={helpId} onClose={onClose} className="item-purchase-dialog rpg-box p-4 bg-[#fffbeb] text-[#261608] font-pixel">
       <h2 id={titleId} className="text-sm font-black">구매 확인 · {item.name}</h2>
@@ -35,14 +38,18 @@ function PurchaseDialog({ item, shop, onClose }: { item: ShopItem; shop: ItemSho
           {shop.balance !== null && shop.balance >= item.price && ` 구매 후 ${(shop.balance - item.price).toLocaleString('ko-KR')}점.`}
           {' '}기존 효과는 교체되며 클리커 레벨과 학교·학과 점수는 유지됩니다.
         </p>}
+      {logo && <label className="block text-xs font-bold mb-3">로고 이미지
+        <input type="file" accept="image/png,image/jpeg,image/webp" className="block mt-1 text-xs"
+          onChange={(event) => setLogoImage(event.target.files?.[0] ?? null)} />
+      </label>}
       {reason && <p role="status" className="text-xs mb-2">{reason}</p>}
       {shop.error && <p role="alert" className="text-xs text-[#b91c1c] mb-2">{shop.error}</p>}
       {shop.reconcile && <button type="button" onClick={shop.reconcile} className="pixel-plaque plaque-yellow min-h-12 px-3 mb-2 text-xs font-bold cursor-pointer">구매 결과 서버 확인</button>}
       <div className="grid grid-cols-2 gap-2">
         <form method="dialog"><button ref={cancelRef} type="submit" className="pixel-plaque plaque-parchment min-h-12 w-full px-2 text-xs font-bold cursor-pointer">취소</button></form>
         <form method="post" action={`/api/v1/items/${item.id}/purchase`} onSubmit={submit} aria-busy={shop.pending}>
-          <button type="submit" disabled={reason !== null} className="pixel-plaque plaque-green min-h-12 w-full px-2 text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-            {shop.pending ? '요청 중…' : `${item.price.toLocaleString('ko-KR')}점 구매 및 사용`}
+          <button type="submit" disabled={reason !== null || (logo && !logoImage)} className="pixel-plaque plaque-green min-h-12 w-full px-2 text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+            {shop.pending ? '요청 중…' : logo ? `${item.price.toLocaleString('ko-KR')} 크레딧으로 구매` : `${item.price.toLocaleString('ko-KR')}점 구매 및 사용`}
           </button>
         </form>
       </div>
