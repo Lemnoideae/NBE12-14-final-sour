@@ -9,10 +9,8 @@ import com.back.nbe1214finalsour.domain.alliance.entity.AllianceUniversityStatus
 import com.back.nbe1214finalsour.domain.alliance.repository.AllianceListReader;
 import com.back.nbe1214finalsour.global.exception.BusinessException;
 import com.back.nbe1214finalsour.global.exception.ErrorCode;
-import com.back.nbe1214finalsour.global.redis.RedisKey;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,7 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -31,7 +28,6 @@ public class AllianceListService {
     private final AllianceQueryService alliances;
     private final AllianceMatchService matches;
     private final Clock clock;
-    private final StringRedisTemplate redis;
 
     public Page<Summary> directory(@Nullable Long school, Scope scope, @Nullable AllianceStatus status,
                                    boolean recruiting, @Nullable Long cursor, int size) {
@@ -76,14 +72,6 @@ public class AllianceListService {
         if (!reader.canRead(match.getAllianceAId(), school, now, historical)
                 && !reader.canRead(match.getAllianceBId(), school, now, historical)) {
             throw new BusinessException(ErrorCode.ALLY_NOT_MEMBER);
-        }
-        if (match.getStatus() == AllianceMatchStatus.IN_PROGRESS) {
-            Map<Object, Object> scores = redis.opsForHash().entries(RedisKey.MATCH_SCORE.of(matchId));
-            if (!scores.isEmpty()) {
-                return new AllianceMatchResponse(match,
-                        Long.parseLong(scores.getOrDefault("A", "0").toString()),
-                        Long.parseLong(scores.getOrDefault("B", "0").toString()));
-            }
         }
         return new AllianceMatchResponse(match);
     }
