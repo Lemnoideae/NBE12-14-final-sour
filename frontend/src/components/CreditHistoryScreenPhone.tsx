@@ -31,9 +31,10 @@ export function CreditHistoryScreenPhone({ onBack }: { onBack: () => void }) {
         {history.isError && <p role="alert" className="text-xs text-[#7f1d1d]">크레딧 내역을 불러오지 못했습니다. {errorMessage(history.error)}</p>}
         {history.data && <>
           <p className="text-xs font-bold mb-3">보유 크레딧 {history.data.creditBalance.toLocaleString('ko-KR')}</p>
-          <ol aria-label="크레딧 내역" className="list-decimal pl-5 space-y-3">
-            {history.data.items.map((row) => <CreditRow key={row.creditHistoryId} row={row} />)}
-          </ol>
+          {history.data.items.length === 0 ? <p className="text-xs">아직 크레딧 내역이 없습니다.</p>
+            : <ol aria-label="크레딧 내역" className="list-decimal pl-5 space-y-3">
+              {history.data.items.map((row) => <CreditRow key={row.creditHistoryId} row={row} />)}
+            </ol>}
         </>}
       </section>
       <nav aria-label="크레딧 내역 페이지" className="shrink-0 p-3 border-t-2 border-[#261608] bg-[#faecc7] flex justify-between gap-3 font-pixel">
