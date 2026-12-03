@@ -155,6 +155,8 @@ class AllianceListIntegrationTest {
         jdbc.update("UPDATE alliance_match SET a_score=40, b_score=25 WHERE id=?", id);
         em.clear();
 
+        redis.delete(RedisKey.MATCH_SCORE.of(id));
+
         for (User viewer : new User[]{a, b}) {
             read(viewer, "/matches/" + id).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("IN_PROGRESS"))

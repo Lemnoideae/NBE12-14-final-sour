@@ -664,6 +664,28 @@ class ScoreFlushIntegrationTest {
         assertThat(stringRedisTemplate.hasKey(RedisKey.DIRTY_MATCH.of() + ":flushing")).isFalse();
     }
 
+    @Test
+    @DisplayName("신규 대결의 학교별 기여도와 팀 점수를 함께 저장하고 누락된 원본으로 덮지 않는다")
+    void flushesTrackedMatchContributions() {
+        long id = givenMatch("IN_PROGRESS", 0, 0);
+        jdbcTemplate.update("""
+                UPDATE alliance_match SET a_university_1_contribution = 0, a_university_2_contribution = 0,
+                    b_university_1_contribution = 0, b_university_2_contribution = 0 WHERE id = ?
+                """, id);
+        givenMatchScore(id, "A", "100", "B", "50", "trackingVersion", "1",
+                "aUniversity1Contribution", "70", "aUniversity2Contribution", "30",
+                "bUniversity1Contribution", "20", "bUniversity2Contribution", "30");
+        stringRedisTemplate.opsForSet().add(RedisKey.DIRTY_MATCH.of(), String.valueOf(id));
+        scoreFlushService.flush();
+        assertThat(matchScoresOf(id)).containsExactly(100L, 50L);
+        assertThat(jdbcTemplate.queryForObject("SELECT a_university_1_contribution FROM alliance_match WHERE id = ?", Long.class, id)).isEqualTo(70L);
+        stringRedisTemplate.delete(RedisKey.MATCH_SCORE.of(id));
+        givenMatchScore(id, "A", "1");
+        stringRedisTemplate.opsForSet().add(RedisKey.DIRTY_MATCH.of(), String.valueOf(id));
+        scoreFlushService.flush();
+        assertThat(matchScoresOf(id)).containsExactly(100L, 50L);
+    }
+
     /** 3시간짜리 대결. 시작 1시간 전, 종료 2시간 뒤 */
     private long givenMatch(String status, long aScore, long bScore) {
         long allianceA = givenAlliance(0);

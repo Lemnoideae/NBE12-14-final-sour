@@ -53,6 +53,14 @@ public class AllianceMatchSettlementPreparationService {
                 || second.getStatus() != AllianceStatus.IN_MATCH) {
             throw new IllegalStateException("양쪽 연합이 대결 중이어야 합니다.");
         }
+        if (match.getAUniversity1Contribution() != null && (!java.util.Objects.equals(match.getAUniversity1Id(), snapshot.aUniversity1Id())
+                || !java.util.Objects.equals(match.getAUniversity2Id(), snapshot.aUniversity2Id())
+                || !java.util.Objects.equals(match.getBUniversity1Id(), snapshot.bUniversity1Id())
+                || !java.util.Objects.equals(match.getBUniversity2Id(), snapshot.bUniversity2Id())
+                || snapshot.aScore() != Math.addExact(snapshot.aUniversity1Contribution(), snapshot.aUniversity2Contribution())
+                || snapshot.bScore() != Math.addExact(snapshot.bUniversity1Contribution(), snapshot.bUniversity2Contribution()))) {
+            throw new IllegalStateException("대결의 고정 참가 학교 또는 기여도 합계가 일치하지 않습니다.");
+        }
         AllianceMatchSettlement settlement = AllianceMatchSettlement.prepare(
                 matchId, snapshot.aScore(), snapshot.bScore(),
                 snapshot.aUniversity1Id(), snapshot.aUniversity2Id(),

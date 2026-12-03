@@ -116,8 +116,8 @@ class AllianceMatchSettlementRecoveryIntegrationTest {
                 .isEqualTo(AllianceStatus.ACTIVE);
         assertThat(score(fixture.b1())).isEqualTo(0.0);
         assertThat(score(fixture.b2())).isEqualTo(380.0);
-        assertThat(score(fixture.a1())).isEqualTo(100.0);
-        assertThat(score(fixture.a2())).isEqualTo(105.0);
+        assertThat(score(fixture.a1())).isEqualTo(105.0);
+        assertThat(score(fixture.a2())).isEqualTo(110.0);
     }
 
     @AfterEach

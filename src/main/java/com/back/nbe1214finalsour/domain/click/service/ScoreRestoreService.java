@@ -1,5 +1,6 @@
 package com.back.nbe1214finalsour.domain.click.service;
 
+import com.back.nbe1214finalsour.domain.alliance.service.AllianceMatchScoreTracking;
 import com.back.nbe1214finalsour.global.redis.RedisKey;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -109,10 +110,27 @@ public class ScoreRestoreService {
                 stringRedisTemplate.opsForHash().putAll(RedisKey.ALLIANCE_SCORE.of(allianceId), byUniv));
 
         // 대결 점수
-        jdbcTemplate.query("select id, a_score, b_score from alliance_match where status = 'IN_PROGRESS' and deleted_at is null", row -> {
-            stringRedisTemplate.opsForHash().putAll(RedisKey.MATCH_SCORE.of(row.getLong("id")),
-                    Map.of("A", String.valueOf(row.getLong("a_score")),
-                            "B", String.valueOf(row.getLong("b_score"))));
+        jdbcTemplate.query("""
+                select id, a_score, b_score, ended_at, a_university_1_id, a_university_2_id,
+                    b_university_1_id, b_university_2_id, a_university_1_contribution, a_university_2_contribution,
+                    b_university_1_contribution, b_university_2_contribution
+                from alliance_match where status = 'IN_PROGRESS' and deleted_at is null
+                """, row -> {
+            String key = RedisKey.MATCH_SCORE.of(row.getLong("id"));
+            Long c1 = row.getObject("a_university_1_contribution", Long.class);
+            Long c2 = row.getObject("a_university_2_contribution", Long.class);
+            Long c3 = row.getObject("b_university_1_contribution", Long.class);
+            Long c4 = row.getObject("b_university_2_contribution", Long.class);
+            if (c1 != null && c2 != null && c3 != null && c4 != null) {
+                stringRedisTemplate.opsForHash().putAll(key, AllianceMatchScoreTracking.fields(
+                        row.getObject("ended_at", OffsetDateTime.class), row.getLong("a_university_1_id"),
+                        row.getLong("a_university_2_id"), row.getLong("b_university_1_id"),
+                        row.getLong("b_university_2_id"), row.getLong("a_score"), row.getLong("b_score"),
+                        c1, c2, c3, c4));
+            } else {
+                stringRedisTemplate.opsForHash().putAll(key, Map.of("A", String.valueOf(row.getLong("a_score")),
+                        "B", String.valueOf(row.getLong("b_score"))));
+            }
         });
 
         // 물약 효과

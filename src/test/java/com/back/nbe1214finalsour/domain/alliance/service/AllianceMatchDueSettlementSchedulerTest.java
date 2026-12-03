@@ -16,6 +16,7 @@ class AllianceMatchDueSettlementSchedulerTest {
     @Mock AllianceMatchRepository matchRepository;
     @Mock AllianceMatchSettlementRepository settlementRepository;
     @Mock AllianceMatchSettlementSnapshotProvider provider;
+    @Mock AllianceMatchScoreTracking scoreTracking;
     @Mock AllianceMatchSettlementPreparationService preparation;
     @Mock AllianceMatchSettlementOrchestrator orchestrator;
     @InjectMocks AllianceMatchDueSettlementScheduler scheduler;
@@ -30,7 +31,9 @@ class AllianceMatchDueSettlementSchedulerTest {
         when(settlementRepository.existsById(99L)).thenReturn(false);
         when(provider.loadFinalSnapshot(99L)).thenReturn(snapshot);
         scheduler.settleDueMatches();
-        InOrder order = inOrder(preparation, orchestrator);
+        InOrder order = inOrder(scoreTracking, provider, preparation, orchestrator);
+        order.verify(scoreTracking).finalizeScore(99L);
+        order.verify(provider).loadFinalSnapshot(99L);
         order.verify(preparation).prepare(99L, snapshot);
         order.verify(orchestrator).settleAndComplete(99L);
     }
@@ -42,7 +45,7 @@ class AllianceMatchDueSettlementSchedulerTest {
                 .thenReturn(List.of(99L));
         when(settlementRepository.existsById(99L)).thenReturn(true);
         scheduler.settleDueMatches();
-        verifyNoInteractions(provider, preparation);
+        verifyNoInteractions(scoreTracking, provider, preparation);
         verify(orchestrator).settleAndComplete(99L);
     }
 
