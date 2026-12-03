@@ -316,7 +316,7 @@ test('상점에서 크레딧 내역을 누르면 현재 잔액과 충전·사용
 
   // then: 상점에는 크레딧 변동만 두고, 결제 상세(결제 내역)는 내 정보에서 본다
   await screen.findByRole('heading', { name: '크레딧 내역', level: 1 });
-  assert.ok(screen.getByText('보유 크레딧 1,100'));
+  assert.ok(await screen.findByText('보유 크레딧 1,100'));
   const rows = within(await screen.findByRole('list', { name: '크레딧 내역' })).getAllByRole('listitem');
   assert.equal(rows.length, 2);
   for (const text of ['학교 로고 변경권', '사용', '-3,900', '1,100']) assert.ok(rows[0].textContent?.includes(text), text);
