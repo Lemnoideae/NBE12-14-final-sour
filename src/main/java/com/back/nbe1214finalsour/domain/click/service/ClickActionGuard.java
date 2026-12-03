@@ -11,6 +11,7 @@ import com.back.nbe1214finalsour.domain.user.repository.UserStatusCache;
 import com.back.nbe1214finalsour.global.exception.BusinessException;
 import com.back.nbe1214finalsour.global.exception.ErrorCode;
 import com.back.nbe1214finalsour.global.redis.RedisKey;
+import io.micrometer.core.instrument.Metrics;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Value;
@@ -66,7 +67,11 @@ public class ClickActionGuard {
             throw e;
         }
 
-        return loadBaseScore(userId, clickCount, clickType);
+        Score score = loadBaseScore(userId, clickCount, clickType);
+        // 검사를 통과해 점수가 계산된 요청만 센다 (대시보드 "게임 · 장애" 행)
+        Metrics.counter("game.actions", "type", clickType.type).increment();
+        Metrics.counter("game.clicks", "type", clickType.type).increment(clickCount);
+        return score;
     }
 
     private Score loadBaseScore(Long userId, int clickCount, ClickType clickType) {

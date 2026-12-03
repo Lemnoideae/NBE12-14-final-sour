@@ -162,6 +162,10 @@ public enum RedisKey {
     // 레디스 복구
     /** Redis가 준비되었다는 표시. 없으면 Redis 복구를 실행한다. */
     REDIS_READY("redis:ready", Structure.STRING, ValueFormat.PLAIN),
+
+    // 모니터링
+    /** 최근 활동 사용자. member: userId, score: 마지막 요청 시각(epoch ms). 5분 지난 항목은 1분마다 지운다 */
+    ACTIVE_USERS("monitor:active-users", Structure.ZSET, ValueFormat.PLAIN),
     ;
 
     private final String pattern;

@@ -187,7 +187,9 @@ class RedisKeyTest {
                 "LOCK_SCORE_FLUSH|lock:score-flush|STRING|PLAIN",
                 "LOCK_RANK_SNAPSHOT|lock:rank-snapshot|STRING|PLAIN",
                 // 레디스 복구
-                "REDIS_READY|redis:ready|STRING|PLAIN"
+                "REDIS_READY|redis:ready|STRING|PLAIN",
+                // 모니터링
+                "ACTIVE_USERS|monitor:active-users|ZSET|PLAIN"
         );
     }
 }

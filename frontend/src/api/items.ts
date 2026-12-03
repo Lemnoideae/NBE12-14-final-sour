@@ -64,8 +64,14 @@ export function getPurchaseHistory(client: ApiClient, page = 0, signal?: AbortSi
   return client.get('/items/me/history', { query: { page, size: 20 }, signal });
 }
 /** Contribution potions only. No body or multipart; token reissue retries use the same key. */
-export function purchaseItem(client: ApiClient, itemId: number, idempotencyKey: string, signal?: AbortSignal): Promise<ItemPurchaseResponse> {
-  return client.request(`/items/${itemId}/purchase`, { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, signal });
+/** 물약은 본문 없이, 로고 상품은 고른 이미지를 multipart의 logoImage 파트로 보낸다 (ItemController, 같은 구매 API) */
+export function purchaseItem(client: ApiClient, itemId: number, idempotencyKey: string, signal?: AbortSignal, logoImage?: Blob): Promise<ItemPurchaseResponse> {
+  let body: FormData | undefined;
+  if (logoImage) {
+    body = new FormData();
+    body.append('logoImage', logoImage);
+  }
+  return client.request(`/items/${itemId}/purchase`, { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, body, signal });
 }
 export function useItemCatalog() {
   const client = useApiClient();
