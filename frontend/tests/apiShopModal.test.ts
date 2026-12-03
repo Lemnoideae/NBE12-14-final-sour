@@ -237,14 +237,18 @@ test('상점에서 크레딧 충전을 누르면 충전 금액 3개를 보여 �
   fireEvent.click(screen.getByRole('button', { name: '상점으로 돌아가기' }));
   assert.ok(await screen.findByRole('dialog', { name: '캠퍼스 잡화점' }));
 });
+// 결제 내역 화면을 연다
+async function openPaymentHistory() {
+  fireEvent.click(screen.getByRole('navigation', { name: '주요 메뉴' }).querySelector('button')!);
+  fireEvent.click(within(await screen.findByRole('dialog', { name: '캠퍼스 잡화점' })).getByRole('button', { name: '결제 내역' }));
+}
+
 test('상점에서 결제 내역을 누르면 크레딧 결제 내역을 최신순으로 상태와 함께 보여 준다', async () => {
   // given: 결제 2건 (충전 완료 5,000원, 결제 실패 2,500원)
   mount();
-  fireEvent.click(screen.getByRole('navigation', { name: '주요 메뉴' }).querySelector('button')!);
-  const shop = await screen.findByRole('dialog', { name: '캠퍼스 잡화점' });
 
   // when
-  fireEvent.click(within(shop).getByRole('button', { name: '결제 내역' }));
+  await openPaymentHistory();
 
   // then: 서버가 준 순서 그대로, 주문명·금액·상태를 보여 준다. 실패한 결제에는 결제수단이 없다
   await screen.findByRole('heading', { name: '크레딧 결제 내역', level: 1 });
@@ -263,8 +267,7 @@ test('결제 내역이 20건을 넘으면 다음 페이지로 나머지를 보�
     createdAt: new Date(Date.UTC(2026, 11, 2, 12, 0) - index * 60_000).toISOString(),
   }));
   mount(undefined, undefined, many);
-  fireEvent.click(screen.getByRole('navigation', { name: '주요 메뉴' }).querySelector('button')!);
-  fireEvent.click(within(await screen.findByRole('dialog', { name: '캠퍼스 잡화점' })).getByRole('button', { name: '결제 내역' }));
+  await openPaymentHistory();
   await waitFor(() => assert.equal(within(screen.getByRole('list', { name: '결제 내역' })).getAllByRole('listitem').length, 20));
 
   // when
