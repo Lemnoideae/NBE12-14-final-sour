@@ -1,6 +1,7 @@
 package com.back.nbe1214finalsour.domain.alliance.service;
 
 import com.back.nbe1214finalsour.domain.alliance.dto.AllianceLists.*;
+import com.back.nbe1214finalsour.domain.alliance.dto.AllianceMatchResponse;
 import com.back.nbe1214finalsour.domain.alliance.entity.AllianceMatch;
 import com.back.nbe1214finalsour.domain.alliance.entity.AllianceMatchStatus;
 import com.back.nbe1214finalsour.domain.alliance.entity.AllianceStatus;
@@ -8,6 +9,7 @@ import com.back.nbe1214finalsour.domain.alliance.entity.AllianceUniversityStatus
 import com.back.nbe1214finalsour.domain.alliance.repository.AllianceListReader;
 import com.back.nbe1214finalsour.global.exception.BusinessException;
 import com.back.nbe1214finalsour.global.exception.ErrorCode;
+import com.back.nbe1214finalsour.global.redis.RedisKey;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -15,11 +17,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.redis.core.HashOperations;
+import org.springframework.data.redis.core.StringRedisTemplate;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -36,13 +41,15 @@ class AllianceListServiceTest {
     @Mock private AllianceListReader reader;
     @Mock private AllianceQueryService alliances;
     @Mock private AllianceMatchService matches;
+    @Mock private StringRedisTemplate redis;
+    @Mock private HashOperations<String, Object, Object> hashes;
 
     private AllianceListService service;
 
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(NOW.toInstant(), ZoneId.of("Asia/Seoul"));
-        service = new AllianceListService(reader, alliances, matches, clock);
+        service = new AllianceListService(reader, alliances, matches, clock, redis);
     }
 
     @Test
@@ -189,10 +196,10 @@ class AllianceListServiceTest {
     @Test
     @DisplayName("대결 상세 조회 시 첫 번째 연합에 접근할 수 있으면 두 번째 연합은 검사하지 않는다")
     void match_firstAllianceAllowedShortCircuits() {
-        AllianceMatch match = matching(AllianceMatchStatus.IN_PROGRESS);
+        AllianceMatch match = matching(AllianceMatchStatus.REQUESTED);
         when(reader.canRead(ALLIANCE_ID, SCHOOL_ID, NOW, false)).thenReturn(true);
 
-        assertThat(service.match(MATCH_ID, SCHOOL_ID)).isSameAs(match);
+        assertThat(service.match(MATCH_ID, SCHOOL_ID)).isEqualTo(new AllianceMatchResponse(match));
         verify(reader).canRead(ALLIANCE_ID, SCHOOL_ID, NOW, false);
         verify(reader, never()).canRead(eq(OTHER_ALLIANCE_ID), any(), any(), anyBoolean());
     }
@@ -205,7 +212,7 @@ class AllianceListServiceTest {
         doReturn(false).when(reader).canRead(ALLIANCE_ID, SCHOOL_ID, NOW, false);
         doReturn(true).when(reader).canRead(OTHER_ALLIANCE_ID, SCHOOL_ID, NOW, false);
 
-        assertThat(service.match(MATCH_ID, SCHOOL_ID)).isSameAs(match);
+        assertThat(service.match(MATCH_ID, SCHOOL_ID)).isEqualTo(new AllianceMatchResponse(match));
         verify(reader).canRead(ALLIANCE_ID, SCHOOL_ID, NOW, false);
         verify(reader).canRead(OTHER_ALLIANCE_ID, SCHOOL_ID, NOW, false);
     }
@@ -229,8 +236,61 @@ class AllianceListServiceTest {
         AllianceMatch match = matching(AllianceMatchStatus.FINISHED);
         when(reader.canRead(ALLIANCE_ID, SCHOOL_ID, NOW, true)).thenReturn(true);
 
-        assertThat(service.match(MATCH_ID, SCHOOL_ID)).isSameAs(match);
+        assertThat(service.match(MATCH_ID, SCHOOL_ID)).isEqualTo(new AllianceMatchResponse(match));
         verify(reader).canRead(ALLIANCE_ID, SCHOOL_ID, NOW, true);
+    }
+
+    @Test
+    void match_inProgressUsesRedisScoresWithoutChangingEntity() {
+        AllianceMatch match = liveMatch(Map.of("A", "120", "B", "75"));
+        when(match.getAScore()).thenReturn(10L);
+        when(match.getBScore()).thenReturn(20L);
+
+        AllianceMatchResponse response = service.match(MATCH_ID, SCHOOL_ID);
+
+        assertThat(response.aScore()).isEqualTo(120L);
+        assertThat(response.bScore()).isEqualTo(75L);
+        assertThat(match.getAScore()).isEqualTo(10L);
+        assertThat(match.getBScore()).isEqualTo(20L);
+        verify(hashes).entries(RedisKey.MATCH_SCORE.of(MATCH_ID));
+    }
+
+    @Test
+    void match_inProgressMissingHashUsesDatabase() {
+        AllianceMatch match = liveMatch(Map.of());
+        when(match.getAScore()).thenReturn(10L);
+        when(match.getBScore()).thenReturn(20L);
+        AllianceMatchResponse response = service.match(MATCH_ID, SCHOOL_ID);
+        assertThat(response.aScore()).isEqualTo(10L);
+        assertThat(response.bScore()).isEqualTo(20L);
+    }
+
+    @Test
+    void match_inProgressMissingFieldUsesZero() {
+        liveMatch(Map.of("B", "75"));
+        AllianceMatchResponse response = service.match(MATCH_ID, SCHOOL_ID);
+        assertThat(response.aScore()).isZero();
+        assertThat(response.bScore()).isEqualTo(75L);
+    }
+
+    @Test
+    void match_finishedUsesDatabaseWithoutReadingRedis() {
+        AllianceMatch match = matching(AllianceMatchStatus.FINISHED);
+        when(reader.canRead(ALLIANCE_ID, SCHOOL_ID, NOW, true)).thenReturn(true);
+        when(match.getAScore()).thenReturn(10L);
+        when(match.getBScore()).thenReturn(20L);
+        AllianceMatchResponse response = service.match(MATCH_ID, SCHOOL_ID);
+        assertThat(response.aScore()).isEqualTo(10L);
+        assertThat(response.bScore()).isEqualTo(20L);
+        verifyNoInteractions(redis);
+    }
+
+    private AllianceMatch liveMatch(Map<Object, Object> scores) {
+        AllianceMatch match = matching(AllianceMatchStatus.IN_PROGRESS);
+        when(reader.canRead(ALLIANCE_ID, SCHOOL_ID, NOW, false)).thenReturn(true);
+        when(redis.opsForHash()).thenReturn(hashes);
+        when(hashes.entries(RedisKey.MATCH_SCORE.of(MATCH_ID))).thenReturn(scores);
+        return match;
     }
 
     private AllianceMatch matching(AllianceMatchStatus status) {
