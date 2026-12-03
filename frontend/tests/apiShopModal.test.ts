@@ -32,6 +32,8 @@ const profile = { id: 30, nickname: '학생', email: 'test@example.test', role: 
   university: { id: 8, name: '한양대학교', logoUrl: null }, department: { id: 1, name: '공학과' },
   clicker: { level: 1, clickPower: 1, nextLevelRequiredScore: 10 }, totalContribScore: 1000, totalAttackScore: 0, creditBalance: 1100 };
 const item = { id: 711, name: '아메리카노', content: '효과', type: 'MULTIPLIER', payType: 'CONTRIBUTION', price: 250, durationSeconds: 60 };
+// 크레딧 상품 (V24 시드와 같은 이름·가격)
+const schoolLogo = { id: 712, name: '학교 로고 변경권', content: '우리 학교 로고 변경', type: 'LOGO_UNIVERSITY', payType: 'CREDIT', price: 10000, durationSeconds: null };
 // 내 결제 내역 (서버가 생성 시각 최신순으로 준다). 결제수단은 DONE·CANCELED일 때만 있다
 const payments = [
   { orderId: 'b6f1e2d3-8a7c-4b5e-9f0a-1c2d3e4f5a6b', orderName: '크레딧 5,000', amount: 5000, status: 'DONE', method: '카드', createdAt: '2026-12-02T22:00:00+09:00' },
@@ -60,7 +62,7 @@ function mount(wideQuery?: EventTarget & { matches: boolean }, buy?: () => Promi
       '/map/universities': [{ rank: 1, universityId: 5, name: '서울대학교', logoUrl: null, totalScore: 100, libraries: [] }],
       '/universities/5': { id: 5, name: '서울대학교', logoUrl: null, totalScore: 100, rank: 1, rankChange: 0,
         memberCount: 1, topDepartments: [], topContributors: [], isMyUniversity: false, isMyAlly: false },
-      '/clickers': [], '/items/me/active': null, '/items': [item], '/alliances/me': null, '/rankings/universities': { items: [], myUniversity: null, hasNext: false, page: 0, size: 20, totalCount: 0 },
+      '/clickers': [], '/items/me/active': null, '/items': [item, schoolLogo], '/alliances/me': null, '/rankings/universities': { items: [], myUniversity: null, hasNext: false, page: 0, size: 20, totalCount: 0 },
       '/payments/me': { items: paymentList.slice(page * 20, page * 20 + 20), page, size: 20, totalCount: paymentList.length,
         hasNext: (page + 1) * 20 < paymentList.length },
       '/credits/me/history': { items: creditList.slice(page * 20, page * 20 + 20), page, size: 20, totalCount: creditList.length,
@@ -348,4 +350,21 @@ test('크레딧 내역이 20건을 넘으면 다음 페이지로 나머지를 �
   });
   fireEvent.click(screen.getByRole('button', { name: '이전 페이지' }));
   await waitFor(() => assert.equal(within(screen.getByRole('list', { name: '크레딧 내역' })).getAllByRole('listitem').length, 20));
+});
+
+test('크레딧이 모자라 서버가 로고 구매를 거절하면 부족하다고 알리고 크레딧 충전 화면으로 보낼 수 있다', async () => {
+  // given: 보유 크레딧 1,100인 회원이 학교 로고 변경권(10,000)을 산다. 서버는 조건부 차감이 0행이라 400 ITEM_NOT_ENOUGH_CREDIT로 답한다
+  mount(undefined, async () => Response.json({ code: 'ITEM_NOT_ENOUGH_CREDIT', message: '아이템 구매에 필요한 크레딧이 부족합니다.', data: null }, { status: 400 }));
+  fireEvent.click(screen.getByRole('navigation', { name: '주요 메뉴' }).querySelector('button')!);
+  const shop = await screen.findByRole('dialog', { name: '캠퍼스 잡화점' });
+  fireEvent.click(await within(shop).findByRole('button', { name: '학교 로고 변경권 구매 선택' }));
+  const dialog = screen.getByRole('dialog', { name: '구매 확인 · 학교 로고 변경권' });
+  fireEvent.change(within(dialog).getByLabelText('로고 이미지'), { target: { files: [new File([new Uint8Array([1])], 'school.png', { type: 'image/png' })] } });
+  fireEvent.click(within(dialog).getByRole('button', { name: '10,000 크레딧으로 구매' }));
+
+  // when: 프론트는 잔액을 미리 검사하지 않고, 서버의 거절을 받아 충전으로 안내한다 (명세 4-10)
+  fireEvent.click(await within(dialog).findByRole('button', { name: '크레딧 충전' }));
+
+  // then
+  assert.ok(await screen.findByRole('heading', { name: '크레딧 충전', level: 1 }));
 });

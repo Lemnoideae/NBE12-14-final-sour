@@ -25,6 +25,11 @@ const { createApiClient } = await import('../src/api/client');
 const { createQueryClient } = await import('../src/api/queryClient');
 const { getItems, getActiveItemEffect, purchaseItem, itemKeys, effectSecondsLeft } = await import('../src/api/items');
 const { userKeys } = await import('../src/api/users');
+const { universityKeys } = await import('../src/api/universities');
+const { mapKeys } = await import('../src/api/map');
+const { rankingKeys } = await import('../src/api/rankings');
+const { allianceKeys } = await import('../src/api/alliances');
+const { guestbookKeys } = await import('../src/api/guestbooks');
 const { MockGameProvider, useMockGame } = await import('../src/hooks/useMockGame');
 const { useApiCampusClicks } = await import('../src/hooks/useCampusClicks');
 const { useApiClickerController, ClickerProvider } = await import('../src/hooks/useClicker');
@@ -350,6 +355,29 @@ test('공개 목록·인증 활성 효과·본문 없는 201 구매 DTO를 그�
   ]);
 });
 
+test('로고 상품은 고른 이미지를 multipart의 logoImage 파트로 멱등 키와 함께 보내고 201 영수증을 그대로 돌려준다', async () => {
+  // given: 개인 로고 변경권(400 크레딧)과 회원이 고른 PNG 이미지
+  const logo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'my-logo.png', { type: 'image/png' });
+  const receipt = { userItemId: 100, item: { id: 802, name: '서버 로고', payType: 'CREDIT' }, price: 400, expiredAt: null, myContribScore: 10, myCreditBalance: 800 };
+  const sent: Array<{ path: string; key: string | null; body: unknown }> = [];
+  const client = createApiClient({ fetch: (async (input, init) => {
+    sent.push({ path: String(input), key: new Headers(init?.headers).get('Idempotency-Key'), body: init?.body });
+    return ok(receipt, 201);
+  }) as typeof fetch }); client.session.signIn('member');
+
+  // when
+  const result = await purchaseItem(client, 802, 'logo-key', undefined, logo);
+
+  // then: 백엔드(ItemController)는 로고 아이템만 @RequestPart("logoImage")로 이미지를 받는다
+  assert.deepEqual(result, receipt);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].path, '/api/v1/items/802/purchase');
+  assert.equal(sent[0].key, 'logo-key');
+  assert.ok(sent[0].body instanceof FormData, 'multipart 본문');
+  const part = (sent[0].body as FormData).get('logoImage');
+  assert.ok(part instanceof Blob && (part as File).name === 'my-logo.png' && part.type === 'image/png');
+});
+
 test('별도 구매 시도마다 UUID 멱등 키를 전송한다', async () => {
   const f = mount({ buy: async () => fail(400, 'ITEM_NOT_ENOUGH_SCORE') });
   await ready();
@@ -374,16 +402,183 @@ test('중복 구매 409는 성공으로 표시하지 않고 서버 조회로 확
   assert.equal(f.buys().length, 1);
 });
 
-test('서버 가격·이름·기간만 표시하고 크레딧 상품은 비활성이며 null은 활성 효과 없음이다', async () => {
+test('서버 가격·이름·기간만 표시하고 크레딧 상품은 크레딧 가격으로 구매 창을 열며 null은 활성 효과 없음이다', async () => {
   const f = mount(); await ready();
   assert.ok(screen.getByText('지속 60초')); assert.ok(screen.getByText('활성 효과 없음'));
-  assert.equal(screen.getByRole('button', { name: '서버 로고 구매 준비 중' }).hasAttribute('disabled'), true);
-  assert.ok(screen.getByText('400 크레딧')); assert.ok(screen.getByText('결제 준비 중'));
+  assert.equal(screen.getByRole('button', { name: '서버 로고 구매 선택' }).hasAttribute('disabled'), false);
+  assert.ok(screen.getByText('400 크레딧')); assertAbsent(screen.queryByText('결제 준비 중'));
   assertAbsent(screen.getByRole('button', { name: '서버 커피 구매 선택' }).querySelector('h1,h2,h3,h4,h5,h6,p,div,section,article'), '상품 버튼 내부는 span 등 phrasing content로 구성하세요.');
+  // 로고는 이미지를 보내야 사므로 이미지 없이는 구매 요청을 보내지 않는다
   await act(async () => latest.purchase(CREDIT.id)); assert.equal(f.buys().length, 0);
   const dialog = confirm(); assert.match(dialog.textContent ?? '', /비용 70점.*구매 후 10점/);
   assert.doesNotMatch(dialog.textContent ?? '', /120점|2배/); assert.equal(f.buys().length, 0);
   fireEvent(dialog, new dom.window.Event('close')); assertAbsent(screen.queryByRole('dialog'));
+  // 크레딧 상품도 같은 구매 창을 쓰고, 크레딧 가격을 보여 준다. 효과가 아니라서 효과 교체 안내는 없다
+  fireEvent.click(screen.getByRole('button', { name: '서버 로고 구매 선택' }));
+  const logoDialog = screen.getByRole('dialog', { name: '구매 확인 · 서버 로고' });
+  assert.match(logoDialog.textContent ?? '', /비용 400 크레딧/);
+  assert.doesNotMatch(logoDialog.textContent ?? '', /기존 효과는 교체/);
+  assert.equal(f.buys().length, 0);
+});
+
+test('로고 상품은 이미지를 골라 구매하면 이미지를 보내고, 구매 완료를 알리고, 보유 크레딧을 응답 값으로 바꾼다', async () => {
+  // given: 보유 크레딧 1,000인 회원이 개인 로고 변경권(400)을 산다. 서버는 차감 후 잔액 600을 준다
+  const logo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'my-logo.png', { type: 'image/png' });
+  const f: ReturnType<typeof mount> = mount({ profile: { ...ME, creditBalance: 1000 },
+    buy: async () => {
+      f.setProfile({ ...ME, creditBalance: 600 });
+      return ok({ userItemId: 992, item: { id: CREDIT.id, name: CREDIT.name, payType: 'CREDIT' }, price: 400, expiredAt: null,
+        myContribScore: ME.totalContribScore, myCreditBalance: 600 }, 201);
+    } });
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: '서버 로고 구매 선택' }));
+  const dialog = screen.getByRole('dialog', { name: '구매 확인 · 서버 로고' });
+  fireEvent.change(within(dialog).getByLabelText('로고 이미지'), { target: { files: [logo] } });
+
+  // when
+  fireEvent.click(within(dialog).getByRole('button', { name: '400 크레딧으로 구매' }));
+
+  // then: 상점 헤더의 보유 크레딧은 내 정보(/users/me)를 쓰므로 응답의 차감 후 잔액으로 바꾼다
+  assert.ok(await screen.findByText('서버 로고 구매 완료. 로고를 바꿨습니다.'));
+  assert.equal(f.buys().length, 1);
+  assert.equal((f.buys()[0].body as FormData).get('logoImage'), logo);
+  assertAbsent(screen.queryByRole('dialog'));
+  assert.equal(f.queryClient.getQueryData<MyInfo>(userKeys.me)?.creditBalance, 600);
+});
+
+test('로고 이미지를 고르면 구매하기 전에 그 이미지를 미리 보여 준다', async () => {
+  // given: 개인 로고 변경권 구매 창을 열었다
+  const logo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'my-logo.png', { type: 'image/png' });
+  const f = mount({ profile: { ...ME, creditBalance: 1000 } });
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: '서버 로고 구매 선택' }));
+  const dialog = screen.getByRole('dialog', { name: '구매 확인 · 서버 로고' });
+
+  // when
+  fireEvent.change(within(dialog).getByLabelText('로고 이미지'), { target: { files: [logo] } });
+
+  // then: 서버에 보내지 않고 브라우저가 만든 임시 주소(blob:)로 보여 준다. 로고는 덮어쓰기라 잘못 고르면 다시 사야 한다
+  const preview = within(dialog).getByRole('img', { name: '고른 로고 미리보기' });
+  assert.match(preview.getAttribute('src') ?? '', /^blob:/);
+  assert.equal(f.buys().length, 0);
+});
+
+test('로고 이미지가 서버 검사에 걸리면 구매 창에 서버 문구를 보여 주고 충전 안내는 하지 않는다', async () => {
+  // given: 5MB가 넘는 이미지를 골랐다. 서버(LogoImageValidator)는 400 ITEM_LOGO_IMAGE_TOO_LARGE로 거절한다
+  const logo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'huge.png', { type: 'image/png' });
+  mount({ profile: { ...ME, creditBalance: 1000 },
+    buy: async () => new Response(JSON.stringify({ code: 'ITEM_LOGO_IMAGE_TOO_LARGE', message: '로고 이미지는 5MB 이하만 올릴 수 있습니다.', data: null }), { status: 400 }) });
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: '서버 로고 구매 선택' }));
+  const dialog = screen.getByRole('dialog', { name: '구매 확인 · 서버 로고' });
+  fireEvent.change(within(dialog).getByLabelText('로고 이미지'), { target: { files: [logo] } });
+
+  // when
+  fireEvent.click(within(dialog).getByRole('button', { name: '400 크레딧으로 구매' }));
+
+  // then: 다른 이미지를 골라 다시 살 수 있도록 창을 닫지 않는다
+  const alert = await within(dialog).findByRole('alert');
+  assert.equal(alert.textContent, '로고 이미지는 5MB 이하만 올릴 수 있습니다.');
+  assertAbsent(within(dialog).queryByRole('button', { name: '크레딧 충전' }));
+});
+
+test('학교 로고를 사면 학교 로고가 보이는 데이터(내 정보·학교·지도·순위·연합)만 다시 불러온다', async () => {
+  // given: 보유 크레딧 12,000인 회원이 학교 로고 변경권(10,000)을 산다. 서버는 학교 로고를 바꾸고 차감 후 잔액 2,000을 준다
+  const SCHOOL_LOGO: ShopItem = { id: 803, name: '학교 로고 변경권', content: '우리 학교 로고 변경', type: 'LOGO_UNIVERSITY', payType: 'CREDIT', price: 10000, durationSeconds: null };
+  const logo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'school.png', { type: 'image/png' });
+  const after = { ...ME, creditBalance: 2000, university: { ...ME.university, logoUrl: 'https://cdn.example.test/custom-logo/10/school.png' } };
+  const f: ReturnType<typeof mount> = mount({ profile: { ...ME, creditBalance: 12000 }, catalog: async () => ok([COFFEE, SCHOOL_LOGO]),
+    buy: async () => {
+      f.setProfile(after);
+      return ok({ userItemId: 993, item: { id: SCHOOL_LOGO.id, name: SCHOOL_LOGO.name, payType: 'CREDIT' }, price: 10000, expiredAt: null,
+        myContribScore: ME.totalContribScore, myCreditBalance: 2000 }, 201);
+    } });
+  await ready();
+  // 구매 전에 받아 둔 데이터 (모양은 각 API 응답과 같게, 로고는 아직 없음)
+  const page = { items: [], hasNext: false, page: 0, size: 20, totalCount: 0 };
+  const cached: Array<[readonly unknown[], unknown]> = [
+    [universityKeys.detail(ME.university.id, ME.id), { id: ME.university.id, name: ME.university.name, logoUrl: null, totalScore: 100, rank: 1, rankChange: 0,
+      memberCount: 1, topDepartments: [], topContributors: [], isMyUniversity: true, isMyAlly: false }],
+    [mapKeys.universities, []],
+    [rankingKeys.list('school', null, ME.id), { ...page, myUniversity: null }],
+    [allianceKeys.lists(ME.id), { items: [] }],
+  ];
+  const shown = cached.map(([key]) => key);
+  const unrelated = guestbookKeys.list(ME.university.id, ME.id);
+  for (const [key, data] of cached) f.queryClient.setQueryData(key, data);
+  f.queryClient.setQueryData(unrelated, page);
+  fireEvent.click(screen.getByRole('button', { name: '학교 로고 변경권 구매 선택' }));
+  const dialog = screen.getByRole('dialog', { name: '구매 확인 · 학교 로고 변경권' });
+  fireEvent.change(within(dialog).getByLabelText('로고 이미지'), { target: { files: [logo] } });
+
+  // when
+  fireEvent.click(within(dialog).getByRole('button', { name: '10,000 크레딧으로 구매' }));
+
+  // then: 학교 로고가 보이는 화면만 새 로고를 받고, 상관없는 방명록은 그대로 둔다
+  await screen.findByText('학교 로고 변경권 구매 완료. 로고를 바꿨습니다.');
+  for (const key of shown) assert.equal(f.queryClient.getQueryState(key)?.isInvalidated, true, JSON.stringify(key));
+  assert.equal(f.queryClient.getQueryState(unrelated)?.isInvalidated, false);
+  await waitFor(() => {
+    const bought = f.calls.findIndex((call) => call.path.endsWith('/purchase'));
+    assert.ok(f.calls.slice(bought + 1).some((call) => call.path.endsWith('/users/me')));
+  });
+});
+
+test('학과 로고를 사면 학과 로고가 보이는 순위 데이터만 다시 불러온다', async () => {
+  // given: 보유 크레딧 6,000인 회원이 학과 로고 변경권(5,000)을 산다
+  const DEPT_LOGO: ShopItem = { id: 804, name: '학과 로고 변경권', content: '우리 학과 로고 변경', type: 'LOGO_DEPARTMENT', payType: 'CREDIT', price: 5000, durationSeconds: null };
+  const logo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'dept.png', { type: 'image/png' });
+  const f = mount({ profile: { ...ME, creditBalance: 6000 }, catalog: async () => ok([COFFEE, DEPT_LOGO]),
+    buy: async () => ok({ userItemId: 994, item: { id: DEPT_LOGO.id, name: DEPT_LOGO.name, payType: 'CREDIT' }, price: 5000, expiredAt: null,
+      myContribScore: ME.totalContribScore, myCreditBalance: 1000 }, 201) });
+  await ready();
+  const page = { items: [], hasNext: false, page: 0, size: 20, totalCount: 0 };
+  const deptRanking = rankingKeys.list('dept', ME.university.id, ME.id);
+  const schoolDetail = universityKeys.detail(ME.university.id, ME.id);
+  f.queryClient.setQueryData(deptRanking, { ...page, myDepartment: null });
+  f.queryClient.setQueryData(schoolDetail, { id: ME.university.id, name: ME.university.name, logoUrl: null, totalScore: 100, rank: 1, rankChange: 0,
+    memberCount: 1, topDepartments: [], topContributors: [], isMyUniversity: true, isMyAlly: false });
+  fireEvent.click(screen.getByRole('button', { name: '학과 로고 변경권 구매 선택' }));
+  const dialog = screen.getByRole('dialog', { name: '구매 확인 · 학과 로고 변경권' });
+  fireEvent.change(within(dialog).getByLabelText('로고 이미지'), { target: { files: [logo] } });
+
+  // when
+  fireEvent.click(within(dialog).getByRole('button', { name: '5,000 크레딧으로 구매' }));
+
+  // then: 학과 로고는 학과 순위에만 보이므로 학교 데이터는 다시 불러오지 않는다
+  await screen.findByText('학과 로고 변경권 구매 완료. 로고를 바꿨습니다.');
+  assert.equal(f.queryClient.getQueryState(deptRanking)?.isInvalidated, true);
+  assert.equal(f.queryClient.getQueryState(schoolDetail)?.isInvalidated, false);
+});
+
+test('개인 로고를 사면 내 정보와 개인 순위 데이터만 다시 불러온다', async () => {
+  // given: 보유 크레딧 1,000인 회원이 개인 로고 변경권(400)을 산다. 서버는 프로필 이미지를 바꾸고 차감 후 잔액 600을 준다
+  const logo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'me.png', { type: 'image/png' });
+  const f: ReturnType<typeof mount> = mount({ profile: { ...ME, creditBalance: 1000 },
+    buy: async () => {
+      f.setProfile({ ...ME, creditBalance: 600, profileImageUrl: 'https://cdn.example.test/custom-logo/10/me.png' });
+      return ok({ userItemId: 995, item: { id: CREDIT.id, name: CREDIT.name, payType: 'CREDIT' }, price: 400, expiredAt: null,
+        myContribScore: ME.totalContribScore, myCreditBalance: 600 }, 201);
+    } });
+  await ready();
+  const page = { items: [], hasNext: false, page: 0, size: 20, totalCount: 0 };
+  const personalRanking = rankingKeys.list('personal', ME.university.id, ME.id);
+  const schoolDetail = universityKeys.detail(ME.university.id, ME.id);
+  f.queryClient.setQueryData(personalRanking, { ...page, me: null });
+  f.queryClient.setQueryData(schoolDetail, { id: ME.university.id, name: ME.university.name, logoUrl: null, totalScore: 100, rank: 1, rankChange: 0,
+    memberCount: 1, topDepartments: [], topContributors: [], isMyUniversity: true, isMyAlly: false });
+  fireEvent.click(screen.getByRole('button', { name: '서버 로고 구매 선택' }));
+  const dialog = screen.getByRole('dialog', { name: '구매 확인 · 서버 로고' });
+  fireEvent.change(within(dialog).getByLabelText('로고 이미지'), { target: { files: [logo] } });
+
+  // when
+  fireEvent.click(within(dialog).getByRole('button', { name: '400 크레딧으로 구매' }));
+
+  // then: 개인 로고는 내 정보(profileImageUrl)와 개인 순위에 보인다
+  await screen.findByText('서버 로고 구매 완료. 로고를 바꿨습니다.');
+  assert.equal(f.queryClient.getQueryState(personalRanking)?.isInvalidated, true);
+  assert.equal(f.queryClient.getQueryState(schoolDetail)?.isInvalidated, false);
+  await waitFor(() => assert.equal(f.queryClient.getQueryData<MyInfo>(userKeys.me)?.profileImageUrl, 'https://cdn.example.test/custom-logo/10/me.png'));
 });
 
 for (const state of ['empty', 'failure'] as const) {

@@ -36,6 +36,8 @@ export function CreditHistoryScreenPhone({ onBack }: { onBack: () => void }) {
               {history.data.items.map((row) => <CreditRow key={row.creditHistoryId} row={row} />)}
             </ol>}
         </>}
+        {/* 확인 중(IN_PROGRESS)인 결제는 아직 충전 전이라 이 내역에 없다. 결제 상태는 내 정보의 결제 내역에서 본다 */}
+        <p className="text-[11px] text-[#8b5327] mt-3">충전한 크레딧이 안 보이면 내 정보 → 결제 내역에서 결제 상태를 확인하세요.</p>
       </section>
       <nav aria-label="크레딧 내역 페이지" className="shrink-0 p-3 border-t-2 border-[#261608] bg-[#faecc7] flex justify-between gap-3 font-pixel">
         <button type="button" className={BUTTON} onClick={() => setPage(page - 1)} disabled={page === 0 || history.isFetching}>이전 페이지</button>

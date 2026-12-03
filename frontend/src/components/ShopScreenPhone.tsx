@@ -54,7 +54,7 @@ export function ShopScreenPhone(props: ShopScreenPhoneProps) {
         </div>
       </header>
       <div className="dither-wood bg-[#6e3d16] p-2.5">
-        <ApiItemShop shop={shop} onConfirmationChange={props.onConfirmationChange} />
+        <ApiItemShop shop={shop} onConfirmationChange={props.onConfirmationChange} onOpenCreditCharge={props.onOpenCreditCharge} />
       </div>
     </ShopFrame>
   );
