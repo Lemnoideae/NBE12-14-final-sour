@@ -125,7 +125,7 @@ public interface AllianceListApiDocs {
 
     @Operation(
             summary = "연합 대결 상세 조회",
-            description = "대결 양쪽 연합의 소속 학교 회원이 조회할 수 있다. 종료된 대결은 과거 소속 학교에도 허용된다. 로그인이 필요하다.")
+            description = "대결 양쪽 연합의 소속 학교 회원이 조회할 수 있다. 진행 중에는 Redis에 점수가 있으면 실시간 점수를 반환한다. 종료된 대결은 과거 소속 학교에도 허용된다. 로그인이 필요하다.")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
                     description = "성공"),

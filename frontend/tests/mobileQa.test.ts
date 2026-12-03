@@ -105,6 +105,10 @@ test('M6: 방명록 표지판은 캠퍼스 득점과 분리된 키보드 접근 
   assert.equal(trigger.tabIndex, 0);
   trigger.focus();
   const before = game.state;
+  const touch = new dom.window.Event('pointerdown', { bubbles: true });
+  Object.defineProperties(touch, { pointerType: { value: 'touch' }, pointerId: { value: 1 } });
+  fireEvent(trigger, touch);
+  assert.deepEqual(game.state, before, '표지판 터치 시작은 캠퍼스 클릭이 아니다');
   fireEvent.keyDown(trigger, { key: 'Enter' });
   fireEvent.keyUp(trigger, { key: 'Enter' });
   fireEvent.click(trigger); // jsdom does not synthesize a native button's keyboard click.
