@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { ANONYMOUS, loadTossPayments, type TossPaymentsWidgets } from '@tosspayments/tosspayments-sdk';
 import { ChevronLeft } from 'lucide-react';
@@ -25,6 +25,10 @@ export function CreditChargeScreenPhone({ onBack, onGoToLogin, tossClientKey = r
     // 결제창 취소(USER_CANCEL). PC 결제창은 failUrl로 가지 않으므로 여기서 실패를 기록하고 주문을 비운다.
     // 실패로 닫힌 주문은 결제 승인이 409로 막히므로, 금액을 다시 골라 새 주문으로 결제하게 한다
     const [canceled, setCanceled] = useState<string | null>(null);
+    // 충전한 크레딧은 환불되지 않는다. 동의해야 금액 버튼(= 주문 생성)을 누를 수 있다
+    const [agreed, setAgreed] = useState(false);
+    const policyTitleId = useId();
+    const policyBodyId = useId();
     const fail = useMutation({ mutationFn: ({ orderId, message }: { orderId: string; message: string }) =>
         recordPaymentFail(client, { orderId, code: 'USER_CANCEL', message }) });
     const cancel = (orderId: string, message: string) => {
@@ -46,10 +50,26 @@ export function CreditChargeScreenPhone({ onBack, onGoToLogin, tossClientKey = r
                         <p className="text-xs mb-3">충전할 금액을 고르세요. 1원 = 1크레딧</p>
                         <div className="grid grid-cols-3 gap-2">
                             {CHARGE_AMOUNTS.map((amount) => (
-                                <button key={amount} type="button" className={BUTTON} disabled={order.isPending}
+                                <button key={amount} type="button" className={BUTTON} disabled={!agreed || order.isPending}
                                     onClick={() => { setCanceled(null); order.mutate(amount); }}>{amount.toLocaleString('ko-KR')}원</button>
                             ))}
                         </div>
+                        <section aria-labelledby={policyTitleId} className="mt-4 bg-[#fdf5df] border-2 border-[#261608] p-3">
+                            <h2 id={policyTitleId} className="text-xs font-black mb-2">크레딧 환불 정책</h2>
+                            <ol id={policyBodyId} className="list-decimal pl-4 space-y-1 text-[11px] leading-relaxed text-[#6e3d16]">
+                                <li>크레딧은 결제 승인이 완료되면 바로 계정에 충전되며, 1원당 1크레딧입니다.</li>
+                                <li>크레딧은 상점의 크레딧 상품 구매에만 사용할 수 있습니다.</li>
+                                <li>충전한 크레딧은 디지털 재화의 특성상 사용 여부와 관계없이 환불·결제 취소가 불가능하며, 현금으로 바꾸거나 다른 계정으로 옮길 수 없습니다.</li>
+                                <li>크레딧으로 구매한 상품은 구매를 취소하거나 크레딧으로 돌려받을 수 없습니다.</li>
+                                <li>회원 탈퇴 시 남은 크레딧은 사용할 수 없으며 환불되지 않습니다.</li>
+                                <li>결제가 취소되거나 실패하면 크레딧이 충전되지 않습니다. 결제했는데 크레딧이 보이지 않으면 내 정보 → 결제 내역에서 결제 상태를 확인해 주세요.</li>
+                            </ol>
+                        </section>
+                        <label className="flex items-start gap-2 text-xs mt-3 cursor-pointer">
+                            <input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} aria-describedby={policyBodyId}
+                                className="mt-0.5 w-4 h-4 shrink-0 accent-[#8b5327] cursor-pointer" />
+                            <span><strong>[필수]</strong> 위 크레딧 환불 정책을 확인했으며 이에 동의합니다.</span>
+                        </label>
                         {canceled !== null && <p role="alert" className="text-xs mt-3 text-[#7f1d1d]">결제가 완료되지 않아 크레딧이 충전되지 않았습니다. {canceled}</p>}
                         {order.isError && <p role="alert" className="text-xs mt-3 text-[#7f1d1d]">주문을 만들지 못했습니다. {errorMessage(order.error)}</p>}
                         {order.data && <p role="status" className="text-xs mt-3">{order.data.orderName} · {order.data.amount.toLocaleString('ko-KR')}원</p>}

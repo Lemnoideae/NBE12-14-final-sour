@@ -421,6 +421,21 @@ test('서버 가격·이름·기간만 표시하고 크레딧 상품은 크레�
   assert.equal(f.buys().length, 0);
 });
 
+test('로고 변경권 선반 칸은 공용 상자 아이콘 대신 그 유형의 픽셀 그림을 보여 준다', async () => {
+  // given
+  const schoolLogo: ShopItem = { id: 805, name: '학교 로고 변경권', content: '우리 학교 로고 변경', type: 'LOGO_UNIVERSITY', payType: 'CREDIT', price: 10000, durationSeconds: null };
+  mount({ catalog: async () => ok([COFFEE, schoolLogo]) }); await ready();
+
+  // when
+  const card = await screen.findByRole('button', { name: '학교 로고 변경권 구매 선택' });
+
+  // then
+  const image = card.querySelector('img[alt=""]');
+  assert.ok(image); assert.match(image.getAttribute('src') ?? '', /logo-university\.svg$/);
+  assert.equal(image.getAttribute('width'), '24'); assert.equal(image.getAttribute('height'), '24');
+  assertAbsent(card.querySelector('svg'));
+});
+
 test('로고 상품은 이미지를 골라 구매하면 이미지를 보내고, 구매 완료를 알리고, 보유 크레딧을 응답 값으로 바꾼다', async () => {
   // given: 보유 크레딧 1,000인 회원이 개인 로고 변경권(400)을 산다. 서버는 차감 후 잔액 600을 준다
   const logo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'my-logo.png', { type: 'image/png' });

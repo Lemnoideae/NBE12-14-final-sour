@@ -78,16 +78,55 @@ function mount(respond: (path: string) => Response,
   return calls;
 }
 
+// 충전 화면의 환불 불가 동의 체크박스 이름
+const AGREEMENT = '[필수] 위 크레딧 환불 정책을 확인했으며 이에 동의합니다.';
+
+// 환불 불가에 동의하고 금액 버튼을 눌러 그 금액으로 주문을 만든다
+function chooseAmount(label: string) {
+  const agreement = screen.getByRole('checkbox', { name: AGREEMENT }) as HTMLInputElement;
+  if (!agreement.checked) fireEvent.click(agreement);
+  fireEvent.click(screen.getByRole('button', { name: label }));
+}
+
 test('충전 금액을 고르면 그 금액으로 주문을 만들고 서버가 준 주문 이름과 금액을 보여 준다', async () => {
   // given: 서버는 5,000원 주문을 만들어 201로 응답한다
   const calls = mount(() => ok({ orderId: ORDER_ID, orderName: '크레딧 5,000', amount: 5000 }, 201));
 
   // when
-  fireEvent.click(screen.getByRole('button', { name: '5,000원' }));
+  chooseAmount('5,000원');
 
   // then
   await screen.findByText('크레딧 5,000 · 5,000원');
   assert.deepEqual(calls, [{ path: '/api/v1/payments', method: 'POST', body: JSON.stringify({ amount: 5000 }) }]);
+});
+
+test('환불 불가에 동의하지 않고 금액을 누르면 주문을 만들지 않는다', async () => {
+  // given: 서버는 주문을 만들 수 있지만 사용자는 아직 동의 체크박스를 누르지 않았다
+  const calls = mount(() => ok({ orderId: ORDER_ID, orderName: '크레딧 5,000', amount: 5000 }, 201));
+
+  // when
+  fireEvent.click(screen.getByRole('button', { name: '5,000원' }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  // then
+  for (const label of ['2,500원', '5,000원', '10,000원']) assert.equal((screen.getByRole('button', { name: label }) as HTMLButtonElement).disabled, true, label);
+  assert.equal((screen.getByRole('checkbox', { name: AGREEMENT }) as HTMLInputElement).checked, false);
+  assert.deepEqual(calls, []);
+});
+
+test('충전 화면을 열면 동의 체크박스 위에 크레딧 환불 정책을 보여 주고 체크박스가 그 정책을 설명으로 가리킨다', () => {
+  // given
+  mount(() => ok({ orderId: ORDER_ID, orderName: '크레딧 5,000', amount: 5000 }, 201));
+
+  // when
+  const policy = screen.getByRole('region', { name: '크레딧 환불 정책' });
+  const agreement = screen.getByRole('checkbox', { name: AGREEMENT });
+
+  // then
+  assert.match(policy.textContent ?? '', /환불·결제 취소가 불가능/);
+  const description = document.getElementById(agreement.getAttribute('aria-describedby') ?? '');
+  assert.ok(description && policy.contains(description), '체크박스는 정책 본문을 aria-describedby로 가리켜야 합니다.');
+  assert.ok(policy.compareDocumentPosition(agreement) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, '정책을 먼저 읽고 동의하도록 정책이 체크박스 위에 있어야 합니다.');
 });
 
 test('주문을 만들지 못하면 서버 오류 메시지를 보여 주고 금액을 다시 고를 수 있다', async () => {
@@ -95,7 +134,7 @@ test('주문을 만들지 못하면 서버 오류 메시지를 보여 주고 금
   mount(() => new Response(JSON.stringify({ code: 'COMMON_INTERNAL_ERROR', message: '서버 오류가 발생했습니다.', data: null }), { status: 500 }));
 
   // when
-  fireEvent.click(screen.getByRole('button', { name: '5,000원' }));
+  chooseAmount('5,000원');
 
   // then
   const alert = await screen.findByRole('alert');
@@ -123,7 +162,7 @@ test('주문을 만들면 그 주문 금액으로 결제위젯(결제수단·약
   mount(() => ok({ orderId: ORDER_ID, orderName: '크레딧 5,000', amount: 5000 }, 201));
 
   // when
-  fireEvent.click(screen.getByRole('button', { name: '5,000원' }));
+  chooseAmount('5,000원');
 
   // then: 토스 결제위젯 주문서형 순서 (setAmount → 결제수단 UI → 약관 UI). customerKey는 ANONYMOUS
   await waitFor(() => assert.equal(tossCalls.length, 5));
@@ -139,7 +178,7 @@ test('주문을 만들면 그 주문 금액으로 결제위젯(결제수단·약
 test('결제하기를 누르면 주문 생성 때 받은 주문번호를 failUrl에 담아 그 주문으로 토스 결제 인증을 시작한다', async () => {
   // given: 5,000원 주문을 만들어 결제위젯이 그려진 상태
   mount(() => ok({ orderId: ORDER_ID, orderName: '크레딧 5,000', amount: 5000 }, 201));
-  fireEvent.click(screen.getByRole('button', { name: '5,000원' }));
+  chooseAmount('5,000원');
 
   // when
   fireEvent.click(await screen.findByRole('button', { name: '5,000원 결제하기' }));
@@ -154,7 +193,7 @@ test('결제하기를 누르면 주문 생성 때 받은 주문번호를 failUrl
 test('토스가 결제 요청을 막으면(약관 미동의) 토스 안내를 보여 주고 같은 주문으로 다시 결제할 수 있게 둔다', async () => {
   // given: 5,000원 주문의 결제위젯이 그려졌고, 구매자가 필수 약관 동의를 껐다 (토스가 requestPayment를 이 에러로 실패시킨다)
   const calls = mount(() => ok({ orderId: ORDER_ID, orderName: '크레딧 5,000', amount: 5000 }, 201));
-  fireEvent.click(screen.getByRole('button', { name: '5,000원' }));
+  chooseAmount('5,000원');
   const pay = await screen.findByRole('button', { name: '5,000원 결제하기' });
   Object.assign(globalThis, { __tossRequestError: Object.assign(new Error('필수 약관에 동의해주세요.'), { code: 'NEED_AGREEMENT_WITH_REQUIRED_TERMS' }) });
 
@@ -173,7 +212,7 @@ test('구매자가 토스 결제창을 닫으면(취소) 실패를 기록하고 
   const calls = mount((path) => path.endsWith('/payments/fail')
     ? ok({ orderId: ORDER_ID, status: 'ABORTED' })
     : ok({ orderId: ORDER_ID, orderName: '크레딧 5,000', amount: 5000 }, 201));
-  fireEvent.click(screen.getByRole('button', { name: '5,000원' }));
+  chooseAmount('5,000원');
   const pay = await screen.findByRole('button', { name: '5,000원 결제하기' });
   Object.assign(globalThis, { __tossRequestError: Object.assign(new Error('취소되었습니다.'), { code: 'USER_CANCEL' }) });
 

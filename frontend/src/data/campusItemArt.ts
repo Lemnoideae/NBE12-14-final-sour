@@ -1,4 +1,4 @@
-import type { ShopItem } from '../api/items.ts';
+import type { ItemType, ShopItem } from '../api/items.ts';
 
 const clickers = [
   new URL('../assets/campus-items/clicker-01.svg', import.meta.url).href,
@@ -26,4 +26,15 @@ const drinks = new Map([
 
 export function drinkArt(item: Pick<ShopItem, 'name' | 'type' | 'payType'>): string | undefined {
   return item.type === 'MULTIPLIER' && item.payType === 'CONTRIBUTION' ? drinks.get(item.name) : undefined;
+}
+
+// V24 seeds one credit product per logo type, so the type picks the art even if the name changes.
+const logos = new Map<ItemType, string>([
+  ['LOGO_UNIVERSITY', new URL('../assets/campus-items/logo-university.svg', import.meta.url).href],
+  ['LOGO_DEPARTMENT', new URL('../assets/campus-items/logo-department.svg', import.meta.url).href],
+  ['LOGO_PROFILE', new URL('../assets/campus-items/logo-profile.svg', import.meta.url).href],
+]);
+
+export function logoArt(item: Pick<ShopItem, 'type' | 'payType'>): string | undefined {
+  return item.payType === 'CREDIT' ? logos.get(item.type) : undefined;
 }
