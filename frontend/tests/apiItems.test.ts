@@ -551,6 +551,36 @@ test('학과 로고를 사면 학과 로고가 보이는 순위 데이터만 다
   assert.equal(f.queryClient.getQueryState(schoolDetail)?.isInvalidated, false);
 });
 
+test('개인 로고를 사면 내 정보와 개인 순위 데이터만 다시 불러온다', async () => {
+  // given: 보유 크레딧 1,000인 회원이 개인 로고 변경권(400)을 산다. 서버는 프로필 이미지를 바꾸고 차감 후 잔액 600을 준다
+  const logo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'me.png', { type: 'image/png' });
+  const f: ReturnType<typeof mount> = mount({ profile: { ...ME, creditBalance: 1000 },
+    buy: async () => {
+      f.setProfile({ ...ME, creditBalance: 600, profileImageUrl: 'https://cdn.example.test/custom-logo/10/me.png' });
+      return ok({ userItemId: 995, item: { id: CREDIT.id, name: CREDIT.name, payType: 'CREDIT' }, price: 400, expiredAt: null,
+        myContribScore: ME.totalContribScore, myCreditBalance: 600 }, 201);
+    } });
+  await ready();
+  const page = { items: [], hasNext: false, page: 0, size: 20, totalCount: 0 };
+  const personalRanking = rankingKeys.list('personal', ME.university.id, ME.id);
+  const schoolDetail = universityKeys.detail(ME.university.id, ME.id);
+  f.queryClient.setQueryData(personalRanking, { ...page, me: null });
+  f.queryClient.setQueryData(schoolDetail, { id: ME.university.id, name: ME.university.name, logoUrl: null, totalScore: 100, rank: 1, rankChange: 0,
+    memberCount: 1, topDepartments: [], topContributors: [], isMyUniversity: true, isMyAlly: false });
+  fireEvent.click(screen.getByRole('button', { name: '서버 로고 구매 선택' }));
+  const dialog = screen.getByRole('dialog', { name: '구매 확인 · 서버 로고' });
+  fireEvent.change(within(dialog).getByLabelText('로고 이미지'), { target: { files: [logo] } });
+
+  // when
+  fireEvent.click(within(dialog).getByRole('button', { name: '400 크레딧으로 구매' }));
+
+  // then: 개인 로고는 내 정보(profileImageUrl)와 개인 순위에 보인다
+  await screen.findByText('서버 로고 구매 완료. 로고를 바꿨습니다.');
+  assert.equal(f.queryClient.getQueryState(personalRanking)?.isInvalidated, true);
+  assert.equal(f.queryClient.getQueryState(schoolDetail)?.isInvalidated, false);
+  await waitFor(() => assert.equal(f.queryClient.getQueryData<MyInfo>(userKeys.me)?.profileImageUrl, 'https://cdn.example.test/custom-logo/10/me.png'));
+});
+
 for (const state of ['empty', 'failure'] as const) {
   test(`목록 ${state}를 목업으로 대체하지 않고 실제 재조회를 제공한다`, async () => {
     let healthy = false;
