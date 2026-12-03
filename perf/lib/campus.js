@@ -3,14 +3,13 @@ import exec from 'k6/execution';
 import { check, sleep } from 'k6';
 import { Rate } from 'k6/metrics';
 import { BASE_URL, guardProd } from './config.js';
-import { PACE_SECONDS, tokenForVu, universityIdForVu, validateSessions } from './sessions.js';
+import { PACE_SECONDS, tokenForVu, universityIdForVu } from './sessions.js';
 
 const partialFailure = new Rate('campus_partial_failure');
 const names = ['activity', 'detail', 'effect', 'campus:activity', 'campus:activity+detail', 'campus:all'];
 
-export function campusOptions(scenarios, maxVus, runtimeMinutes) {
+export function campusOptions(scenarios, maxVus) {
   guardProd('campus', maxVus);
-  validateSessions(maxVus, runtimeMinutes);
   for (let vu = 1; vu <= maxVus; vu++) {
     if (!tokenForVu(vu)) throw new Error(`VU ${vu}의 토큰이 없습니다.`);
     universityIdForVu(vu);

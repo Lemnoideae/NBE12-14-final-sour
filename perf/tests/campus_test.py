@@ -66,19 +66,28 @@ class CampusScenarioTest(unittest.TestCase):
         (data / 'universities.csv').write_text(''.join(f'school{i}.test\n' for i in range(100)))
         # 7회 반복으로 각 VU가 첫 요청과 정상 5회 주기를 모두 거친다.
         (cls.root / 'short.js').write_text(
-            "import run, { options as smoke } from './scenarios/campus/smoke.js';\n"
+            "import run, { options as smoke, setup } from './scenarios/campus/smoke.js';\n"
+            "export { setup };\n"
             "const scenario = { executor: 'per-vu-iterations', vus: 5, iterations: 7, maxDuration: '7500ms', gracefulStop: '0s' };\n"
             "export const options = { ...smoke, scenarios: { before: { ...scenario, startTime: '0s' }, after: { ...scenario, startTime: '8s' } } };\n"
             "export default run;\n"
         )
+        (cls.root / 'boundary.js').write_text(
+            "import run, * as smoke from './scenarios/campus/smoke.js';\n"
+            "export const options = { ...smoke.options, scenarios: { after: { executor: 'per-vu-iterations', vus: 1, iterations: 5, gracefulStop: '0s' } } };\n"
+            "export function setup() { if (smoke.setup) return smoke.setup(); }\n"
+            "export default run;\n"
+        )
         (cls.root / 'ramp.js').write_text(
-            "import run, { options as load } from './scenarios/campus/load.js';\n"
+            "import run, { options as load, setup } from './scenarios/campus/load.js';\n"
+            "export { setup };\n"
             "const scenario = { executor: 'ramping-vus', startVUs: 0, stages: [{ duration: '1s', target: 5 }, { duration: '2s', target: 5 }, { duration: '1s', target: 0 }], gracefulRampDown: '0s', gracefulStop: '0s' };\n"
             "export const options = { ...load, scenarios: { before: { ...scenario, startTime: '0s' }, after: { ...scenario, startTime: '5s' } } };\n"
             "export default run;\n"
         )
         (cls.root / 'quick.js').write_text(
-            "import run, { options as smoke } from './scenarios/campus/smoke.js';\n"
+            "import run, { options as smoke, setup } from './scenarios/campus/smoke.js';\n"
+            "export { setup };\n"
             "export const options = { ...smoke, scenarios: { after: { executor: 'per-vu-iterations', vus: 5, iterations: 2, gracefulStop: '0s' } } };\n"
             "export default run;\n"
         )
@@ -105,6 +114,32 @@ class CampusScenarioTest(unittest.TestCase):
         self.server.requests = []
         self.server.status = 200
         self.server.failed = False
+
+    def test_summary_survives_token_age_crossing_boundary(self):
+        # 시작 검사는 통과하지만 5초 실행 후 같은 2분 예산으로 다시 검사하면 만료된다.
+        tokens = dict(self.tokens)
+        tokens['issuedAt'] = int(time.time() * 1000) - 53 * 60_000 + 3000
+        path = self.root / 'data' / 'boundary-tokens.json'
+        path.write_text(json.dumps(tokens))
+        summary = self.root / 'summary.json'
+        summary.unlink(missing_ok=True)
+        result = self.k6('run', 'boundary.js', TOKENS_FILE=str(path))
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertTrue(summary.is_file(), result.stdout)
+        self.assertEqual(5, len(self.server.requests))
+        self.assertIn('http_reqs', json.loads(summary.read_text())['metrics'])
+
+    def test_stale_tokens_fail_before_requests(self):
+        for script, age in [('boundary.js', 54), ('ramp.js', 25)]:
+            with self.subTest(script=script):
+                tokens = dict(self.tokens)
+                tokens['issuedAt'] = int(time.time() * 1000) - age * 60_000
+                path = self.root / 'data' / 'stale-tokens.json'
+                path.write_text(json.dumps(tokens))
+                result = self.k6('run', script, TOKENS_FILE=str(path), VUS='5')
+                self.assertNotEqual(0, result.returncode, result.stdout)
+                self.assertIn('토큰 발급 시각', result.stdout)
+                self.assertEqual([], self.server.requests)
 
     def test_schedule_authentication_and_summary(self):
         result = self.k6('run', 'short.js')
