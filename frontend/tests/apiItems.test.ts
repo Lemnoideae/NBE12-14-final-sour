@@ -416,6 +416,28 @@ test('서버 가격·이름·기간만 표시하고 크레딧 상품은 크레�
   assert.equal(f.buys().length, 0);
 });
 
+test('로고 상품은 이미지를 골라 구매하면 이미지를 보내고, 구매 완료를 알리고, 보유 크레딧을 응답 값으로 바꾼다', async () => {
+  // given: 보유 크레딧 1,000인 회원이 개인 로고 변경권(400)을 산다. 서버는 차감 후 잔액 600을 준다
+  const logo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'my-logo.png', { type: 'image/png' });
+  const f = mount({ profile: { ...ME, creditBalance: 1000 },
+    buy: async () => ok({ userItemId: 992, item: { id: CREDIT.id, name: CREDIT.name, payType: 'CREDIT' }, price: 400, expiredAt: null,
+      myContribScore: ME.totalContribScore, myCreditBalance: 600 }, 201) });
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: '서버 로고 구매 선택' }));
+  const dialog = screen.getByRole('dialog', { name: '구매 확인 · 서버 로고' });
+  fireEvent.change(within(dialog).getByLabelText('로고 이미지'), { target: { files: [logo] } });
+
+  // when
+  fireEvent.click(within(dialog).getByRole('button', { name: '400 크레딧으로 구매' }));
+
+  // then: 상점 헤더의 보유 크레딧은 내 정보(/users/me)를 쓰므로 응답의 차감 후 잔액으로 바꾼다
+  assert.ok(await screen.findByText('서버 로고 구매 완료. 로고를 바꿨습니다.'));
+  assert.equal(f.buys().length, 1);
+  assert.equal((f.buys()[0].body as FormData).get('logoImage'), logo);
+  assertAbsent(screen.queryByRole('dialog'));
+  assert.equal(f.queryClient.getQueryData<MyInfo>(userKeys.me)?.creditBalance, 600);
+});
+
 for (const state of ['empty', 'failure'] as const) {
   test(`목록 ${state}를 목업으로 대체하지 않고 실제 재조회를 제공한다`, async () => {
     let healthy = false;
