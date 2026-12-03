@@ -20,6 +20,8 @@ const LOGO_REFRESH: Partial<Record<ShopItem['type'], readonly QueryKey[]>> = {
   LOGO_UNIVERSITY: [userKeys.me, universityKeys.all, mapKeys.universities, rankingKeys.all, allianceKeys.all],
   // 학과 로고: 학과 순위
   LOGO_DEPARTMENT: [rankingKeys.all],
+  // 개인 로고: 내 정보(profileImageUrl), 개인 순위
+  LOGO_PROFILE: [userKeys.me, rankingKeys.all],
 };
 interface Attempt { userId: number; itemId: number; idempotencyKey: string; previousExpiry: string | null; abort: AbortController; release: () => void }
 export interface ItemShopView {
