@@ -27,3 +27,7 @@ const drinks = new Map([
 export function drinkArt(item: Pick<ShopItem, 'name' | 'type' | 'payType'>): string | undefined {
   return item.type === 'MULTIPLIER' && item.payType === 'CONTRIBUTION' ? drinks.get(item.name) : undefined;
 }
+
+export function logoArt(_item: Pick<ShopItem, 'type' | 'payType'>): string | undefined {
+  return undefined;
+}
