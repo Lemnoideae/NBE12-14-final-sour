@@ -40,8 +40,15 @@ const payments = [
 const clients: Array<ReturnType<typeof createQueryClient>> = [];
 afterEach(() => { cleanup(); for (const client of clients.splice(0)) client.clear(); });
 after(() => { assets.deregister(); dom.window.close(); });
-// paymentList: 내 결제 내역 전체. /payments/me는 page 쿼리에 맞춰 20건씩 잘라 준다
-function mount(wideQuery?: EventTarget & { matches: boolean }, buy?: () => Promise<Response>, paymentList = payments) {
+// 내 크레딧 내역 (최신순). 5,000 충전 뒤 로고 변경권(3,900)을 사서 잔액이 내 정보(profile)와 같은 1,100이다
+const credits = [
+  { creditHistoryId: 2, type: 'USE', amount: 3900, balanceAfter: 1100, item: { id: 5, name: '학교 로고 변경권' }, orderId: null,
+    createdAt: '2026-12-03T10:05:00+09:00' },
+  { creditHistoryId: 1, type: 'CHARGE', amount: 5000, balanceAfter: 5000, item: null, orderId: 'b6f1e2d3-8a7c-4b5e-9f0a-1c2d3e4f5a6b',
+    createdAt: '2026-12-03T10:00:00+09:00' },
+];
+// paymentList·creditList: 내 결제 내역·크레딧 내역 전체. /payments/me와 /credits/me/history는 page 쿼리에 맞춰 20건씩 잘라 준다
+function mount(wideQuery?: EventTarget & { matches: boolean }, buy?: () => Promise<Response>, paymentList = payments, creditList = credits) {
   if (wideQuery) Object.defineProperty(dom.window, 'matchMedia', { configurable: true, value: (query: string) => query === GAME_WIDE_QUERY ? wideQuery : Object.assign(new dom.window.EventTarget(), { matches: false }) });
   else stubMatchMedia(dom.window as unknown as Window, []);
   const client = createApiClient({ fetch: (async (input) => {
@@ -55,7 +62,9 @@ function mount(wideQuery?: EventTarget & { matches: boolean }, buy?: () => Promi
         memberCount: 1, topDepartments: [], topContributors: [], isMyUniversity: false, isMyAlly: false },
       '/clickers': [], '/items/me/active': null, '/items': [item], '/alliances/me': null, '/rankings/universities': { items: [], myUniversity: null, hasNext: false, page: 0, size: 20, totalCount: 0 },
       '/payments/me': { items: paymentList.slice(page * 20, page * 20 + 20), page, size: 20, totalCount: paymentList.length,
-        hasNext: (page + 1) * 20 < paymentList.length } };
+        hasNext: (page + 1) * 20 < paymentList.length },
+      '/credits/me/history': { items: creditList.slice(page * 20, page * 20 + 20), page, size: 20, totalCount: creditList.length,
+        hasNext: (page + 1) * 20 < creditList.length, creditBalance: creditList[0]?.balanceAfter ?? 0 } };
     return path in responses ? Response.json({ code: 'SUCCESS', message: '', data: responses[path] })
       : Response.json({ code: 'NOT_FOUND', message: 'No fixture' }, { status: 404 });
   }) as typeof fetch });
@@ -237,14 +246,19 @@ test('상점에서 크레딧 충전을 누르면 충전 금액 3개를 보여 �
   fireEvent.click(screen.getByRole('button', { name: '상점으로 돌아가기' }));
   assert.ok(await screen.findByRole('dialog', { name: '캠퍼스 잡화점' }));
 });
-test('상점에서 결제 내역을 누르면 크레딧 결제 내역을 최신순으로 상태와 함께 보여 준다', async () => {
+// 결제 내역 화면을 연다. 결제 상세(실패·만료·확인 중)는 문제가 생겼을 때만 보므로 프로필 메뉴의 내 정보 화면에서 들어간다
+async function openPaymentHistory() {
+  document.querySelector('summary')!.click();
+  fireEvent.click(screen.getByRole('button', { name: '내 정보' }));
+  fireEvent.click(await screen.findByRole('button', { name: '결제 내역' }));
+}
+
+test('내 정보에서 결제 내역을 누르면 크레딧 결제 내역을 최신순으로 상태와 함께 보여 준다', async () => {
   // given: 결제 2건 (충전 완료 5,000원, 결제 실패 2,500원)
   mount();
-  fireEvent.click(screen.getByRole('navigation', { name: '주요 메뉴' }).querySelector('button')!);
-  const shop = await screen.findByRole('dialog', { name: '캠퍼스 잡화점' });
 
   // when
-  fireEvent.click(within(shop).getByRole('button', { name: '결제 내역' }));
+  await openPaymentHistory();
 
   // then: 서버가 준 순서 그대로, 주문명·금액·상태를 보여 준다. 실패한 결제에는 결제수단이 없다
   await screen.findByRole('heading', { name: '크레딧 결제 내역', level: 1 });
@@ -263,8 +277,7 @@ test('결제 내역이 20건을 넘으면 다음 페이지로 나머지를 보�
     createdAt: new Date(Date.UTC(2026, 11, 2, 12, 0) - index * 60_000).toISOString(),
   }));
   mount(undefined, undefined, many);
-  fireEvent.click(screen.getByRole('navigation', { name: '주요 메뉴' }).querySelector('button')!);
-  fireEvent.click(within(await screen.findByRole('dialog', { name: '캠퍼스 잡화점' })).getByRole('button', { name: '결제 내역' }));
+  await openPaymentHistory();
   await waitFor(() => assert.equal(within(screen.getByRole('list', { name: '결제 내역' })).getAllByRole('listitem').length, 20));
 
   // when
@@ -278,4 +291,61 @@ test('결제 내역이 20건을 넘으면 다음 페이지로 나머지를 보�
   });
   fireEvent.click(screen.getByRole('button', { name: '이전 페이지' }));
   await waitFor(() => assert.equal(within(screen.getByRole('list', { name: '결제 내역' })).getAllByRole('listitem').length, 20));
+});
+
+test('결제 내역에서 내 정보로 돌아가기를 누르면 들어왔던 내 정보 화면으로 돌아간다', async () => {
+  // given: 내 정보 → 결제 내역으로 들어왔다
+  mount();
+  await openPaymentHistory();
+  await screen.findByRole('heading', { name: '크레딧 결제 내역', level: 1 });
+
+  // when
+  fireEvent.click(screen.getByRole('button', { name: '내 정보로 돌아가기' }));
+
+  // then
+  assert.ok(await screen.findByRole('heading', { name: '내 정보', level: 1 }));
+});
+
+test('상점에서 크레딧 내역을 누르면 현재 잔액과 충전·사용 내역을 변동 뒤 잔액과 함께 최신순으로 보여 준다', async () => {
+  // given: 5,000 충전 뒤 로고 변경권(3,900)을 산 회원
+  mount();
+  fireEvent.click(screen.getByRole('navigation', { name: '주요 메뉴' }).querySelector('button')!);
+  const shop = await screen.findByRole('dialog', { name: '캠퍼스 잡화점' });
+
+  // when
+  fireEvent.click(within(shop).getByRole('button', { name: '크레딧 내역' }));
+
+  // then: 상점에는 크레딧 변동만 두고, 결제 상세(결제 내역)는 내 정보에서 본다
+  await screen.findByRole('heading', { name: '크레딧 내역', level: 1 });
+  assert.ok(await screen.findByText('보유 크레딧 1,100'));
+  const rows = within(await screen.findByRole('list', { name: '크레딧 내역' })).getAllByRole('listitem');
+  assert.equal(rows.length, 2);
+  for (const text of ['학교 로고 변경권', '사용', '-3,900', '1,100']) assert.ok(rows[0].textContent?.includes(text), text);
+  for (const text of ['충전', '+5,000', '5,000']) assert.ok(rows[1].textContent?.includes(text), text);
+  assertAbsent(screen.queryByRole('button', { name: '결제 내역' }));
+});
+
+test('크레딧 내역이 20건을 넘으면 다음 페이지로 나머지를 보고 이전 페이지로 처음 20건에 돌아온다', async () => {
+  // given: 2,500 충전 21번. 최신순이라 변동 뒤 잔액이 52,500부터 2,500씩 줄어든다
+  const many = Array.from({ length: 21 }, (_, index) => ({
+    creditHistoryId: 21 - index, type: 'CHARGE', amount: 2500, balanceAfter: 2500 * (21 - index), item: null,
+    orderId: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+    createdAt: new Date(Date.UTC(2026, 11, 3, 1, 0) - index * 60_000).toISOString(),
+  }));
+  mount(undefined, undefined, payments, many);
+  fireEvent.click(screen.getByRole('navigation', { name: '주요 메뉴' }).querySelector('button')!);
+  fireEvent.click(within(await screen.findByRole('dialog', { name: '캠퍼스 잡화점' })).getByRole('button', { name: '크레딧 내역' }));
+  await waitFor(() => assert.equal(within(screen.getByRole('list', { name: '크레딧 내역' })).getAllByRole('listitem').length, 20));
+
+  // when
+  fireEvent.click(screen.getByRole('button', { name: '다음 페이지' }));
+
+  // then: 2페이지에는 첫 충전(변동 뒤 잔액 2,500) 1건, 이전 페이지로 돌아가면 다시 20건
+  await waitFor(() => {
+    const rows = within(screen.getByRole('list', { name: '크레딧 내역' })).getAllByRole('listitem');
+    assert.equal(rows.length, 1);
+    assert.ok(rows[0].textContent?.includes('변동 뒤 잔액2,500'));
+  });
+  fireEvent.click(screen.getByRole('button', { name: '이전 페이지' }));
+  await waitFor(() => assert.equal(within(screen.getByRole('list', { name: '크레딧 내역' })).getAllByRole('listitem').length, 20));
 });

@@ -8,7 +8,8 @@ import { assertAbsent } from './helpers/domAssert';
 // 토스 SDK 호출 기록. 가짜 SDK(아래)가 여기에 [함수 이름, 인자]를 쌓는다
 const tossCalls: unknown[] = [];
 Object.assign(globalThis, { __tossCalls: tossCalls });
-// 토스 SDK를 토스 서버에 접속하지 않고 호출만 기록하는 가짜로 바꾼다
+// 토스 SDK를 토스 서버에 접속하지 않고 호출만 기록하는 가짜로 바꾼다.
+// globalThis.__tossRequestError가 있으면 requestPayment가 그 에러로 실패한다 (토스는 약관 미동의·결제창 취소를 이렇게 알린다)
 const FAKE_TOSS_SDK = `
 export const ANONYMOUS = '@@ANONYMOUS';
 export async function loadTossPayments(clientKey) {
@@ -20,7 +21,10 @@ export async function loadTossPayments(clientKey) {
       async setAmount(amount) { log.push(['setAmount', amount]); },
       async renderPaymentMethods(options) { log.push(['renderPaymentMethods', options]); return {}; },
       async renderAgreement(options) { log.push(['renderAgreement', options]); return {}; },
-      async requestPayment(options) { log.push(['requestPayment', options]); },
+      async requestPayment(options) {
+        log.push(['requestPayment', options]);
+        if (globalThis.__tossRequestError) throw globalThis.__tossRequestError;
+      },
     };
   } };
 }`;
@@ -31,9 +35,8 @@ const assets = registerHooks({ load(url, context, nextLoad) {
   return nextLoad(url, context);
 } });
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost', pretendToBeVisual: true });
-// 브라우저처럼 sessionStorage도 전역에 둔다 (결제 인증 전에 orderId를 저장하는 곳)
 for (const [key, value] of Object.entries({ window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
-  HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, sessionStorage: dom.window.sessionStorage, IS_REACT_ACT_ENVIRONMENT: true,
+  HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true,
 })) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 const { render, screen, fireEvent, cleanup, waitFor } = await import('@testing-library/react');
 const { ApiProvider } = await import('../src/api/ApiProvider');
@@ -44,7 +47,7 @@ const clients: Array<ReturnType<typeof createQueryClient>> = [];
 afterEach(() => {
   cleanup();
   tossCalls.length = 0;
-  window.sessionStorage.clear();
+  delete (globalThis as { __tossRequestError?: unknown }).__tossRequestError;
   for (const client of clients.splice(0)) {
     // MutationCache.clear()는 주문 생성 요청 기록을 지우면서 5분짜리 정리 타이머를 남겨 node가 끝나지 않는다.
     // destroy()로 타이머까지 끈다 (apiSignup.test.ts와 같은 방식)
@@ -133,7 +136,7 @@ test('주문을 만들면 그 주문 금액으로 결제위젯(결제수단·약
   ]);
 });
 
-test('결제하기를 누르면 주문번호를 저장하고 그 주문으로 토스 결제 인증을 시작한다', async () => {
+test('결제하기를 누르면 주문 생성 때 받은 주문번호를 failUrl에 담아 그 주문으로 토스 결제 인증을 시작한다', async () => {
   // given: 5,000원 주문을 만들어 결제위젯이 그려진 상태
   mount(() => ok({ orderId: ORDER_ID, orderName: '크레딧 5,000', amount: 5000 }, 201));
   fireEvent.click(screen.getByRole('button', { name: '5,000원' }));
@@ -141,9 +144,47 @@ test('결제하기를 누르면 주문번호를 저장하고 그 주문으로 �
   // when
   fireEvent.click(await screen.findByRole('button', { name: '5,000원 결제하기' }));
 
-  // then: 결제 인증으로 페이지를 떠나기 전에 orderId를 저장한다 (실패 기록 API는 failUrl이 아니라 이 값을 쓴다)
+  // then: 토스는 일부 에러에서 failUrl에 orderId를 주지 않으므로, 실패 기록에 쓸 주문번호를 우리가 failUrl에 넣는다. 따로 저장하지 않는다
   await waitFor(() => assert.equal(tossCalls.length, 6));
-  assert.equal(window.sessionStorage.getItem('sour.payment.orderId'), ORDER_ID);
   assert.deepEqual(tossCalls[5], ['requestPayment', { orderId: ORDER_ID, orderName: '크레딧 5,000',
-    successUrl: 'http://localhost/?payment=success', failUrl: 'http://localhost/?payment=fail' }]);
+    successUrl: 'http://localhost/?payment=success', failUrl: `http://localhost/?payment=fail&orderId=${ORDER_ID}` }]);
+  assert.equal(window.sessionStorage.length, 0);
+});
+
+test('토스가 결제 요청을 막으면(약관 미동의) 토스 안내를 보여 주고 같은 주문으로 다시 결제할 수 있게 둔다', async () => {
+  // given: 5,000원 주문의 결제위젯이 그려졌고, 구매자가 필수 약관 동의를 껐다 (토스가 requestPayment를 이 에러로 실패시킨다)
+  const calls = mount(() => ok({ orderId: ORDER_ID, orderName: '크레딧 5,000', amount: 5000 }, 201));
+  fireEvent.click(screen.getByRole('button', { name: '5,000원' }));
+  const pay = await screen.findByRole('button', { name: '5,000원 결제하기' });
+  Object.assign(globalThis, { __tossRequestError: Object.assign(new Error('필수 약관에 동의해주세요.'), { code: 'NEED_AGREEMENT_WITH_REQUIRED_TERMS' }) });
+
+  // when
+  fireEvent.click(pay);
+
+  // then: 약관에 동의하면 같은 주문으로 결제할 수 있으므로 주문을 실패로 기록하지 않고 결제하기 버튼을 남긴다
+  const alert = await screen.findByRole('alert');
+  assert.equal(alert.textContent, '필수 약관에 동의해주세요.');
+  assert.ok(screen.getByRole('button', { name: '5,000원 결제하기' }));
+  assert.ok(!calls.some((call) => call.path.endsWith('/payments/fail')));
+});
+
+test('구매자가 토스 결제창을 닫으면(취소) 실패를 기록하고 충전되지 않았다고 알리고, 닫힌 주문의 결제하기를 없앤다', async () => {
+  // given: 5,000원 주문의 결제위젯이 그려졌고, 구매자가 결제창을 열었다가 닫는다 (PC 결제창은 failUrl로 가지 않고 requestPayment가 USER_CANCEL로 실패한다)
+  const calls = mount((path) => path.endsWith('/payments/fail')
+    ? ok({ orderId: ORDER_ID, status: 'ABORTED' })
+    : ok({ orderId: ORDER_ID, orderName: '크레딧 5,000', amount: 5000 }, 201));
+  fireEvent.click(screen.getByRole('button', { name: '5,000원' }));
+  const pay = await screen.findByRole('button', { name: '5,000원 결제하기' });
+  Object.assign(globalThis, { __tossRequestError: Object.assign(new Error('취소되었습니다.'), { code: 'USER_CANCEL' }) });
+
+  // when
+  fireEvent.click(pay);
+
+  // then: 실패로 닫힌 주문은 결제 승인이 409로 막히므로, 결제하기를 없애 금액을 다시 골라 새 주문으로 결제하게 한다
+  const alert = await screen.findByRole('alert');
+  assert.equal(alert.textContent, '결제가 완료되지 않아 크레딧이 충전되지 않았습니다. 취소되었습니다.');
+  await waitFor(() => assert.ok(calls.some((call) => call.path.endsWith('/payments/fail'))));
+  assert.deepEqual(calls.filter((call) => call.path.endsWith('/payments/fail')).map((call) => ({ method: call.method, body: call.body })),
+    [{ method: 'POST', body: JSON.stringify({ orderId: ORDER_ID, code: 'USER_CANCEL', message: '취소되었습니다.' }) }]);
+  assertAbsent(screen.queryByRole('button', { name: '5,000원 결제하기' }));
 });
