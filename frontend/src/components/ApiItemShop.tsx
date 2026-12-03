@@ -26,6 +26,14 @@ function PurchaseDialog({ item, shop, onClose }: { item: ShopItem; shop: ItemSho
   const logo = item.payType === 'CREDIT';
   // 로고 상품은 고른 이미지를 함께 보낸다 (PNG·JPG·WEBP, 5MB 이하는 서버가 검사한다)
   const [logoImage, setLogoImage] = useState<File | null>(null);
+  // 고른 이미지 미리보기. 서버에 보내지 않고 브라우저 임시 주소로 보여 주며, 바뀌거나 창이 닫히면 주소를 해제한다
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!logoImage) { setPreviewUrl(null); return; }
+    const url = URL.createObjectURL(logoImage);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [logoImage]);
   const submit = (event: SubmitEvent<HTMLFormElement>) => { event.preventDefault(); shop.purchase(item.id, logoImage ?? undefined); };
   return (
     <dialog ref={ref} aria-labelledby={titleId} aria-describedby={helpId} onClose={onClose} className="item-purchase-dialog rpg-box p-4 bg-[#fffbeb] text-[#261608] font-pixel">
@@ -42,6 +50,7 @@ function PurchaseDialog({ item, shop, onClose }: { item: ShopItem; shop: ItemSho
         <input type="file" accept="image/png,image/jpeg,image/webp" className="block mt-1 text-xs"
           onChange={(event) => setLogoImage(event.target.files?.[0] ?? null)} />
       </label>}
+      {previewUrl && <img src={previewUrl} alt="고른 로고 미리보기" className="w-16 h-16 object-contain border-2 border-[#261608] bg-white mb-3" />}
       {reason && <p role="status" className="text-xs mb-2">{reason}</p>}
       {shop.error && <p role="alert" className="text-xs text-[#b91c1c] mb-2">{shop.error}</p>}
       {shop.reconcile && <button type="button" onClick={shop.reconcile} className="pixel-plaque plaque-yellow min-h-12 px-3 mb-2 text-xs font-bold cursor-pointer">구매 결과 서버 확인</button>}
