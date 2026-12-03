@@ -397,16 +397,23 @@ test('중복 구매 409는 성공으로 표시하지 않고 서버 조회로 확
   assert.equal(f.buys().length, 1);
 });
 
-test('서버 가격·이름·기간만 표시하고 크레딧 상품은 비활성이며 null은 활성 효과 없음이다', async () => {
+test('서버 가격·이름·기간만 표시하고 크레딧 상품은 크레딧 가격으로 구매 창을 열며 null은 활성 효과 없음이다', async () => {
   const f = mount(); await ready();
   assert.ok(screen.getByText('지속 60초')); assert.ok(screen.getByText('활성 효과 없음'));
-  assert.equal(screen.getByRole('button', { name: '서버 로고 구매 준비 중' }).hasAttribute('disabled'), true);
-  assert.ok(screen.getByText('400 크레딧')); assert.ok(screen.getByText('결제 준비 중'));
+  assert.equal(screen.getByRole('button', { name: '서버 로고 구매 선택' }).hasAttribute('disabled'), false);
+  assert.ok(screen.getByText('400 크레딧')); assertAbsent(screen.queryByText('결제 준비 중'));
   assertAbsent(screen.getByRole('button', { name: '서버 커피 구매 선택' }).querySelector('h1,h2,h3,h4,h5,h6,p,div,section,article'), '상품 버튼 내부는 span 등 phrasing content로 구성하세요.');
+  // 로고는 이미지를 보내야 사므로 이미지 없이는 구매 요청을 보내지 않는다
   await act(async () => latest.purchase(CREDIT.id)); assert.equal(f.buys().length, 0);
   const dialog = confirm(); assert.match(dialog.textContent ?? '', /비용 70점.*구매 후 10점/);
   assert.doesNotMatch(dialog.textContent ?? '', /120점|2배/); assert.equal(f.buys().length, 0);
   fireEvent(dialog, new dom.window.Event('close')); assertAbsent(screen.queryByRole('dialog'));
+  // 크레딧 상품도 같은 구매 창을 쓰고, 크레딧 가격을 보여 준다. 효과가 아니라서 효과 교체 안내는 없다
+  fireEvent.click(screen.getByRole('button', { name: '서버 로고 구매 선택' }));
+  const logoDialog = screen.getByRole('dialog', { name: '구매 확인 · 서버 로고' });
+  assert.match(logoDialog.textContent ?? '', /비용 400 크레딧/);
+  assert.doesNotMatch(logoDialog.textContent ?? '', /기존 효과는 교체/);
+  assert.equal(f.buys().length, 0);
 });
 
 for (const state of ['empty', 'failure'] as const) {
