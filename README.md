@@ -53,13 +53,14 @@
 │   │   ├── java/com/back/nbe1214finalsour
 │   │   │   ├── domain
 │   │   │   │   ├── auth            # 회원가입·로그인·이메일 인증
-│   │   │   │   ├── user            # 내 정보, 관리자 회원 관리
+│   │   │   │   ├── user            # 내 정보, 관리자 회원 관리, 개발·부하 테스트 계정
 │   │   │   │   ├── university      # 학교·학과, 랭킹, 지도
 │   │   │   │   ├── click           # 클릭·공격·지원, 점수 1분 배치
 │   │   │   │   ├── abuse           # 매크로 의심 시 봇 확인
 │   │   │   │   ├── clicker         # 클리커 레벨표, 업그레이드
-│   │   │   │   ├── item            # 상점: 물약·로고 변경권 구매
+│   │   │   │   ├── item            # 상점: 물약·로고 변경권(학교·학과·개인), 로고 이미지 S3 업로드
 │   │   │   │   ├── userItem        # 구매 이력
+│   │   │   │   ├── payment         # 크레딧 충전 (토스페이먼츠 결제 승인·실패·정리)
 │   │   │   │   ├── credit          # 크레딧 잔액·사용 내역
 │   │   │   │   ├── contribution    # 기여도 잔액 조회
 │   │   │   │   ├── alliance        # 연합, 연합 대결·정산
@@ -71,7 +72,8 @@
 │   │   │   │       ├── dto
 │   │   │   │       ├── entity
 │   │   │   │       ├── repository
-│   │   │   │       └── service     # 도메인마다 같은 계층 구조
+│   │   │   │       ├── service     # 도메인마다 같은 기본 계층
+│   │   │   │       └── ...         # 필요한 도메인만 scheduler, event, mail 등
 │   │   │   └── global
 │   │   │       ├── config
 │   │   │       ├── exception       # 에러 코드, 공통 예외 처리
@@ -79,21 +81,27 @@
 │   │   │       ├── security        # JWT 인증, 인가 규칙
 │   │   │       ├── redis           # Redis 키 규칙
 │   │   │       ├── crypto          # 이메일 암호화·해시
+│   │   │       ├── metrics         # 모니터링 커스텀 지표 (접속자 수)
 │   │   │       └── ...             # async, jpa, time, turnstile
 │   │   └── resources
 │   │       ├── db/migration        # Flyway 스키마·시드
 │   │       ├── redis               # Lua 스크립트
-│   │       └── application.yaml
+│   │       ├── application.yaml
+│   │       └── application-prod.yaml
 │   └── test                        # 단위 테스트 + 통합 테스트 (Testcontainers)
 ├── frontend                        # React + Vite
 │   ├── src
 │   │   ├── api
 │   │   ├── components
 │   │   ├── hooks
-│   │   └── ...
+│   │   └── ...                     # data, utils, assets
 │   └── tests
-├── .github/workflows               # CI
-├── compose.yaml                    # 로컬용 Postgres·Redis·Floci
+├── monitoring                      # 로컬용 Prometheus·Grafana
+├── perf                            # k6 부하 테스트 시나리오
+├── docs                            # 용어집, 버전 선정 기준, 채팅 STOMP 문서
+├── .github/workflows               # CI, 백엔드 배포
+├── compose.yaml                    # 로컬용 Postgres·Redis·Floci (+ monitoring)
+├── Dockerfile
 └── build.gradle.kts
 ```
 
