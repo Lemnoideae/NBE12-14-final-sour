@@ -92,6 +92,7 @@ public class ScoreFlushService {
         List<Long> ids = new ArrayList<>();
         List<Long> aScores = new ArrayList<>();
         List<Long> bScores = new ArrayList<>();
+        List<Long> c1 = new ArrayList<>(), c2 = new ArrayList<>(), c3 = new ArrayList<>(), c4 = new ArrayList<>();
 
         for (Long matchId : dirtyMatches) {
             Map<Object, Object> bySide = stringRedisTemplate.opsForHash().entries(RedisKey.MATCH_SCORE.of(matchId));
@@ -99,18 +100,37 @@ public class ScoreFlushService {
             ids.add(matchId);
             aScores.add(Long.parseLong((String) bySide.getOrDefault("A", "0")));
             bScores.add(Long.parseLong((String) bySide.getOrDefault("B", "0")));
+            boolean tracked = "1".equals(bySide.get("trackingVersion"));
+            c1.add(tracked ? parseNullable(bySide.get("aUniversity1Contribution")) : null);
+            c2.add(tracked ? parseNullable(bySide.get("aUniversity2Contribution")) : null);
+            c3.add(tracked ? parseNullable(bySide.get("bUniversity1Contribution")) : null);
+            c4.add(tracked ? parseNullable(bySide.get("bUniversity2Contribution")) : null);
         }
 
         if (ids.isEmpty()) return;
 
         jdbcTemplate.update("""
                 update alliance_match m
-                set a_score = x.a, b_score = x.b
-                from unnest(?::bigint[], ?::bigint[], ?::bigint[]) as x(id, a, b)
-                where m.id = x.id
-                    and m.status = 'IN_PROGRESS'
-                    and (m.a_score, m.b_score) is distinct from (x.a, x.b)
-                """, ids.toArray(Long[]::new), aScores.toArray(Long[]::new), bScores.toArray(Long[]::new));
+                set a_score = x.a, b_score = x.b,
+                    a_university_1_contribution = x.c1, a_university_2_contribution = x.c2,
+                    b_university_1_contribution = x.c3, b_university_2_contribution = x.c4
+                from unnest(?::bigint[], ?::bigint[], ?::bigint[], ?::bigint[], ?::bigint[], ?::bigint[], ?::bigint[])
+                    as x(id, a, b, c1, c2, c3, c4)
+                where m.id = x.id and m.status = 'IN_PROGRESS'
+                    and ((m.a_university_1_contribution is null and x.c1 is null and x.c2 is null
+                          and x.c3 is null and x.c4 is null)
+                         or (m.a_university_1_contribution is not null and x.c1 is not null
+                             and x.c2 is not null and x.c3 is not null and x.c4 is not null
+                             and x.a = x.c1 + x.c2 and x.b = x.c3 + x.c4))
+                    and (m.a_score, m.b_score, m.a_university_1_contribution, m.a_university_2_contribution,
+                         m.b_university_1_contribution, m.b_university_2_contribution)
+                        is distinct from (x.a, x.b, x.c1, x.c2, x.c3, x.c4)
+                """, ids.toArray(Long[]::new), aScores.toArray(Long[]::new), bScores.toArray(Long[]::new),
+                c1.toArray(Long[]::new), c2.toArray(Long[]::new), c3.toArray(Long[]::new), c4.toArray(Long[]::new));
+    }
+
+    private static Long parseNullable(Object value) {
+        return value == null ? null : Long.valueOf((String) value);
     }
 
     private void flushAlliance(String dirtyKey) {

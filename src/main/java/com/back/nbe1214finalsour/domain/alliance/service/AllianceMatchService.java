@@ -22,6 +22,7 @@ public class AllianceMatchService {
     private final AllianceUniversityRepository allianceUniversityRepository;
     private final AllianceMatchRepository allianceMatchRepository;
     private final UserRepository userRepository;
+    private final AllianceMatchScoreTracking scoreTracking;
 
     @Transactional
     public AllianceMatch requestMatch(Long userId, Long allianceAId,
@@ -136,11 +137,13 @@ public class AllianceMatchService {
         startMatch(match, pair, now, membersA, membersB);
     }
 
-    private static void startMatch(AllianceMatch match, Alliance[] pair, OffsetDateTime now,
+    private void startMatch(AllianceMatch match, Alliance[] pair, OffsetDateTime now,
                                    List<AllianceUniversity> membersA, List<AllianceUniversity> membersB) {
         // 이미 승인 소속 행 ID 오름차순으로 읽었으므로 정산의 첫 번째/두 번째 학교가 고정된다.
+        now = now.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         match.startWithRoster(now, membersA.get(0).getUniversityId(), membersA.get(1).getUniversityId(),
                 membersB.get(0).getUniversityId(), membersB.get(1).getUniversityId());
+        scoreTracking.initialize(match);
         pair[0].startMatch(now);
         pair[1].startMatch(now);
     }

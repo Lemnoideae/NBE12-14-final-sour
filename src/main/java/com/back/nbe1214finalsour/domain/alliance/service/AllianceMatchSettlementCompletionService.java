@@ -54,6 +54,8 @@ public class AllianceMatchSettlementCompletionService {
         Alliance allianceA = pair.allianceAId().equals(firstId) ? first : second;
         Alliance allianceB = pair.allianceBId().equals(firstId) ? first : second;
         match.finish(OffsetDateTime.now(), settlement.getAScore(), settlement.getBScore());
+        match.recordFinalContributions(settlement.getAUniversity1Contribution(), settlement.getAUniversity2Contribution(),
+                settlement.getBUniversity1Contribution(), settlement.getBUniversity2Contribution());
         allianceA.finishMatch();
         allianceB.finishMatch();
         settlement.markCompleted();

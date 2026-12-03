@@ -1,5 +1,6 @@
 package com.back.nbe1214finalsour.domain.alliance.service;
 
+import com.back.nbe1214finalsour.global.redis.RedisKey;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
@@ -13,7 +14,7 @@ import java.util.List;
  *
  * 이 클래스는 클릭을 기록하거나 스냅샷을 생성하지 않는다.
  * 모든 점수 필드와 finalized=1을 단일 HSET으로 기록하는 생산자가 따로 필요하다.
- * 생산자 연동 전에는 alliance.settlement.snapshot.redis.enabled를 켜지 말 것.
+ * AllianceMatchScoreTracking이 확정한 스냅샷만 읽는다.
  */
 @Component
 @ConditionalOnProperty(
@@ -37,7 +38,7 @@ public class RedisAllianceMatchSettlementSnapshotProvider
         if (matchId == null || matchId <= 0) {
             throw new IllegalArgumentException("올바른 대결 ID가 필요합니다.");
         }
-        String key = "match:" + matchId + ":settlement:snapshot";
+        String key = RedisKey.MATCH_SETTLEMENT_SNAPSHOT.of(matchId);
         Map<Object, Object> fields = redisTemplate.opsForHash().entries(key);
 
         if (fields == null || !"1".equals(fields.get("finalized"))) {

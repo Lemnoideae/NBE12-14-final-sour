@@ -25,14 +25,14 @@ public final class AllianceMatchSettlementCalculator {
                 loserBContribution, loserBCurrentScore
         );
 
-        // 실제 차감 총액
-        long totalDeduction = Math.addExact(
-                loserADeduction, loserBDeduction
+        // 차감 한도와 관계없이 패배 학교의 대결 기여도 합계를 보상한다.
+        long totalReward = Math.addExact(
+                loserAContribution, loserBContribution
         );
 
         // 승리 학교에 50:50으로 분배
-        long winnerAReward = totalDeduction / 2;
-        long winnerBReward = totalDeduction - winnerAReward;
+        long winnerAReward = totalReward / 2;
+        long winnerBReward = totalReward - winnerAReward;
 
         return new Settlement(
                 loserADeduction,
