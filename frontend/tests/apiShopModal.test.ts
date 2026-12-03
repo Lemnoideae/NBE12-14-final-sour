@@ -40,6 +40,13 @@ const payments = [
 const clients: Array<ReturnType<typeof createQueryClient>> = [];
 afterEach(() => { cleanup(); for (const client of clients.splice(0)) client.clear(); });
 after(() => { assets.deregister(); dom.window.close(); });
+// 내 크레딧 내역 (최신순). 5,000 충전 뒤 로고 변경권(3,900)을 사서 잔액이 내 정보(profile)와 같은 1,100이다
+const credits = [
+  { creditHistoryId: 2, type: 'USE', amount: 3900, balanceAfter: 1100, item: { id: 5, name: '학교 로고 변경권' }, orderId: null,
+    createdAt: '2026-12-03T10:05:00+09:00' },
+  { creditHistoryId: 1, type: 'CHARGE', amount: 5000, balanceAfter: 5000, item: null, orderId: 'b6f1e2d3-8a7c-4b5e-9f0a-1c2d3e4f5a6b',
+    createdAt: '2026-12-03T10:00:00+09:00' },
+];
 // paymentList: 내 결제 내역 전체. /payments/me는 page 쿼리에 맞춰 20건씩 잘라 준다
 function mount(wideQuery?: EventTarget & { matches: boolean }, buy?: () => Promise<Response>, paymentList = payments) {
   if (wideQuery) Object.defineProperty(dom.window, 'matchMedia', { configurable: true, value: (query: string) => query === GAME_WIDE_QUERY ? wideQuery : Object.assign(new dom.window.EventTarget(), { matches: false }) });
@@ -55,7 +62,8 @@ function mount(wideQuery?: EventTarget & { matches: boolean }, buy?: () => Promi
         memberCount: 1, topDepartments: [], topContributors: [], isMyUniversity: false, isMyAlly: false },
       '/clickers': [], '/items/me/active': null, '/items': [item], '/alliances/me': null, '/rankings/universities': { items: [], myUniversity: null, hasNext: false, page: 0, size: 20, totalCount: 0 },
       '/payments/me': { items: paymentList.slice(page * 20, page * 20 + 20), page, size: 20, totalCount: paymentList.length,
-        hasNext: (page + 1) * 20 < paymentList.length } };
+        hasNext: (page + 1) * 20 < paymentList.length },
+      '/credits/me/history': { items: credits, page: 0, size: 20, totalCount: credits.length, hasNext: false, creditBalance: 1100 } };
     return path in responses ? Response.json({ code: 'SUCCESS', message: '', data: responses[path] })
       : Response.json({ code: 'NOT_FOUND', message: 'No fixture' }, { status: 404 });
   }) as typeof fetch });
@@ -295,4 +303,23 @@ test('결제 내역에서 내 정보로 돌아가기를 누르면 들어왔던 �
 
   // then
   assert.ok(await screen.findByRole('heading', { name: '내 정보', level: 1 }));
+});
+
+test('상점에서 크레딧 내역을 누르면 현재 잔액과 충전·사용 내역을 변동 뒤 잔액과 함께 최신순으로 보여 준다', async () => {
+  // given: 5,000 충전 뒤 로고 변경권(3,900)을 산 회원
+  mount();
+  fireEvent.click(screen.getByRole('navigation', { name: '주요 메뉴' }).querySelector('button')!);
+  const shop = await screen.findByRole('dialog', { name: '캠퍼스 잡화점' });
+
+  // when
+  fireEvent.click(within(shop).getByRole('button', { name: '크레딧 내역' }));
+
+  // then: 상점에는 크레딧 변동만 두고, 결제 상세(결제 내역)는 내 정보에서 본다
+  await screen.findByRole('heading', { name: '크레딧 내역', level: 1 });
+  assert.ok(screen.getByText('보유 크레딧 1,100'));
+  const rows = within(await screen.findByRole('list', { name: '크레딧 내역' })).getAllByRole('listitem');
+  assert.equal(rows.length, 2);
+  for (const text of ['학교 로고 변경권', '사용', '-3,900', '1,100']) assert.ok(rows[0].textContent?.includes(text), text);
+  for (const text of ['충전', '+5,000', '5,000']) assert.ok(rows[1].textContent?.includes(text), text);
+  assertAbsent(screen.queryByRole('button', { name: '결제 내역' }));
 });
