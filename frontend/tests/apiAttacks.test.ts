@@ -599,18 +599,70 @@ test('계약 센서: 지원 경로·필드·동맹 거절·0.3배·기여도는 
 // ClickActionGuard: each answer decides the next attack/assist batch's crits and damage rates, as for campus clicks.
 const SLOT_RATES = [130, 70, ...Array<number>(18).fill(100)];
 const tapNumbers = () => screen.queryAllByTestId('tap-floating-number').map((node) => node.textContent);
+// 공격 탭: 클릭하고, 날아가는 돌멩이가 있으면 도착시킨다 (도착할 때 데미지와 흔들림을 보여 준다)
+const attackTap = () => {
+  fireEvent.click(attackButton());
+  for (const pebble of screen.queryAllByTestId('attack-pebble')) fireEvent.animationEnd(pebble);
+};
 
 test('공격 탭은 응답이 정한 크리티컬·배율로 클릭처럼 데미지를 띄우고, 점수는 응답 전까지 바꾸지 않는다', async () => {
   const f = mount({ respond: () => ok({ ...ANSWER, criticalIndex: [0], damageRateIndex: SLOT_RATES }) });
   await waitFor(() => assert.ok(attackButton()));
-  fireEvent.click(attackButton());
+  attackTap();
   assert.deepEqual(tapNumbers(), ['-3'], '첫 응답 전에는 기본 파워 10 × 0.3');
   await settle();
-  fireEvent.click(attackButton());
-  fireEvent.click(attackButton());
+  attackTap();
+  attackTap();
   assert.deepEqual(tapNumbers().slice(-2), ['-7!', '-2'], '0번 칸 10 × 130% × 2배 × 0.3 = 7.8, 1번 칸 10 × 70% × 0.3 = 2.1');
   assert.equal(screen.getByTestId('visit-score').textContent, '988점', '탭 데미지는 표시만 하고 학교 점수는 응답으로만 바꾼다');
   assert.equal(f.calls.length, 1);
+});
+
+test('공격 탭을 누르면 화면 밖에서 돌멩이가 날아가고, 돌멩이가 도착한 뒤에 데미지를 띄운다', async () => {
+  // given
+  mount({ respond: () => ok({ ...ANSWER, criticalIndex: [0], damageRateIndex: SLOT_RATES }) });
+  await waitFor(() => assert.ok(attackButton()));
+
+  // when
+  fireEvent.click(attackButton());
+
+  // then
+  const pebble = screen.getByTestId('attack-pebble');
+  assert.deepEqual(tapNumbers(), [], '돌멩이가 날아가는 동안에는 데미지를 띄우지 않는다');
+  fireEvent.animationEnd(pebble);
+  assert.deepEqual(tapNumbers(), ['-3'], '도착하면 탭 데미지를 띄운다');
+  assert.equal(screen.queryAllByTestId('attack-pebble').length, 0, '도착한 돌멩이는 사라진다');
+});
+
+test('돌멩이가 이미 8개 날아가는 중이면 9번째 공격 탭은 돌멩이 없이 바로 데미지를 띄운다', async () => {
+  // given: 8번 눌러 돌멩이 8개가 날아가는 중이다
+  mount({ respond: () => ok({ ...ANSWER, criticalIndex: [0], damageRateIndex: SLOT_RATES }) });
+  await waitFor(() => assert.ok(attackButton()));
+  for (let i = 0; i < 8; i++) fireEvent.click(attackButton());
+  assert.equal(screen.queryAllByTestId('attack-pebble').length, 8);
+
+  // when
+  fireEvent.click(attackButton());
+
+  // then
+  assert.equal(screen.queryAllByTestId('attack-pebble').length, 8, '9번째 탭은 돌멩이를 더 날리지 않는다');
+  assert.equal(tapNumbers().length, 1, '9번째 탭의 데미지는 바로 띄운다');
+});
+
+test('돌멩이가 도착하면 그 자리에 파편 4개가 튀고, 파편은 애니메이션이 끝나면 사라진다', async () => {
+  // given: 공격 탭으로 돌멩이 하나가 날아가는 중이다
+  mount({ respond: () => ok({ ...ANSWER, criticalIndex: [0], damageRateIndex: SLOT_RATES }) });
+  await waitFor(() => assert.ok(attackButton()));
+  fireEvent.click(attackButton());
+
+  // when
+  fireEvent.animationEnd(screen.getByTestId('attack-pebble'));
+
+  // then
+  const chips = screen.getAllByTestId('attack-chip');
+  assert.equal(chips.length, 4);
+  for (const chip of chips) fireEvent.animationEnd(chip);
+  assert.equal(screen.queryAllByTestId('attack-chip').length, 0, '다 튄 파편은 남지 않는다');
 });
 
 test('지원 탭은 + 데미지를 띄우고, 공격으로 받은 칸은 지원에 쓰지 않는다', async () => {
@@ -639,7 +691,7 @@ test('공격 탭은 건물을 좌우로, 주변은 반대로 흔들고, 지원 �
   try {
     const f = mount({ allies: [SCHOOL_ID.snu] });
     await waitFor(() => assert.ok(attackButton()));
-    fireEvent.click(attackButton());
+    attackTap();
     const buildings = animated.filter((a) => a.el.matches('[data-wobble], [data-wobble-lights]'));
     const surroundings = animated.filter((a) => a.el.matches('[data-wobble-back]'));
     assert.ok(buildings.length > 0, '공격 탭에 건물이 흔들린다');
@@ -664,7 +716,7 @@ test('공격 탭은 건물을 좌우로, 주변은 반대로 흔들고, 지원 �
     f.setBusy(true);
     act(() => { f.navigate(SCHOOL_ID.pusan); });
     await waitFor(() => assert.ok(attackButton()));
-    fireEvent.click(attackButton());
+    attackTap();
     assert.equal(animated.length, afterAssist, '내 학교 큐가 바빠 거절된 공격 탭은 흔들지 않는다');
   } finally { delete proto.animate; }
 });
@@ -672,9 +724,9 @@ test('공격 탭은 건물을 좌우로, 주변은 반대로 흔들고, 지원 �
 test('경쟁 학교 공격은 응답의 isRival을 받은 뒤부터 0.33배로 띄운다', async () => {
   mount({ respond: () => ok({ ...ANSWER, isRival: true, multiplier: 0.33, criticalIndex: [0, 1], damageRateIndex: [130, 130, ...Array<number>(18).fill(100)] }) });
   await waitFor(() => assert.ok(attackButton()));
-  fireEvent.click(attackButton());
+  attackTap();
   assert.deepEqual(tapNumbers(), ['-3'], '경쟁 학교인지 모르는 첫 탭은 0.3배');
   await settle();
-  fireEvent.click(attackButton());
+  attackTap();
   assert.deepEqual(tapNumbers().slice(-1), ['-8!'], '10 × 130% × 2배 × 0.33 = 8.58 (0.3배면 7)');
 });

@@ -16,6 +16,7 @@ import { useVisitSchool, type VisitSchool } from '../hooks/useVisitSchool.ts';
 import { CAMPUS_ACTION_LABEL, type CampusActionKind, type CampusAttacks } from '../hooks/useCampusAttacks';
 import { VisitAttackBar } from './VisitAttackBar';
 import { TapFloatingNumbers, useTapFloatingNumbers } from './TapFloatingNumbers';
+import { AttackPebbles, useAttackPebbles } from './AttackPebbles';
 import { useReducedMotion } from './CampusAmbience';
 import { wobbleBuildings, wobbleCampusAttack } from '../utils/campusWobble';
 import { useCampusTimePhase } from '../hooks/useCampusTimePhase';
@@ -99,6 +100,7 @@ export function VisitCampusScreen({
   const [isInfoOpen, setIsInfoOpen] = useState(false);
   const [localSound, setLocalSound] = useState(() => soundManager.enabled);
   const tapNumbers = useTapFloatingNumbers();
+  const pebbles = useAttackPebbles();
   // The visited school's first-ranked department on its signboard (server detail; mock visits have none).
   const top = visit.extras?.topDepartments.find((row) => row.rank === 1) ?? visit.extras?.topDepartments[0];
   const visitSign = top ? { name: top.name, score: top.totalScore } : null;
@@ -136,16 +138,21 @@ export function VisitCampusScreen({
     if (actionKind === 'assist') soundManager.playAssistSound(outcome.isCrit);
     else soundManager.playAttackSound(outcome.isCrit);
     if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(outcome.isCrit ? 25 : 12);
-    // Attack: the buildings shake left and right and the surroundings the opposite way.
-    // Assist: only the buildings squash and stretch, as on a campus click.
     const stage = button.closest('[data-campus-stage]');
-    if (actionKind === 'attack') wobbleCampusAttack(stage, reducedMotion);
-    else wobbleBuildings(stage, reducedMotion);
     const rect = button.getBoundingClientRect();
     // A keyboard press has no pointer position: show it in the middle.
     const x = position ? position.clientX - rect.left : rect.width / 2;
     const y = position ? position.clientY - rect.top : rect.height / 2;
-    tapNumbers.add(x, y, `${actionKind === 'assist' ? '+' : '-'}${outcome.points}${outcome.isCrit ? '!' : ''}`, outcome.isCrit);
+    const land = () => {
+      // Attack: the buildings shake left and right and the surroundings the opposite way.
+      // Assist: only the buildings squash and stretch, as on a campus click.
+      if (actionKind === 'attack') wobbleCampusAttack(stage, reducedMotion);
+      else wobbleBuildings(stage, reducedMotion);
+      tapNumbers.add(x, y, `${actionKind === 'assist' ? '+' : '-'}${outcome.points}${outcome.isCrit ? '!' : ''}`, outcome.isCrit);
+    };
+    // An attack throws a pebble and hits when it lands. Reduced motion has no flight, so it hits at once.
+    if (actionKind === 'attack' && !reducedMotion) pebbles.launch(x, y, land);
+    else land();
   };
 
   const handleCampusClick = () => {
@@ -282,6 +289,7 @@ export function VisitCampusScreen({
         )}
         <OtherActivityParticles particles={activityParticles} lifetimeMs={MOCK_REALTIME_CONFIG.particleLifetimeMs}
           palette={ambience.particlePalette} reducedMotion={reducedMotion} />
+        {attackMode && <AttackPebbles pebbles={pebbles} />}
         {attackMode && <TapFloatingNumbers items={tapNumbers.items} />}
         {!attackMode && clickNoticeToast && (
           <div className="absolute inset-0 bg-[#261608]/50 flex items-center justify-center p-3 animate-fadeIn z-30 pointer-events-none">
