@@ -143,6 +143,17 @@ scheduling:
   # 토스 반복 요청 차단(FORBIDDEN_CONSECUTIVE_REQUEST)이 잦으면 환경 변수로 낮추고 재시작한다 (빌드 불필요)
   payment-in-progress-limit: ${PAYMENT_IN_PROGRESS_LIMIT:50}
 
+# 연합 대결 정산
+alliance:
+  settlement:
+    auto:
+      enabled: true
+    recovery:
+      enabled: true
+    snapshot:
+      redis:
+        enabled: true
+
 # 라이벌
 rivals:
   groups:
