@@ -350,6 +350,29 @@ test('공개 목록·인증 활성 효과·본문 없는 201 구매 DTO를 그�
   ]);
 });
 
+test('로고 상품은 고른 이미지를 multipart의 logoImage 파트로 멱등 키와 함께 보내고 201 영수증을 그대로 돌려준다', async () => {
+  // given: 개인 로고 변경권(400 크레딧)과 회원이 고른 PNG 이미지
+  const logo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'my-logo.png', { type: 'image/png' });
+  const receipt = { userItemId: 100, item: { id: 802, name: '서버 로고', payType: 'CREDIT' }, price: 400, expiredAt: null, myContribScore: 10, myCreditBalance: 800 };
+  const sent: Array<{ path: string; key: string | null; body: unknown }> = [];
+  const client = createApiClient({ fetch: (async (input, init) => {
+    sent.push({ path: String(input), key: new Headers(init?.headers).get('Idempotency-Key'), body: init?.body });
+    return ok(receipt, 201);
+  }) as typeof fetch }); client.session.signIn('member');
+
+  // when
+  const result = await purchaseItem(client, 802, 'logo-key', undefined, logo);
+
+  // then: 백엔드(ItemController)는 로고 아이템만 @RequestPart("logoImage")로 이미지를 받는다
+  assert.deepEqual(result, receipt);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].path, '/api/v1/items/802/purchase');
+  assert.equal(sent[0].key, 'logo-key');
+  assert.ok(sent[0].body instanceof FormData, 'multipart 본문');
+  const part = (sent[0].body as FormData).get('logoImage');
+  assert.ok(part instanceof Blob && (part as File).name === 'my-logo.png' && part.type === 'image/png');
+});
+
 test('별도 구매 시도마다 UUID 멱등 키를 전송한다', async () => {
   const f = mount({ buy: async () => fail(400, 'ITEM_NOT_ENOUGH_SCORE') });
   await ready();
