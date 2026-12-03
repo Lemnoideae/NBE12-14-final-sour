@@ -2,12 +2,19 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 interface Pebble { id: number; x: number; y: number; fromX: number; fromY: number }
 
+/** Fast tapping would fill the campus with stones: past this many in flight, a tap hits at once. */
+const MAX_FLYING = 8;
+
 /** Pebbles thrown from outside the campus at an attacked spot. Each one lands when its CSS flight ends. */
 export function useAttackPebbles() {
   const [items, setItems] = useState<Pebble[]>([]);
   const sequence = useRef(0);
   const onLand = useRef(new Map<number, () => void>());
   const launch = useCallback((x: number, y: number, land: () => void) => {
+    if (onLand.current.size >= MAX_FLYING) {
+      land();
+      return;
+    }
     const id = ++sequence.current;
     // From above, left or right, far enough to start outside the visible campus.
     const side = Math.random() < 0.5 ? -1 : 1;
