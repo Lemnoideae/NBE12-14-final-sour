@@ -11,7 +11,7 @@ class AllianceMatchSettlementCalculatorTest {
 
     @Test
     @DisplayName("패배 학교별 기여 점수를 차감하고 승리 학교에 절반씩 지급한다")
-    void calculate_distributesActualDeductionEqually() {
+    void calculate_distributesContributionEqually() {
         // given: 패배 측 대결 기여도와 현재 학교 점수
         long loserAContribution = 100L;
         long loserBContribution = 200L;
@@ -31,13 +31,13 @@ class AllianceMatchSettlementCalculatorTest {
         assertThat(result.loserADeduction()).isEqualTo(100L);
         assertThat(result.loserBDeduction()).isEqualTo(200L);
 
-        // then: 실제 차감 총액을 승리 학교에 50:50 지급
+        // then: 패배 학교 기여도 합계를 승리 학교에 50:50 지급
         assertThat(result.winnerAReward()).isEqualTo(150L);
         assertThat(result.winnerBReward()).isEqualTo(150L);
     }
 
     @Test
-    @DisplayName("패배 학교의 점수가 부족하면 실제 보유 점수까지만 차감한다")
+    @DisplayName("패배 학교 점수가 부족해도 보상은 기여도 합계로 지급한다")
     void calculate_limitsDeductionToCurrentScore() {
         // given: 패배 학교 A의 현재 점수가 기여도보다 적음
         long loserAContribution = 100L;
@@ -58,13 +58,13 @@ class AllianceMatchSettlementCalculatorTest {
         assertThat(result.loserADeduction()).isEqualTo(50L);
         assertThat(result.loserBDeduction()).isEqualTo(200L);
 
-        // then: 실제 차감된 250점을 절반씩 지급
-        assertThat(result.winnerAReward()).isEqualTo(125L);
-        assertThat(result.winnerBReward()).isEqualTo(125L);
+        // then: 차감액 250점과 관계없이 기여도 합계 300점을 절반씩 지급
+        assertThat(result.winnerAReward()).isEqualTo(150L);
+        assertThat(result.winnerBReward()).isEqualTo(150L);
     }
 
     @Test
-    @DisplayName("패배 학교의 점수가 0이면 차감하지 않고 나머지 학교의 차감 점수만 보상한다")
+    @DisplayName("패배 학교의 점수가 0이어도 해당 학교의 기여도를 보상에 포함한다")
     void calculate_handlesZeroCurrentScore() {
         // given: 패배 학교 A의 현재 점수가 0
         long loserAContribution = 100L;
@@ -85,9 +85,20 @@ class AllianceMatchSettlementCalculatorTest {
         assertThat(result.loserADeduction()).isZero();
         assertThat(result.loserBDeduction()).isEqualTo(200L);
 
-        // then: 실제 차감 총액 200점을 절반씩 지급
-        assertThat(result.winnerAReward()).isEqualTo(100L);
-        assertThat(result.winnerBReward()).isEqualTo(100L);
+        // then: 기여도 합계 300점을 절반씩 지급
+        assertThat(result.winnerAReward()).isEqualTo(150L);
+        assertThat(result.winnerBReward()).isEqualTo(150L);
+    }
+
+    @Test
+    @DisplayName("패배 학교 두 곳의 점수가 모두 0이어도 보상은 전액 지급한다")
+    void calculate_rewardsFullContributionWhenBothScoresAreZero() {
+        var result = AllianceMatchSettlementCalculator.calculate(100L, 201L, 0L, 0L);
+
+        assertThat(result.loserADeduction()).isZero();
+        assertThat(result.loserBDeduction()).isZero();
+        assertThat(result.winnerAReward()).isEqualTo(150L);
+        assertThat(result.winnerBReward()).isEqualTo(151L);
     }
 
     @Test
@@ -166,29 +177,29 @@ class AllianceMatchSettlementCalculatorTest {
     }
 
     @Test
-    @DisplayName("차감 총액이 홀수이면 승리 학교 B에 나머지 1점을 지급한다")
-    void calculate_distributesOddDeductionWithoutLosingPoint() {
+    @DisplayName("보상 총액이 홀수이면 승리 학교 B에 나머지 1점을 지급한다")
+    void calculate_distributesOddContributionWithoutLosingPoint() {
         AllianceMatchSettlementCalculator.Settlement result =
                 AllianceMatchSettlementCalculator.calculate(
-                        1L, 2L, 10L, 10L
+                        1L, 2L, 0L, 1L
                 );
 
-        assertThat(result.loserADeduction()).isEqualTo(1L);
-        assertThat(result.loserBDeduction()).isEqualTo(2L);
+        assertThat(result.loserADeduction()).isZero();
+        assertThat(result.loserBDeduction()).isEqualTo(1L);
         assertThat(result.winnerAReward()).isEqualTo(1L);
         assertThat(result.winnerBReward()).isEqualTo(2L);
         assertThat(result.winnerAReward() + result.winnerBReward())
-                .isEqualTo(result.loserADeduction() + result.loserBDeduction());
+                .isEqualTo(3L);
     }
 
     @Test
-    @DisplayName("실제 차감 총액이 long 범위를 초과하면 예외가 발생한다")
+    @DisplayName("보상 총액이 long 범위를 초과하면 예외가 발생한다")
     void calculate_rejectsScoreOverflow() {
-        // given: 두 학교의 차감 총액이 long 최댓값을 초과하는 상황
+        // given: 두 학교의 기여도 합계가 long 최댓값을 초과하는 상황
         long loserAContribution = Long.MAX_VALUE;
         long loserBContribution = 1L;
-        long loserACurrentScore = Long.MAX_VALUE;
-        long loserBCurrentScore = 1L;
+        long loserACurrentScore = 0L;
+        long loserBCurrentScore = 0L;
 
         // when & then: 점수 합산 시 오버플로 예외 발생
         assertThatThrownBy(() ->

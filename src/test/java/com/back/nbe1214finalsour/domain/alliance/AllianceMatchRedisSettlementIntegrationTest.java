@@ -76,8 +76,30 @@ class AllianceMatchRedisSettlementIntegrationTest {
         // then: 점수가 중복 차감되거나 지급되지 않음
         assertThat(scoreOf(loserA)).isEqualTo(0.0);
         assertThat(scoreOf(loserB)).isEqualTo(300.0);
-        assertThat(scoreOf(winnerA)).isEqualTo(140.0);
-        assertThat(scoreOf(winnerB)).isEqualTo(145.0);
+        assertThat(scoreOf(winnerA)).isEqualTo(155.0);
+        assertThat(scoreOf(winnerB)).isEqualTo(160.0);
+    }
+
+    @Test
+    @DisplayName("패배 학교의 점수가 모두 0이어도 홀수 기여도 합계를 전액 지급한다")
+    void settleOnce_rewardsFullContributionWhenBothScoresAreZero() {
+        long base = ThreadLocalRandom.current().nextLong(1_000_000_000L, 2_000_000_000L);
+        matchId = base;
+        long loserA = base + 1;
+        long loserB = base + 2;
+        long winnerA = base + 3;
+        long winnerB = base + 4;
+        setScore(loserA, 0);
+        setScore(loserB, 0);
+        setScore(winnerA, 5);
+        setScore(winnerB, 10);
+
+        assertThat(settlementService.settleOnce(matchId, loserA, loserB, winnerA, winnerB, 100L, 201L)).isTrue();
+        assertThat(settlementService.settleOnce(matchId, loserA, loserB, winnerA, winnerB, 100L, 201L)).isFalse();
+        assertThat(scoreOf(loserA)).isEqualTo(0.0);
+        assertThat(scoreOf(loserB)).isEqualTo(0.0);
+        assertThat(scoreOf(winnerA)).isEqualTo(155.0);
+        assertThat(scoreOf(winnerB)).isEqualTo(161.0);
     }
 
     private void setScore(long universityId, double score) {
@@ -167,8 +189,8 @@ class AllianceMatchRedisSettlementIntegrationTest {
             // then: 보상은 한 번만 반영
             assertThat(scoreOf(loserA)).isEqualTo(0.0);
             assertThat(scoreOf(loserB)).isEqualTo(300.0);
-            assertThat(scoreOf(winnerA)).isEqualTo(140.0);
-            assertThat(scoreOf(winnerB)).isEqualTo(145.0);
+            assertThat(scoreOf(winnerA)).isEqualTo(155.0);
+            assertThat(scoreOf(winnerB)).isEqualTo(160.0);
 
         } finally {
             start.countDown();

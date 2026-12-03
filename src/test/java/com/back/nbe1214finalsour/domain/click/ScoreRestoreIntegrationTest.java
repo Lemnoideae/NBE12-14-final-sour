@@ -150,6 +150,30 @@ class ScoreRestoreIntegrationTest {
     }
 
     @Test
+    @DisplayName("대결 기여도 체크포인트와 참가 학교, 종료 시각을 Redis에 복구한다")
+    void restoresTrackedMatchContributions() {
+        University a1 = universityRepository.saveAndFlush(new University("복구대결A1"));
+        University a2 = universityRepository.saveAndFlush(new University("복구대결A2"));
+        University b1 = universityRepository.saveAndFlush(new University("복구대결B1"));
+        University b2 = universityRepository.saveAndFlush(new University("복구대결B2"));
+        long allianceId = insertAlliance("복구대결A", "IN_MATCH");
+        long otherId = insertAlliance("복구대결B", "IN_MATCH");
+        long matchId = insertInProgressMatch(allianceId, otherId, 100, 50);
+        jdbcTemplate.update("""
+                UPDATE alliance_match SET a_university_1_id = ?, a_university_2_id = ?,
+                    b_university_1_id = ?, b_university_2_id = ?, a_university_1_contribution = 70,
+                    a_university_2_contribution = 30, b_university_1_contribution = 20,
+                    b_university_2_contribution = 30 WHERE id = ?
+                """, a1.getId(), a2.getId(), b1.getId(), b2.getId(), matchId);
+        runScheduler();
+        assertThat(redis.opsForHash().entries(RedisKey.MATCH_SCORE.of(matchId)))
+                .containsEntry("trackingVersion", "1").containsEntry("finalized", "0")
+                .containsEntry("A", "100").containsEntry("B", "50")
+                .containsEntry("aUniversity1Contribution", "70").containsEntry("bUniversity2Contribution", "30")
+                .containsEntry("member:" + b2.getId(), "bUniversity2Contribution").containsKey("endMicros");
+    }
+
+    @Test
     @DisplayName("아직 끝나지 않은 물약 효과를 채우고, 끝나는 시각에 키가 사라지게 한다")
     void restoresActivePotionEffect() {
         // given

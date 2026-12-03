@@ -325,6 +325,14 @@
 }
 .other-assist-animate { animation-name: other-assist-rise; animation-timing-function: ease-out; animation-fill-mode: forwards; }
 @media (prefers-reduced-motion: reduce) { .other-click-animate, .other-attack-animate, .other-assist-animate { animation: none; } }
+/* My attack throws a pebble from outside the campus: steady across, falling faster as it comes down.
+   Reduced motion throws none (VisitingScreen1Phone), so these need no reduce rule. */
+@keyframes attack-pebble-x { from { transform: translateX(var(--pebble-from-x)); } to { transform: translateX(0); } }
+@keyframes attack-pebble-y { from { transform: translateY(var(--pebble-from-y)) rotate(0deg); } to { transform: translateY(0) rotate(540deg); } }
+.attack-pebble-x { animation: attack-pebble-x 430ms linear forwards; }
+.attack-pebble-y { animation: attack-pebble-y 430ms cubic-bezier(0.5, 0, 1, 1) forwards; }
+@keyframes attack-chip { from { transform: translate(0, 0); opacity: 1; } to { transform: translate(var(--chip-dx), var(--chip-dy)); opacity: 0; } }
+.attack-chip { animation: attack-chip 420ms ease-out forwards; }
 
 /* Animations */
 @keyframes float-number {

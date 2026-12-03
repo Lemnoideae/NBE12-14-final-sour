@@ -56,15 +56,16 @@ end
 local deductionA = math.min(contributionA, scores[1])
 local deductionB = math.min(contributionB, scores[2])
 
-local totalDeduction = deductionA + deductionB
+-- 실제 차감액과 무관하게 패배 학교의 대결 기여도 합계를 지급한다.
+local totalReward = contributionA + contributionB
 
-if totalDeduction > maxSafe then
+if totalReward > maxSafe then
     return redis.error_reply('SETTLEMENT_OVERFLOW')
 end
 
 -- 승리 학교 두 곳에 50:50 지급
-local rewardA = math.floor(totalDeduction / 2)
-local rewardB = totalDeduction - rewardA
+local rewardA = math.floor(totalReward / 2)
+local rewardB = totalReward - rewardA
 
 local newScores = {
     scores[1] - deductionA,
