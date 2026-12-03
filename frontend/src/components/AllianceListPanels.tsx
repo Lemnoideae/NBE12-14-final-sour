@@ -48,7 +48,7 @@ export function AllianceDirectory({ userId, mode, ownId, disabled, onSelect }: {
     <PageRows name={name} query={query} empty="표시할 연합이 없어요."
       filter={mode === 'opponents' ? (item) => item.id !== ownId && item.memberCount === ALLIANCE_MAX_SCHOOLS : undefined}
       row={(item) => <>
-        <button type="button" className={`${BUTTON} max-w-full break-words text-left`} disabled={disabled} onClick={() => onSelect(item)}>
+        <button type="button" className={`${BUTTON} max-w-full break-words text-left ${mode === 'recruiting' ? '' : 'mb-4'}`} disabled={disabled} onClick={() => onSelect(item)}>
           {item.name} {mode === 'opponents' ? '선택' : mode === 'history' ? '종료 대결 보기' : '상세 보기'}
         </button>
         <p>{ALLIANCE_STATUS_LABEL[item.status]} · 학교 {item.memberCount}/{ALLIANCE_MAX_SCHOOLS} · {date.format(new Date(item.expiredAt))} 만료</p>

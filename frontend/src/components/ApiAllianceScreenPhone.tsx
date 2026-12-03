@@ -364,6 +364,9 @@ function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }:
   const [liveNotice, setLiveNotice] = useState<string | null>(null);
   const [requestNotice, setRequestNotice] = useState<string | null>(null);
   const [canceledVisited, setCanceledVisited] = useState(false);
+  const [canceledOpen, setCanceledOpen] = useState(false);
+  const [lookupOpen, setLookupOpen] = useState(false);
+  const disclosureId = useId();
   const chosen = useRef(false);
   const initialized = useRef(false);
   const active = useFilteredAllianceMatches(userId, alliance.id, { status: 'IN_PROGRESS' }, visible);
@@ -414,8 +417,20 @@ function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }:
         <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'REQUESTED', direction: 'OUTGOING' }} title="보낸 대결 신청" selected={requestId} onSelect={setRequestId} />
         {requestId !== null && <MatchCard key={requestId} userId={userId} matchId={requestId} alliance={alliance} visible={visible} now={now}
           onMissing={() => setRequestId(null)} onForget={() => setRequestId(null)} />}
-        <details onToggle={(event) => { if (event.currentTarget.open) setCanceledVisited(true); }}><summary>끝난 신청(취소·거절·만료)</summary>{canceledVisited && <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'CANCELED' }} title="끝난 신청" selected={requestId} onSelect={setRequestId} />}</details>
-        <details><summary>번호로 찾기</summary><MatchLookup onLookup={setRequestId} /></details>
+        <div className="mb-2 flex flex-wrap gap-x-2 gap-y-4">
+          <button type="button" className={BUTTON} aria-expanded={canceledOpen} aria-controls={`${disclosureId}-canceled`}
+            onClick={() => { setCanceledVisited(true); setCanceledOpen((open) => !open); }}>
+            <span aria-hidden="true">{canceledOpen ? '▾' : '▸'} </span>끝난 신청(취소·거절·만료)
+          </button>
+          <button type="button" className={BUTTON} aria-expanded={lookupOpen} aria-controls={`${disclosureId}-lookup`}
+            onClick={() => setLookupOpen((open) => !open)}>
+            <span aria-hidden="true">{lookupOpen ? '▾' : '▸'} </span>번호로 찾기
+          </button>
+        </div>
+        <div id={`${disclosureId}-canceled`} hidden={!canceledOpen}>
+          {canceledVisited && <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'CANCELED' }} title="끝난 신청" selected={requestId} onSelect={setRequestId} />}
+        </div>
+        <div id={`${disclosureId}-lookup`} hidden={!lookupOpen}><MatchLookup onLookup={setRequestId} /></div>
       </> : tab === 'new' ? <MatchRequestForm userId={userId} allianceId={alliance.id} expiredAt={alliance.expiredAt}
         onRequested={(match) => { setRequestId(match.id); setRequestNotice(`대결 신청 #${match.id}을(를) 보냈어요.`); choose('requests'); }} now={now} />
         : <MatchHistory userId={userId} visible={visible} now={now} />}</div>}
@@ -521,8 +536,7 @@ function MatchRequestForm({ userId, allianceId, expiredAt, onRequested, now }: {
           disabled={request.isPending} aria-invalid={Boolean(scheduleProblem || serverScheduleError)}
           aria-describedby={`${id}-schedule-help${scheduleProblem ? ` ${id}-schedule-problem` : ''}${serverScheduleError ? ` ${id}-server-error` : ''}`}
           onChange={(event) => { setStartInput(event.target.value); setScheduleProblem(null); request.reset(); }} className={INPUT} />
-        <p id={`${id}-schedule-help`}>한국 시각(KST) 기준이에요. 예약 시작 전에 상대가 수락해야 하며, 수락한 예약은 취소할 수 없어요.
-          상대 연합의 만료 시각은 신청할 때 서버가 확인해요.</p>
+        <p id={`${id}-schedule-help`}>예약 시작 전에 상대가 수락해야 하며, 수락한 예약은 취소할 수 없어요.</p>
         {scheduleProblem && <p id={`${id}-schedule-problem`} role="alert" className={ERROR_TEXT}>{scheduleProblem}</p>}
       </>}
       {request.error && !request.isPending && (
@@ -551,11 +565,13 @@ function MatchLookup({ onLookup }: { onLookup: (matchId: number) => void }) {
     <form noValidate onSubmit={submit} aria-label="대결 번호로 찾기" className={`${BOX} text-xs`}>
       <label htmlFor={`${id}-id`} className="font-bold">대결 번호로 찾기</label>
       <p>번호를 알고 있다면 직접 조회할 수도 있어요.</p>
-      <input id={`${id}-id`} inputMode="numeric" autoComplete="off" value={input} aria-invalid={problem !== null}
-        aria-describedby={problem ? `${id}-problem` : undefined}
-        onChange={(event) => { setInput(event.target.value); setProblem(null); }} className={INPUT} />
+      <div className="flex items-start gap-2">
+        <input id={`${id}-id`} inputMode="numeric" autoComplete="off" value={input} aria-invalid={problem !== null}
+          aria-describedby={problem ? `${id}-problem` : undefined}
+          onChange={(event) => { setInput(event.target.value); setProblem(null); }} className={`${INPUT} min-w-0 flex-1`} />
+        <button type="submit" className={`${BUTTON} shrink-0`}>찾기</button>
+      </div>
       {problem && <p id={`${id}-problem`} role="alert" className={ERROR_TEXT}>{problem}</p>}
-      <button type="submit" className={`${BUTTON} self-start`}>찾기</button>
     </form>
   );
 }
