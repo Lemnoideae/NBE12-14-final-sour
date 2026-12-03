@@ -26,6 +26,7 @@ import { OtherActivityParticles } from './OtherActivityParticles';
 import { CLICK_KEYS, INITIAL_KEY_GATE, keyPressDown, keyPressUp } from '../utils/clickGuard';
 import { useCampusGrowthRoom } from '../hooks/useCampusGrowthRoom';
 import { CompactCampusHud } from './CompactCampusHud';
+import { useTouchGate } from '../hooks/useTouchGate';
 
 const noOwnClicks = () => 0;
 
@@ -114,6 +115,7 @@ export function VisitCampusScreen({
   // The server decides who is an ally; an ally is assisted, never attacked.
   const actionKind: CampusActionKind = visit.isMyAlly ? 'assist' : 'attack';
   const attackBlocked = !!attacks && (attacks.blocked || (attacks.pendingTargetId !== null && attacks.pendingTargetId !== schoolId));
+  const touchGate = useTouchGate(visit.status === 'ready' && attackMode && !attackBlocked);
   // The server says this is my own school (e.g. a stale map entry): my campus is where clicks count.
   useEffect(() => {
     if (isMyUniversity) onBackToMySchool();
@@ -250,8 +252,20 @@ export function VisitCampusScreen({
       >
         {attackMode && attacks && (
           <button type="button" data-visit-action aria-label={`${school.name} 캠퍼스 ${CAMPUS_ACTION_LABEL[actionKind]}`} disabled={attackBlocked}
-            className={`absolute inset-0 z-10 ${actionKind === 'assist' ? 'cursor-pointer' : 'cursor-crosshair'} touch-manipulation focus-visible:outline-4 focus-visible:outline-offset-[-8px] focus-visible:outline-[#facc15] disabled:cursor-not-allowed`}
-            onClick={(event) => handleActionTap(event.currentTarget, event.detail === 0 ? undefined : event)}
+            className={`absolute inset-0 z-10 ${actionKind === 'assist' ? 'cursor-pointer' : 'cursor-crosshair'} touch-none focus-visible:outline-4 focus-visible:outline-offset-[-8px] focus-visible:outline-[#facc15] disabled:cursor-not-allowed`}
+            onPointerDown={(event) => {
+              if (event.pointerType !== 'touch' || attackBlocked || event.currentTarget.disabled) return;
+              event.currentTarget.setPointerCapture(event.pointerId);
+              if (touchGate.down(event.pointerId, Date.now())) handleActionTap(event.currentTarget, event);
+            }}
+            onPointerUp={(event) => touchGate.release(event.pointerId)}
+            onPointerCancel={(event) => touchGate.release(event.pointerId)}
+            onLostPointerCapture={(event) => touchGate.release(event.pointerId)}
+            onClick={(event) => {
+              const pointerType = (event.nativeEvent as PointerEvent).pointerType;
+              if (pointerType === 'touch' || (event.detail !== 0 && !touchGate.shouldClick(pointerType, Date.now()))) return;
+              handleActionTap(event.currentTarget, event.detail === 0 ? undefined : event);
+            }}
             onKeyDown={(event) => {
               if (!CLICK_KEYS.includes(event.key)) return;
               event.preventDefault();
