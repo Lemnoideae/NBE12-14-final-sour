@@ -11,7 +11,7 @@ spec = importlib.util.spec_from_file_location('nav', Path(__file__).with_name('b
 assert spec is not None and spec.loader is not None
 nav = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(nav)
-out = Path('.agents/agent-workflow/alliance-match-followup-261203/step-2/attempt-1/pi-shots')
+out = Path('.agents/agent-workflow/alliance-match-followup-261203/step-2/attempt-2/pi-shots')
 out.mkdir(parents=True, exist_ok=True)
 
 
@@ -73,6 +73,8 @@ def run(browser, width, mode):
         assert elements[3].bounding_box()['width'] >= 32
         assert elements[0].evaluate('(el) => getComputedStyle(el).color') == 'rgb(3, 105, 161)'
         assert elements[-1].evaluate('(el) => getComputedStyle(el).color') == 'rgb(185, 28, 28)'
+        name_widths = [elements[i].evaluate('(el) => el.clientWidth') for i in (0, -1)]
+        assert min(name_widths) >= 24, f'band {width}px name clientWidth={name_widths}, expected >=24px'
         if width == 320:
             assert elements[0].evaluate('(el) => el.scrollWidth > el.clientWidth')
         page.screenshot(path=str(out / f'band-{width}-{mode}.png'))
@@ -80,7 +82,7 @@ def run(browser, width, mode):
             match['aScore'], match['bScore'] = 15000, 11000
             expect(band.get_by_test_id('match-score-mine')).to_have_text('15,000', timeout=2000)
             expect(band.get_by_test_id('match-score-opponent')).to_have_text('11,000', timeout=2000)
-        print(json.dumps({'width': width, 'mode': mode, 'band': b, 'campus': a, 'scores': scores}, ensure_ascii=False), flush=True)
+        print(json.dumps({'width': width, 'mode': mode, 'nameWidths': name_widths, 'band': b, 'campus': a, 'scores': scores}, ensure_ascii=False), flush=True)
         if mode == 'active-long':
             return
         band.click()
