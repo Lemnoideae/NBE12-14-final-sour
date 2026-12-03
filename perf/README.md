@@ -12,6 +12,7 @@ perf/
 │   ├── sessions.js             # 사전 발급 토큰, 요청 간격 공통 설정
 │   ├── clicks.js               # 클릭 단독 요청과 임계값
 │   ├── mixed.js                # 클릭·공격 교대 요청과 임계값
+│   ├── campus.js               # 내 캠퍼스 Before/After 조회와 임계값
 │   └── combat.js               # 클릭·공격·지원 8:1:1 요청, 연합 짝, 임계값
 ├── scenarios/
 │   ├── clicks/                 # POST /api/v1/clicks
@@ -23,6 +24,9 @@ perf/
 │   ├── mixed/                  # POST /api/v1/clicks + /api/v1/attacks
 │   │   ├── smoke.js            # 6 VU, 1분
 │   │   └── load.js             # 기본 50 VU까지 2분 증가, 10분 유지, 30초 감소
+│   ├── campus/                 # 내 캠퍼스 통합 조회 Before/After
+│   │   ├── smoke.js            # 5 VU, Before와 After 각 1분
+│   │   └── load.js             # 기본 300 VU, 5분 휴식 후 비교
 │   └── combat/                 # POST /api/v1/clicks + /api/v1/attacks + /api/v1/assists
 │       ├── alliances.js        # 학교 2곳씩 연합 50개 만들기 (먼저 실행)
 │       ├── smoke.js            # 10 VU(연합 5개), 1분
@@ -124,6 +128,33 @@ VU 1개가 계정 1개를 쓰고 1초에 한 번 요청한다. 회원당 한도(
 
 기준(처음 값, 측정 후 조정): 클릭 실패율 1% 미만, p95 300ms 미만, p99 1초 미만.
 429나 403이 한 건이라도 나오면 계정이 막히기 전에 바로 멈춘다.
+
+## 내 캠퍼스 조회 Before/After
+
+조회만 수행하며, 같은 서버 빌드에서 기존 세 API와 통합 API의 부하를 비교한다. 운영 배포와 측정 시간은 팀이 별도로 승인한다.
+
+1. 운영 측정은 새벽에 진행하고 `ALLOW_PROD=1`을 명시한다.
+2. 사용자는 클릭 없이 내 캠퍼스를 보기만 한다.
+3. 1초마다 반복하며 Before는 상세 차례에 활동·상세를 병렬로 요청한다. 상세 차례는 VU마다 분산한다.
+4. 한 실행에서 Before와 After를 순서대로 돌리고 부하 측정 중간에 5분 쉰다.
+5. 기본 최대 300 VU다. 같은 유지 구간 기준 예상 요청량은 Before 약 `1.2 × VUS`, After 약 `VUS`건/초다.
+6. 적용 효과는 첫 반복에만 조회한다. 테스트 계정에 지속 효과가 없다는 가정이다.
+7. 시나리오별 HTTP 실패율 1% 미만, 요청 종류별 p95 300ms 미만을 기준으로 하며 401·403·429면 즉시 중단한다.
+
+먼저 위의 테스트 계정·도메인 목록과 Grafana 접근을 준비하고 배포된 빌드가 통합 API를 포함하는지 확인한다. 비밀번호는 환경 변수로만 제공한다. 아래는 **3단계 운영 측정 시** 팀 승인 후 실행할 명령이며, 모든 명령에 같은 `BASE_URL`, `PER_UNIVERSITY`를 사용한다.
+
+```bash
+read -s DEV_ACCOUNT_PASSWORD && export DEV_ACCOUNT_PASSWORD
+k6 run -e BASE_URL=https://api.devcproject.cloud -e ALLOW_PROD=1 -e PER_UNIVERSITY=50 -e VUS=300 perf/scenarios/clicks/tokens.js
+k6 run -e BASE_URL=https://api.devcproject.cloud -e ALLOW_PROD=1 -e PER_UNIVERSITY=50 --summary-export perf/results/campus-smoke.json perf/scenarios/campus/smoke.js
+k6 run -e BASE_URL=https://api.devcproject.cloud -e ALLOW_PROD=1 -e PER_UNIVERSITY=50 -e VUS=300 --summary-export perf/results/campus-load.json perf/scenarios/campus/load.js
+```
+
+토큰 발급부터 load 종료까지 55분 이내여야 한다. 재측정 시 토큰을 다시 발급한 뒤 `-e ORDER=after-first`를 load 명령에 추가하면 순서를 바꾼다. 각 시나리오는 2분 증가, 10분 유지, 30초 감소다. 중단 시 진행 중 반복은 즉시 종료한다. 초기 상세와 5초 상세 주기는 독립이라 첫 요청 직후 상세가 다시 나갈 수 있다.
+
+유지 구간 각각의 시작·끝 시각을 기록하고 같은 구간의 Grafana 초당 요청, API별 p95, 앱 CPU·GC·힙, Hikari 사용·대기, RDS CPU, Redis 초당 명령을 읽는다. k6 요약의 `name`별 p50/p95/p99, 시나리오별 요청 수·실패율과 받은 바이트를 함께 기록한다. `campus_partial_failure`는 통합 응답의 부분 실패 비율이며 중단시키지 않는다. 실패율·지연 기준 미달이나 부분 실패 발생 시 원인을 확인하고 진행 여부를 결정한다.
+
+로컬 모형 서버 계약 검사: `python3 -m unittest perf/tests/campus_test.py -v` (원격 서버에 요청하지 않음).
 
 ## 클릭·공격 5:5 혼합 테스트
 

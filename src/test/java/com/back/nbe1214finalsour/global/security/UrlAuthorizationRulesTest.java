@@ -233,6 +233,7 @@ class UrlAuthorizationRulesTest {
         return Stream.of(
                 // 표에 없는 API (MVP 이후 기능)
                 new Row(HttpMethod.GET, "/api/v1/alliances", Auth.REQUIRED),
+                new Row(HttpMethod.GET, "/api/v1/campus/me", Auth.REQUIRED),
                 // 크레딧 충전 주문 생성 (추가 명세 §3-10). 로그인 필요
                 new Row(HttpMethod.POST, "/api/v1/payments", Auth.REQUIRED),
                 // 결제 실패 기록 (추가 명세 §3-10). 로그인 필요
