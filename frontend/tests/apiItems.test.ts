@@ -455,6 +455,25 @@ test('로고 이미지를 고르면 구매하기 전에 그 이미지를 미리 
   assert.equal(f.buys().length, 0);
 });
 
+test('로고 이미지가 서버 검사에 걸리면 구매 창에 서버 문구를 보여 주고 충전 안내는 하지 않는다', async () => {
+  // given: 5MB가 넘는 이미지를 골랐다. 서버(LogoImageValidator)는 400 ITEM_LOGO_IMAGE_TOO_LARGE로 거절한다
+  const logo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'huge.png', { type: 'image/png' });
+  mount({ profile: { ...ME, creditBalance: 1000 },
+    buy: async () => new Response(JSON.stringify({ code: 'ITEM_LOGO_IMAGE_TOO_LARGE', message: '로고 이미지는 5MB 이하만 올릴 수 있습니다.', data: null }), { status: 400 }) });
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: '서버 로고 구매 선택' }));
+  const dialog = screen.getByRole('dialog', { name: '구매 확인 · 서버 로고' });
+  fireEvent.change(within(dialog).getByLabelText('로고 이미지'), { target: { files: [logo] } });
+
+  // when
+  fireEvent.click(within(dialog).getByRole('button', { name: '400 크레딧으로 구매' }));
+
+  // then: 다른 이미지를 골라 다시 살 수 있도록 창을 닫지 않는다
+  const alert = await within(dialog).findByRole('alert');
+  assert.equal(alert.textContent, '로고 이미지는 5MB 이하만 올릴 수 있습니다.');
+  assertAbsent(within(dialog).queryByRole('button', { name: '크레딧 충전' }));
+});
+
 for (const state of ['empty', 'failure'] as const) {
   test(`목록 ${state}를 목업으로 대체하지 않고 실제 재조회를 제공한다`, async () => {
     let healthy = false;
