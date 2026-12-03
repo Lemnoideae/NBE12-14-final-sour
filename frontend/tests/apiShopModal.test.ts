@@ -237,13 +237,14 @@ test('상점에서 크레딧 충전을 누르면 충전 금액 3개를 보여 �
   fireEvent.click(screen.getByRole('button', { name: '상점으로 돌아가기' }));
   assert.ok(await screen.findByRole('dialog', { name: '캠퍼스 잡화점' }));
 });
-// 결제 내역 화면을 연다
+// 결제 내역 화면을 연다. 결제 상세(실패·만료·확인 중)는 문제가 생겼을 때만 보므로 프로필 메뉴의 내 정보 화면에서 들어간다
 async function openPaymentHistory() {
-  fireEvent.click(screen.getByRole('navigation', { name: '주요 메뉴' }).querySelector('button')!);
-  fireEvent.click(within(await screen.findByRole('dialog', { name: '캠퍼스 잡화점' })).getByRole('button', { name: '결제 내역' }));
+  document.querySelector('summary')!.click();
+  fireEvent.click(screen.getByRole('button', { name: '내 정보' }));
+  fireEvent.click(await screen.findByRole('button', { name: '결제 내역' }));
 }
 
-test('상점에서 결제 내역을 누르면 크레딧 결제 내역을 최신순으로 상태와 함께 보여 준다', async () => {
+test('내 정보에서 결제 내역을 누르면 크레딧 결제 내역을 최신순으로 상태와 함께 보여 준다', async () => {
   // given: 결제 2건 (충전 완료 5,000원, 결제 실패 2,500원)
   mount();
 
