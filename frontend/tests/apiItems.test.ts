@@ -521,6 +521,33 @@ test('학교 로고를 사면 학교 로고가 보이는 데이터(내 정보·�
   });
 });
 
+test('학과 로고를 사면 학과 로고가 보이는 순위 데이터만 다시 불러온다', async () => {
+  // given: 보유 크레딧 6,000인 회원이 학과 로고 변경권(5,000)을 산다
+  const DEPT_LOGO: ShopItem = { id: 804, name: '학과 로고 변경권', content: '우리 학과 로고 변경', type: 'LOGO_DEPARTMENT', payType: 'CREDIT', price: 5000, durationSeconds: null };
+  const logo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'dept.png', { type: 'image/png' });
+  const f = mount({ profile: { ...ME, creditBalance: 6000 }, catalog: async () => ok([COFFEE, DEPT_LOGO]),
+    buy: async () => ok({ userItemId: 994, item: { id: DEPT_LOGO.id, name: DEPT_LOGO.name, payType: 'CREDIT' }, price: 5000, expiredAt: null,
+      myContribScore: ME.totalContribScore, myCreditBalance: 1000 }, 201) });
+  await ready();
+  const page = { items: [], hasNext: false, page: 0, size: 20, totalCount: 0 };
+  const deptRanking = rankingKeys.list('dept', ME.university.id, ME.id);
+  const schoolDetail = universityKeys.detail(ME.university.id, ME.id);
+  f.queryClient.setQueryData(deptRanking, { ...page, myDepartment: null });
+  f.queryClient.setQueryData(schoolDetail, { id: ME.university.id, name: ME.university.name, logoUrl: null, totalScore: 100, rank: 1, rankChange: 0,
+    memberCount: 1, topDepartments: [], topContributors: [], isMyUniversity: true, isMyAlly: false });
+  fireEvent.click(screen.getByRole('button', { name: '학과 로고 변경권 구매 선택' }));
+  const dialog = screen.getByRole('dialog', { name: '구매 확인 · 학과 로고 변경권' });
+  fireEvent.change(within(dialog).getByLabelText('로고 이미지'), { target: { files: [logo] } });
+
+  // when
+  fireEvent.click(within(dialog).getByRole('button', { name: '5,000 크레딧으로 구매' }));
+
+  // then: 학과 로고는 학과 순위에만 보이므로 학교 데이터는 다시 불러오지 않는다
+  await screen.findByText('학과 로고 변경권 구매 완료. 로고를 바꿨습니다.');
+  assert.equal(f.queryClient.getQueryState(deptRanking)?.isInvalidated, true);
+  assert.equal(f.queryClient.getQueryState(schoolDetail)?.isInvalidated, false);
+});
+
 for (const state of ['empty', 'failure'] as const) {
   test(`목록 ${state}를 목업으로 대체하지 않고 실제 재조회를 제공한다`, async () => {
     let healthy = false;
