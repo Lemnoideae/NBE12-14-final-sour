@@ -7,6 +7,7 @@ const folder = new URL('../src/assets/campus-items/', import.meta.url);
 const seed = readFileSync(new URL('../../src/main/resources/db/migration/V16__seed_clicker_levels_and_potions.sql', import.meta.url), 'utf8');
 const contributionDrink = { type: 'MULTIPLIER', payType: 'CONTRIBUTION' } as const;
 const expectedDrinks = { '아메리카노': 'iced-americano.svg', '에너지 드링크': 'energy-can.svg', '밤샘 각성제': 'moon-vial.svg' };
+const expectedLogos = { LOGO_UNIVERSITY: 'logo-university.svg', LOGO_DEPARTMENT: 'logo-department.svg', LOGO_PROFILE: 'logo-profile.svg' };
 
 function filename(url: string | undefined) {
   assert.ok(url !== undefined && url.startsWith(folder.href), '캠퍼스 픽셀 에셋은 번들에 포함된 로컬 파일을 참조하세요.');
@@ -31,10 +32,10 @@ test('V16 음료 이름과 판매 유형으로만 그림을 매핑하고 모르�
   for (const name of ['서버 새 음료', 'constructor', '__proto__']) assert.equal(drinkArt({ name, ...contributionDrink }), undefined);
 });
 
-test('최종 13종 모두 출처에 기록되고 클리커의 테두리 실루엣은 서로 다르다', () => {
+test('최종 16종 모두 출처에 기록되고 클리커의 테두리 실루엣은 서로 다르다', () => {
   const files = readdirSync(folder).filter((file) => file.endsWith('.svg')).sort();
   const clickers = Array.from({ length: 10 }, (_, index) => filename(clickerArt(index + 1)));
-  assert.deepEqual(files, [...clickers, ...Object.values(expectedDrinks)].sort());
+  assert.deepEqual(files, [...clickers, ...Object.values(expectedDrinks), ...Object.values(expectedLogos)].sort());
   const credits = readFileSync(new URL('261128-2217-asset_credits.md', folder), 'utf8');
   const outlines = new Set<string>();
   for (const file of files) {
