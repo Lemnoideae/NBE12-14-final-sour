@@ -114,6 +114,21 @@ test('환불 불가에 동의하지 않고 금액을 누르면 주문을 만들�
   assert.deepEqual(calls, []);
 });
 
+test('충전 화면을 열면 동의 체크박스 위에 크레딧 환불 정책을 보여 주고 체크박스가 그 정책을 설명으로 가리킨다', () => {
+  // given
+  mount(() => ok({ orderId: ORDER_ID, orderName: '크레딧 5,000', amount: 5000 }, 201));
+
+  // when
+  const policy = screen.getByRole('region', { name: '크레딧 환불 정책' });
+  const agreement = screen.getByRole('checkbox', { name: AGREEMENT });
+
+  // then
+  assert.match(policy.textContent ?? '', /환불·결제 취소가 불가능/);
+  const description = document.getElementById(agreement.getAttribute('aria-describedby') ?? '');
+  assert.ok(description && policy.contains(description), '체크박스는 정책 본문을 aria-describedby로 가리켜야 합니다.');
+  assert.ok(policy.compareDocumentPosition(agreement) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, '정책을 먼저 읽고 동의하도록 정책이 체크박스 위에 있어야 합니다.');
+});
+
 test('주문을 만들지 못하면 서버 오류 메시지를 보여 주고 금액을 다시 고를 수 있다', async () => {
   // given: 서버가 500 COMMON_INTERNAL_ERROR로 응답한다 (ErrorCode.java의 문구 그대로)
   mount(() => new Response(JSON.stringify({ code: 'COMMON_INTERNAL_ERROR', message: '서버 오류가 발생했습니다.', data: null }), { status: 500 }));
