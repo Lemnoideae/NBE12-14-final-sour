@@ -79,7 +79,7 @@ function mount(respond: (path: string) => Response,
 }
 
 // 충전 화면의 환불 불가 동의 체크박스 이름
-const AGREEMENT = '충전한 크레딧은 환불되지 않는다는 데 동의합니다.';
+const AGREEMENT = '[필수] 위 크레딧 환불 정책을 확인했으며 이에 동의합니다.';
 
 // 환불 불가에 동의하고 금액 버튼을 눌러 그 금액으로 주문을 만든다
 function chooseAmount(label: string) {
