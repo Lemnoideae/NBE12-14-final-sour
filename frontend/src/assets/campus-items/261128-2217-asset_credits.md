@@ -20,5 +20,8 @@
 | `iced-americano.svg` | 아메리카노 | 투명한 뚜껑·빨대·얼음이 보이는 커피 컵 |
 | `energy-can.svg` | 에너지 드링크 | 은색 탭과 번개 문양이 있는 산호색 캔 |
 | `moon-vial.svg` | 밤샘 각성제 | 코르크와 초승달 라벨이 있는 보라색 약병 |
+| `logo-university.svg` | LOGO_UNIVERSITY (학교 로고 변경권) | 금색 기둥 건물이 든 남색 방패와 노란 반짝이 |
+| `logo-department.svg` | LOGO_DEPARTMENT (학과 로고 변경권) | 갈색 깃대에 펼친 책이 든 초록 깃발과 노란 반짝이 |
+| `logo-profile.svg` | LOGO_PROFILE (개인 로고 변경권) | 사람 얼굴이 든 나무 액자와 노란 반짝이 |
 
-매핑: `frontend/src/data/campusItemArt.ts`. 상품 ID는 DB가 생성하므로 [V16 시드](../../../../src/main/resources/db/migration/V16__seed_clicker_levels_and_potions.sql)의 이름·유형·결제 방식으로 그림만 고른다. 알 수 없는 항목은 각 화면에서 공용 심볼을 표시한다. 가격·효과·강화 가능 여부에는 관여하지 않는다.
+매핑: `frontend/src/data/campusItemArt.ts`. 상품 ID는 DB가 생성하므로 [V16 시드](../../../../src/main/resources/db/migration/V16__seed_clicker_levels_and_potions.sql)의 이름·유형·결제 방식으로 그림만 고른다. 로고 변경권은 [V24 시드](../../../../src/main/resources/db/migration/V24__seed_logo_items.sql)에서 유형마다 상품이 하나라서 이름 대신 유형과 결제 방식(CREDIT)으로 고른다. 알 수 없는 항목은 각 화면에서 공용 심볼을 표시한다. 가격·효과·강화 가능 여부에는 관여하지 않는다.
