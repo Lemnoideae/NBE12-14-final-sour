@@ -16,7 +16,7 @@ const assets = registerHooks({ load(url, context, nextLoad) {
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/', pretendToBeVisual: true });
 for (const [key, value] of Object.entries({ window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
   HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window),
-  cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window), sessionStorage: dom.window.sessionStorage, IS_REACT_ACT_ENVIRONMENT: true }))
+  cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window), IS_REACT_ACT_ENVIRONMENT: true }))
   Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 installDialogStub(dom.window);
 dom.window.HTMLElement.prototype.scrollIntoView = function () {};
@@ -45,7 +45,6 @@ afterEach(() => {
     client.clear();
   }
   dom.window.history.replaceState(null, '', '/');
-  dom.window.sessionStorage.clear();
 });
 after(() => { assets.deregister(); dom.window.close(); });
 
@@ -185,16 +184,15 @@ test('결제 승인이 이미 처리된 주문(409 PAY_ALREADY_PROCESSED)이면 
     '결제가 완료되지 않아 크레딧이 충전되지 않았습니다. 주문 유효 시간(30분)이 지났거나 이미 처리된 주문이라 결제를 승인하지 않았습니다. 다시 충전해 주세요.');
 });
 
-test('결제 인증 실패 주소로 돌아오면 저장해 둔 주문번호로 실패를 기록하고, 충전되지 않았다고 알리고, 주소의 쿼리를 지운다', async () => {
-  // given: 결제하기를 누를 때 주문번호를 저장해 두었고, 사용자가 토스 결제창에서 결제를 취소해 failUrl(/?payment=fail)로 돌아왔다
-  dom.window.sessionStorage.setItem('sour.payment.orderId', ORDER_ID);
+test('결제 인증 실패 주소로 돌아오면 failUrl에 담아 둔 주문번호로 실패를 기록하고, 충전되지 않았다고 알리고, 주소의 쿼리를 지운다', async () => {
+  // given: 결제하기 때 failUrl을 /?payment=fail&orderId=…로 보냈고, 사용자가 결제를 취소해 토스가 그 뒤에 code·message를 붙여 돌려보냈다
   const message = '사용자에 의해 결제가 취소되었습니다.';
-  dom.window.history.replaceState(null, '', `/?payment=fail&code=PAY_PROCESS_CANCELED&message=${encodeURIComponent(message)}&orderId=${ORDER_ID}`);
+  dom.window.history.replaceState(null, '', `/?payment=fail&orderId=${ORDER_ID}&code=PAY_PROCESS_CANCELED&message=${encodeURIComponent(message)}`);
 
   // when
   const calls = mount({ '/payments/fail': { data: { orderId: ORDER_ID, status: 'ABORTED' } } });
 
-  // then: 실패 기록은 failUrl의 orderId가 아니라 저장해 둔 주문번호로 보낸다 (토스는 일부 에러에서 orderId를 주지 않는다)
+  // then: 실패 기록은 주문 생성 때 받아 failUrl에 담아 둔 주문번호로 보낸다 (토스는 일부 에러에서 orderId를 주지 않는다)
   const alert = await screen.findByRole('alert');
   assert.equal(alert.textContent, `결제가 완료되지 않아 크레딧이 충전되지 않았습니다. ${message}`);
   await waitFor(() => assert.ok(calls.some((call) => call.path === '/payments/fail')));
@@ -218,8 +216,7 @@ test('결제 결과 화면에서 상점으로 돌아가기를 누르면 게임 �
 
 test('결제 인증 실패 화면에서 상점으로 돌아가기를 누르면 게임 화면으로 돌아가 상점을 연다', async () => {
   // given: 토스 결제창에서 결제를 취소해 failUrl로 돌아와 실패 안내를 보고 있다
-  dom.window.sessionStorage.setItem('sour.payment.orderId', ORDER_ID);
-  dom.window.history.replaceState(null, '', `/?payment=fail&code=PAY_PROCESS_CANCELED&message=${encodeURIComponent('사용자에 의해 결제가 취소되었습니다.')}&orderId=${ORDER_ID}`);
+  dom.window.history.replaceState(null, '', `/?payment=fail&orderId=${ORDER_ID}&code=PAY_PROCESS_CANCELED&message=${encodeURIComponent('사용자에 의해 결제가 취소되었습니다.')}`);
   mount({ '/payments/fail': { data: { orderId: ORDER_ID, status: 'ABORTED' } } });
   await screen.findByRole('alert');
 

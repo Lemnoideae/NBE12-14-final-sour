@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertTriangle, Award, Check, Coins, CreditCard, ReceiptText, Store, X } from 'lucide-react';
+import { AlertTriangle, Award, Check, Coins, History, ReceiptText, Store, X } from 'lucide-react';
 import { soundManager } from '../utils/sound';
 import { BottomNav, NavTab } from './BottomNav';
 import { type MockStoreItem } from '../data/gameRules';
@@ -15,7 +15,7 @@ interface ShopScreenPhoneProps {
   onConfirmationChange?: (confirming: boolean) => void;
   onOpenPurchaseHistory?: () => void;
   onOpenCreditCharge?: () => void;
-  onOpenPaymentHistory?: () => void;
+  onOpenCreditHistory?: () => void;
   onNavigateTab: (tab: NavTab) => void;
 }
 
@@ -43,9 +43,9 @@ export function ShopScreenPhone(props: ShopScreenPhoneProps) {
                                                className="pixel-plaque plaque-parchment min-h-11 min-w-11 px-3 py-2 inline-flex items-center gap-1 text-xs font-bold cursor-pointer">
             <Coins aria-hidden="true" className="size-4 shrink-0" />크레딧 충전
           </button>}
-          {props.onOpenPaymentHistory && <button type="button" onClick={props.onOpenPaymentHistory}
+          {props.onOpenCreditHistory && <button type="button" onClick={props.onOpenCreditHistory}
             className="pixel-plaque plaque-parchment min-h-11 min-w-11 px-3 py-2 inline-flex items-center gap-1 text-xs font-bold cursor-pointer">
-            <CreditCard aria-hidden="true" className="size-4 shrink-0" />결제 내역
+            <History aria-hidden="true" className="size-4 shrink-0" />크레딧 내역
           </button>}
           {props.onOpenPurchaseHistory && <button type="button" onClick={props.onOpenPurchaseHistory}
             className="pixel-plaque plaque-parchment min-h-11 min-w-11 px-3 py-2 inline-flex items-center gap-1 text-xs font-bold cursor-pointer">
@@ -54,7 +54,7 @@ export function ShopScreenPhone(props: ShopScreenPhoneProps) {
         </div>
       </header>
       <div className="dither-wood bg-[#6e3d16] p-2.5">
-        <ApiItemShop shop={shop} onConfirmationChange={props.onConfirmationChange} />
+        <ApiItemShop shop={shop} onConfirmationChange={props.onConfirmationChange} onOpenCreditCharge={props.onOpenCreditCharge} />
       </div>
     </ShopFrame>
   );

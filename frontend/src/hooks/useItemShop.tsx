@@ -1,14 +1,28 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useApiClient, useAuthSession } from '../api/ApiProvider';
 import { getActiveItemEffect, itemKeys, purchaseItem, useItemCatalog, type EffectSnapshot, type ItemPurchaseResponse, type ShopItem } from '../api/items';
 import { errorMessage, isApiError } from '../api/errors';
 import { selectByMode } from '../api/mode';
 import { userKeys, useMyInfo, type MyInfo } from '../api/users';
+import { universityKeys } from '../api/universities';
+import { mapKeys } from '../api/map';
+import { rankingKeys } from '../api/rankings';
+import { allianceKeys } from '../api/alliances';
 import type { ClickUpgradeGate } from './useCampusClicks';
 import { createUuid } from '../utils/uuid';
 
 type Phase = 'idle' | 'buying' | 'uncertain' | 'checking';
+
+/** 로고를 산 뒤 다시 불러올 데이터. 그 로고가 보이는 화면의 데이터만 고른다 */
+const LOGO_REFRESH: Partial<Record<ShopItem['type'], readonly QueryKey[]>> = {
+  // 학교 로고: 내 정보(university.logoUrl), 학교 상세·검색, 지도, 학교 순위, 연합 목록
+  LOGO_UNIVERSITY: [userKeys.me, universityKeys.all, mapKeys.universities, rankingKeys.all, allianceKeys.all],
+  // 학과 로고: 학과 순위
+  LOGO_DEPARTMENT: [rankingKeys.all],
+  // 개인 로고: 내 정보(profileImageUrl), 개인 순위
+  LOGO_PROFILE: [userKeys.me, rankingKeys.all],
+};
 interface Attempt { userId: number; itemId: number; idempotencyKey: string; previousExpiry: string | null; abort: AbortController; release: () => void }
 export interface ItemShopView {
   items: readonly ShopItem[];
@@ -30,8 +44,11 @@ export interface ItemShopView {
   error: string | null;
   status: string | null;
   receipt: ItemPurchaseResponse | null;
+  /** 로고 구매를 서버가 크레딧 부족(ITEM_NOT_ENOUGH_CREDIT)으로 거절했다. 구매 창에서 충전 화면으로 안내한다 */
+  creditShortage: boolean;
   disabledReason: (item: ShopItem) => string | null;
-  purchase: (itemId: number) => void;
+  /** 로고 상품(크레딧)은 고른 이미지를 함께 넘긴다 */
+  purchase: (itemId: number, logoImage?: Blob) => void;
   reconcile: (() => void) | null;
 }
 const ItemShopContext = createContext<ItemShopView | null>(null);
@@ -85,6 +102,7 @@ export function useApiItemShopController(gate: ClickUpgradeGate): ItemShopView {
   const attempt = useRef<Attempt | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [creditShortage, setCreditShortage] = useState(false);
   const [receipt, setReceipt] = useState<ItemPurchaseResponse | null>(null);
   useEffect(() => {
     const cancel = () => {
@@ -115,7 +133,9 @@ export function useApiItemShopController(gate: ClickUpgradeGate): ItemShopView {
     : effects.isError ? `적용 효과를 확인하지 못했습니다. ${errorMessage(effects.error)}` : null;
   const effectChecking = signedIn && (userId === undefined || (effects.isPending && !effects.isError)
     || (manualCheck?.userId === userId && manualCheck.generation === generation));
-  const disabledReason = (item: ShopItem): string | null => item.payType === 'CREDIT' ? '결제 준비 중 · 크레딧 상품은 아직 구매할 수 없습니다.'
+  // 크레딧 로고 상품은 효과가 아니라서 효과·잠금을 보지 않는다. 크레딧이 모자라면 서버가 ITEM_NOT_ENOUGH_CREDIT로 알린다
+  const disabledReason = (item: ShopItem): string | null => item.payType === 'CREDIT' && item.type !== 'MULTIPLIER'
+    ? (!signedIn ? '아이템을 구매하려면 로그인해 주세요.' : phase !== 'idle' ? '구매 결과를 확인하는 중…' : null)
     : item.type !== 'MULTIPLIER' || item.payType !== 'CONTRIBUTION' ? '아직 지원하지 않는 상품입니다.'
     : !signedIn ? '아이템을 구매하려면 로그인해 주세요.'
     : me.isError || !me.data ? '내 정보를 확인한 뒤 구매할 수 있습니다.'
@@ -124,10 +144,30 @@ export function useApiItemShopController(gate: ClickUpgradeGate): ItemShopView {
       : phase !== 'idle' ? '구매 결과를 확인하는 중…' : gate.upgradeBlocked ? '미확정 클릭 또는 구매·강화가 끝난 뒤 구매할 수 있습니다.'
       : me.data.totalContribScore < item.price ? '아이템 구매에 필요한 기여도가 부족합니다.' : null);
 
-  const buy = async (itemId: number) => {
+  // 로고 상품: 같은 구매 API에 이미지를 담아 보낸다. 성공하면 상점 헤더가 쓰는 내 정보의 보유 크레딧을 차감 후 잔액으로 바꾼다
+  const buyLogo = async (item: ShopItem, logoImage: Blob | undefined, profile: MyInfo | undefined) => {
+    if (!logoImage || !profile || profile.id !== userId) return;
+    changePhase('buying'); setError(null); setStatus(null); setReceipt(null); setCreditShortage(false);
+    try {
+      const result = await purchaseItem(client, item.id, createUuid(), undefined, logoImage);
+      queryClient.setQueryData<MyInfo>(userKeys.me, (current) => current?.id === profile.id ? { ...current, creditBalance: result.myCreditBalance } : current);
+      for (const queryKey of LOGO_REFRESH[item.type] ?? []) void queryClient.invalidateQueries({ queryKey });
+      setReceipt(result);
+      setStatus(`${item.name} 구매 완료. 로고를 바꿨습니다.`);
+    } catch (failure) {
+      // 잔액·이미지는 서버가 검사한다. 서버 문구를 보여 주고, 크레딧이 모자라면 충전으로 안내한다
+      setError(errorMessage(failure));
+      setCreditShortage(isApiError(failure) && failure.code === 'ITEM_NOT_ENOUGH_CREDIT');
+    } finally {
+      changePhase('idle');
+    }
+  };
+
+  const buy = async (itemId: number, logoImage?: Blob) => {
     if (phaseRef.current !== 'idle' || !signedIn || catalogNotice) return;
     const item = catalog.data?.find((row) => row.id === itemId);
     const profile = queryClient.getQueryData<MyInfo>(userKeys.me);
+    if (item?.payType === 'CREDIT' && item.type !== 'MULTIPLIER') { await buyLogo(item, logoImage, profile); return; }
     const baseline = queryClient.getQueryData<EffectSnapshot>(activeKey);
     if (!baseline || effects.isError || effects.isFetching) return;
     if (!item || item.payType !== 'CONTRIBUTION' || item.type !== 'MULTIPLIER' || !profile || profile.id !== userId) return;
@@ -198,9 +238,9 @@ export function useApiItemShopController(gate: ClickUpgradeGate): ItemShopView {
       });
     },
     balance: signedIn ? me.data?.totalContribScore ?? null : null,
-    creditBalance: signedIn ? me.data?.creditBalance ?? null : null,
+    creditBalance: signedIn ? me.data?.creditBalance ?? null : null, creditShortage,
     pending: phase === 'buying' || phase === 'checking', error, status, receipt, disabledReason,
-    purchase: (id) => { void buy(id); }, reconcile: phase === 'uncertain' ? () => { void reconcile(); } : null,
+    purchase: (id, logoImage) => { void buy(id, logoImage); }, reconcile: phase === 'uncertain' ? () => { void reconcile(); } : null,
   };
 }
 export const useItemShopController = selectByMode({ api: useApiItemShopController, mock: (_gate: ClickUpgradeGate): ItemShopView | null => null });
