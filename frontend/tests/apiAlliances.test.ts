@@ -204,17 +204,17 @@ const openAllianceTab = async (name: string) => {
   if (tab.getAttribute('aria-selected') !== 'true') fireEvent.click(tab);
   return screen.getByRole('tabpanel', { name });
 };
-const openApplicationDecision = async () => {
-  const form = await within(await openAllianceTab('가입 신청')).findByRole('form', { name: '가입 신청 처리' });
-  const toggle = within(form).getByRole('button', { name: '번호로 찾기' });
-  if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
-  return form;
-};
+const openApplicationDecision = async () => within(await openAllianceTab('가입 신청')).findByRole('form', { name: '가입 신청 처리' });
+/** 연합 #7이 받은 대기 중 가입 신청들 (id → 학교) */
+const pendingApplications = (rows: Array<[number, number, string]>) => (url: URL) => url.pathname.endsWith('/7/applications')
+  ? ok({ items: rows.map(([id, universityId, name]) => ({ id, alliance: { id: 7, name: '연합 7' }, university: { id: universityId, name, logoUrl: null },
+    status: 'PENDING', createdAt: '2026-11-19T10:00:00+09:00' })), nextCursor: null })
+  : undefined;
 /** 대결 신청 상대 목록: 정원이 찬 연합 8 */
 const opponents = (url: URL) => url.pathname === '/api/v1/alliances' ? ok({ items: [{ ...alliance(8), memberCount: 2 }], nextCursor: null }) : undefined;
 const pickOpponent = async (form: HTMLElement, id: number) => fireEvent.click(await within(form).findByRole('button', { name: `연합 ${id} 선택` }));
 const openMatchRequest = async () => within(await openAllianceTab('대결')).findByRole('form', { name: '대결 신청' });
-test('번호 찾기는 두 화면에서 목록 뒤에 닫혀 있고 열면 입력할 수 있다', async () => {
+test('번호 찾기는 연합 찾기에서만 목록 뒤에 닫혀 있고, 가입 신청은 목록 검색칸으로 거른다', async () => {
   mount({ mine: () => ok(alliance(7)) });
   const check = (scope: HTMLElement, heading: string, label: string) => {
     const list = within(scope).getByRole('heading', { name: heading });
@@ -226,8 +226,11 @@ test('번호 찾기는 두 화면에서 목록 뒤에 닫혀 있고 열면 입�
     within(scope).getByRole('textbox', { name: label });
   };
   check(await openAllianceTab('연합 찾기'), '연합 목록', '연합 ID');
+  // 가입 신청은 번호로 찾기 버튼 없이 받은 가입 신청 제목 바로 아래 검색칸으로 거른다
   const apps = await openAllianceTab('가입 신청');
-  check(within(apps).getByRole('form', { name: '가입 신청 처리' }), '받은 가입 신청', '신청 번호');
+  assertAbsent(within(apps).queryByRole('button', { name: '번호로 찾기' }));
+  const appsHeading = await within(apps).findByRole('heading', { name: '받은 가입 신청' });
+  assertSameNode(appsHeading.nextElementSibling?.nextElementSibling, within(apps).getByRole('searchbox', { name: '받은 가입 신청 검색' }));
   await openAllianceTab('대결');
   fireEvent.click(within(screen.getByRole('tablist', { name: '대결 메뉴' })).getByRole('tab', { name: '새 신청' }));
   // 대결 신청은 번호로 찾기 버튼 없이 상대 연합 목록 제목 바로 아래에 입력칸이 늘 보인다
@@ -656,11 +659,11 @@ test('연합 상단 탭은 한 패널만 표시하고, 키보드로 탭에 포�
   const form = await openApplicationDecision();
   assertAbsent(screen.queryByRole('article', { name: '연합 #7' }));
   assert.equal(screen.getAllByRole('tabpanel').length, 1);
-  fireEvent.change(within(form).getByLabelText('신청 번호'), { target: { value: '31' } });
+  fireEvent.change(within(form).getByRole('searchbox', { name: '받은 가입 신청 검색' }), { target: { value: '31' } });
   await openAllianceTab('대결');
   assert.deepEqual(f.routes('POST /api/v1/alliances/'), [], '대결 탭을 여는 동작은 대결 신청을 보내지 않는다');
   assertAbsent(screen.queryByRole('form', { name: '가입 신청 처리' }));
-  assert.equal((within(await openApplicationDecision()).getByLabelText('신청 번호') as HTMLInputElement).value, '31');
+  assert.equal((within(await openApplicationDecision()).getByRole('searchbox', { name: '받은 가입 신청 검색' }) as HTMLInputElement).value, '31');
 });
 
 test('가입 신청과 대결은 선택된 탭만 폴링하고, 다시 열면 상태를 유지한 채 즉시 조회한다', async (t) => {
@@ -1102,35 +1105,66 @@ test('가입 신청 오류는 코드마다 알리고 기억하지 않는다', as
   assert.equal(f.store.data.size, 0);
 });
 
-test('우리 연합에서 신청 번호를 승인하면 확인을 거쳐 보내고, 들어온 학교와 2/2를 보인다', async () => {
-  const f = mount({ mine: () => ok(alliance(7)) });
+test('우리 연합에서 받은 가입 신청을 승인하면 확인을 거쳐 보내고, 들어온 학교와 2/2를 보인다', async () => {
+  const f = mount({ mine: () => ok(alliance(7)), list: pendingApplications([[31, YONSEI, '연세대학교']]) });
   const form = await openApplicationDecision();
-  const input = within(form).getByLabelText('신청 번호');
-  fireEvent.click(within(form).getByRole('button', { name: '승인' }));
-  assert.equal(within(form).getByRole('alert').textContent, '신청 번호를 입력해 주세요.');
-  fireEvent.change(input, { target: { value: '31' } });
-  fireEvent.click(within(form).getByRole('button', { name: '승인' }));
+  const approve = await within(form).findByRole('button', { name: '연세대학교 가입 신청 승인' });
+  fireEvent.click(approve);
   const confirm = confirmation('가입 승인');
-  confirm.getByText('가입 신청 #31');
+  confirm.getByText('가입 신청 #31 · 연세대학교');
   confirm.getByText('처리하면 되돌릴 수 없어요.');
   assert.deepEqual(f.routes('PATCH'), [], '확인 전에는 보내지 않는다');
   fireEvent.click(confirm.getByRole('button', { name: '취소' }));
   assert.deepEqual(f.routes('PATCH'), []);
-  fireEvent.click(within(form).getByRole('button', { name: '승인' }));
+  fireEvent.click(approve);
   confirmAction('가입 승인');
   const result = await within(form).findByTestId('application-decision-result');
   await waitFor(() => assert.equal(result.textContent, '연세대학교이(가) 연합에 들어왔어요.연합 #7 학교 2/2 · 정원이 찼어요. 남은 대기 신청은 서버가 자동으로 거절해요.'));
   assert.deepEqual(f.routes('PATCH'), ['PATCH /api/v1/alliances/applications/31/approve']);
-  assert.equal((input as HTMLInputElement).value, '', '처리한 번호는 지운다');
   await waitFor(() => assert.equal(f.membershipReads(), 2, '승인 뒤 현재 소속을 다시 읽는다'));
   assert.deepEqual(f.details(), []);
 });
 
-test('거절은 확인 뒤 보내고, 학교 이름을 못 읽으면 번호로 보인다. 다른 연합의 신청이면 알린다', async () => {
-  const f = mount({ mine: () => ok(alliance(7)), decide: (id) => ok(application(id, 8, 'REJECTED', 99)) });
+test('받은 가입 신청은 제목 아래 검색칸에서 신청 번호(앞자리)·학교 이름으로 거른다', async () => {
+  mount({ mine: () => ok(alliance(7)), list: pendingApplications([[31, 101, '연세대학교'], [42, 102, '고려대학교'], [315, 103, 'Pixel 대학교']]) });
   const form = await openApplicationDecision();
-  fireEvent.change(within(form).getByLabelText('신청 번호'), { target: { value: ' 40 ' } });
-  fireEvent.click(within(form).getByRole('button', { name: '거절' }));
+  const list = await within(form).findByRole('list', { name: '받은 가입 신청' });
+  const names = () => within(form).queryAllByRole('listitem').map((item) => item.querySelector('button[title="지도에서 보기"], p.font-bold')?.textContent?.split(' · ')[0]);
+  assert.equal(within(list).getAllByRole('listitem').length, 3);
+  within(list).getByText(/^#31 · /);
+  const search = within(form).getByRole('searchbox', { name: '받은 가입 신청 검색' });
+  fireEvent.change(search, { target: { value: '31' } });
+  assert.deepEqual(names(), ['연세대학교', 'Pixel 대학교'], '번호 앞자리');
+  fireEvent.change(search, { target: { value: '고려' } });
+  assert.deepEqual(names(), ['고려대학교'], '학교 이름');
+  fireEvent.change(search, { target: { value: 'pixel' } });
+  assert.deepEqual(names(), ['Pixel 대학교'], '대소문자 무시');
+  fireEvent.change(search, { target: { value: '없음' } });
+  within(form).getByText('가입 신청이 없어요.');
+});
+
+test('우리 학교가 보낸 가입 신청의 더 보기는 짧은 문구로 가운데 있고 다음 페이지를 읽는다', async () => {
+  const row = (id: number) => ({ id, alliance: { id: id + 100, name: `연합 ${id + 100}` }, university: { id: YONSEI, name: '연세대학교', logoUrl: null },
+    status: 'REJECTED', createdAt: '2026-11-19T10:00:00+09:00' });
+  mount({ mine: () => ok(alliance(7)), list(url) {
+    if (!url.pathname.endsWith('/applications/me')) return;
+    return url.searchParams.get('cursor') ? ok({ items: [row(1)], nextCursor: null }) : ok({ items: [row(3), row(2)], nextCursor: 2 });
+  } });
+  await openAllianceTab('가입 신청');
+  const list = await screen.findByRole('list', { name: '우리 학교가 보낸 가입 신청' });
+  assert.equal(within(list).getAllByRole('listitem').length, 2);
+  const more = screen.getByRole('button', { name: '우리 학교가 보낸 가입 신청 더 보기' });
+  assert.equal(more.textContent, '더 보기');
+  assert.match(more.className, /self-center/);
+  fireEvent.click(more);
+  await waitFor(() => assert.equal(within(screen.getByRole('list', { name: '우리 학교가 보낸 가입 신청' })).getAllByRole('listitem').length, 3));
+  assertAbsent(screen.queryByRole('button', { name: '우리 학교가 보낸 가입 신청 더 보기' }));
+});
+
+test('거절은 확인 뒤 보내고, 학교 이름을 못 읽으면 번호로 보인다. 다른 연합의 신청이면 알린다', async () => {
+  const f = mount({ mine: () => ok(alliance(7)), decide: (id) => ok(application(id, 8, 'REJECTED', 99)), list: pendingApplications([[40, 99, '어느 대학']]) });
+  const form = await openApplicationDecision();
+  fireEvent.click(await within(form).findByRole('button', { name: '어느 대학 가입 신청 거절' }));
   confirmAction('가입 거절');
   const result = await within(form).findByTestId('application-decision-result');
   await waitFor(() => assert.match(result.textContent ?? '', /^신청 #40\(학교 #99\)을\(를\) 거절했어요\./));
@@ -1148,14 +1182,12 @@ test('신청 처리 오류는 코드마다 알린다', async () => {
     [409, 'ALLY_NOT_ACTIVE', /처리할 수 없어요/],
   ];
   let index = 0;
-  mount({ mine: () => ok(alliance(7)), decide: () => fail(cases[index][0], cases[index][1]) });
+  mount({ mine: () => ok(alliance(7)), decide: () => fail(cases[index][0], cases[index][1]), list: pendingApplications([[31, YONSEI, '연세대학교']]) });
   const form = await openApplicationDecision();
   for (; index < cases.length; index++) {
-    fireEvent.change(within(form).getByLabelText('신청 번호'), { target: { value: '31' } });
-    fireEvent.click(within(form).getByRole('button', { name: '승인' }));
+    fireEvent.click(await within(form).findByRole('button', { name: '연세대학교 가입 신청 승인' }));
     confirmAction('가입 승인');
     await waitFor(() => assert.match(within(form).getByTestId('application-decision-error').textContent ?? '', cases[index][2]));
-    assert.equal((within(form).getByLabelText('신청 번호') as HTMLInputElement).value, '31', '실패하면 번호를 남긴다');
   }
 });
 
@@ -1689,7 +1721,7 @@ test('받은 신청 목록은 번호 없이 승인되고 권한 오류가 나면
   } });
   const panel = await openAllianceTab('가입 신청');
   const decisionForm = within(panel).getByRole('form', { name: '가입 신청 처리' });
-  assert.equal(within(decisionForm).getByRole('button', { name: '번호로 찾기' }).getAttribute('aria-expanded'), 'false');
+  assertAbsent(within(decisionForm).queryByRole('button', { name: '번호로 찾기' }));
   // ✓/✕는 확인 모달을 열고, 취소하면 아무것도 보내지 않는다
   fireEvent.click(await screen.findByRole('button', { name: '연세대학교 가입 신청 거절' }));
   const dialog = screen.getByRole('dialog', { name: '가입 거절 확인' });

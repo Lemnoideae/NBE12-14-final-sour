@@ -4,7 +4,7 @@ import { useAuthSession } from '../api/ApiProvider';
 import {
   ALLIANCE_DURATION_PRESETS, ALLIANCE_ERROR_CODES, ALLIANCE_INVITATIONS_ENABLED, ALLIANCE_LIMITS, ALLIANCE_MAX_SCHOOLS, ALLIANCE_STATUS_LABEL,
   createMatchMemory, MATCH_DURATION_PRESETS, MATCH_ERROR_CODES, MATCH_LIMITS, MATCH_STATUS_LABEL,
-  parseAllianceId, parseApplicationId, useAllianceDetail, useAllianceMatch, useApplyToAlliance, useCreateAlliance,
+  parseAllianceId, useAllianceDetail, useAllianceMatch, useApplyToAlliance, useCreateAlliance,
   useDecideApplication, useDecideMatch, useMyAlliance, useRequestMatch, useUniversityName, validateAllianceName, type Alliance,
   type AllianceCreateRequest, type AllianceMatch, type ApplicationDecision, type MatchDecision, type MatchMemory,
 } from '../api/alliances';
@@ -241,10 +241,6 @@ function ApplyButton({ userId, allianceId }: { userId: number; allianceId: numbe
 function ApplicationDecisionForm({ userId, allianceId, visible, onShowSchool }: {
   userId: number; allianceId: number; visible: boolean; onShowSchool?: (schoolId: number) => void;
 }) {
-  const id = useId();
-  const [input, setInput] = useState('');
-  const [lookupOpen, setLookupOpen] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<{ applicationId: number; decision: ApplicationDecision; universityName?: string } | null>(null);
   const decide = useDecideApplication(userId);
   const done = decide.data;
@@ -261,38 +257,17 @@ function ApplicationDecisionForm({ userId, allianceId, visible, onShowSchool }: 
     : code === ALLIANCE_ERROR_CODES.notActiveUser ? '활동 중인 회원만 가입 신청을 처리할 수 있어요.'
     : `가입 신청을 처리하지 못했어요. ${errorMessage(decide.error)}${answered ? '' : ' 응답을 받지 못했다면 이미 처리됐을 수 있어요. 다시 누르면 "이미 처리됨"으로 알려 줘요.'}`;
 
-  const ask = (decision: ApplicationDecision) => {
-    if (decide.isPending || confirming) return;
-    const parsed = parseApplicationId(input);
-    if ('problem' in parsed) { setProblem(parsed.problem); return; }
-    setProblem(null);
-    setConfirming({ applicationId: parsed.applicationId, decision });
-  };
   const confirm = () => {
     if (!confirming) return;
-    decide.mutate({ applicationId: confirming.applicationId, decision: confirming.decision }, { onSuccess: () => setInput('') });
+    decide.mutate({ applicationId: confirming.applicationId, decision: confirming.decision });
     setConfirming(null);
   };
 
   return (
-    // No box of its own: the 받은 가입 신청 list is already a box, and the lookup sits under it.
-    <form noValidate onSubmit={(event) => { event.preventDefault(); ask('approve'); }} aria-label="가입 신청 처리" className="flex flex-col gap-2 text-xs">
+    // No box of its own: the 받은 가입 신청 list is already a box, with its search field under the heading.
+    <form noValidate onSubmit={(event) => event.preventDefault()} aria-label="가입 신청 처리" className="flex flex-col gap-2 text-xs">
       <AllianceApplicationList userId={userId} allianceId={allianceId} visible={visible} busy={decide.isPending} onShowSchool={onShowSchool}
-        onDecide={(applicationId, decision, universityName) => { setProblem(null); setConfirming({ applicationId, decision, universityName }); }} />
-      <LookupToggle open={lookupOpen} controls={`${id}-lookup`} onToggle={() => setLookupOpen((open) => !open)} />
-      <div id={`${id}-lookup`} hidden={!lookupOpen} className={lookupOpen ? 'flex flex-col gap-2' : undefined}>
-        <label htmlFor={`${id}-id`} className="font-bold">신청 번호</label>
-        <input id={`${id}-id`} inputMode="numeric" autoComplete="off" value={input} disabled={decide.isPending} aria-invalid={problem !== null}
-          aria-describedby={problem ? `${id}-problem` : undefined}
-          onChange={(event) => { setInput(event.target.value); setProblem(null); setConfirming(null); }} className={INPUT} />
-        {problem && <p id={`${id}-problem`} role="alert" className={ERROR_TEXT}>{problem}</p>}
-        <div className="flex flex-wrap gap-2">
-          <button type="submit" className={`${BUTTON} plaque-yellow`} disabled={decide.isPending}>{decide.isPending && asked?.decision === 'approve' ? '승인하는 중…' : '승인'}</button>
-          <button type="button" className={BUTTON} disabled={decide.isPending} onClick={() => ask('reject')}>
-            {decide.isPending && asked?.decision === 'reject' ? '거절하는 중…' : '거절'}
-          </button>
-        </div>
-      </div>
+        onDecide={(applicationId, decision, universityName) => { if (!decide.isPending) setConfirming({ applicationId, decision, universityName }); }} />
       {confirming && <AllianceConfirmation label={confirming.decision === 'approve' ? '가입 승인' : '가입 거절'}
         onCancel={() => setConfirming(null)} onConfirm={confirm}>
         <p>가입 신청 #{confirming.applicationId}{confirming.universityName && ` · ${confirming.universityName}`}</p>

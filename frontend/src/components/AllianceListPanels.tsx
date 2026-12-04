@@ -27,13 +27,15 @@ interface Pages<T> {
 
 const ROW = 'border-b border-[#b9a076] pb-2 break-words';
 
-function PageRows<T extends { id: number }>({ name, query, empty, filter, row, itemClassName = ROW, listClassName = 'flex flex-col gap-2', step }: {
+function PageRows<T extends { id: number }>({ name, query, empty, filter, row, itemClassName = ROW, listClassName = 'flex flex-col gap-2', step, shortMore = step !== undefined }: {
   name: string; query: Pages<T>; empty: string; filter?: (item: T) => boolean; row: (item: T) => ReactNode;
   /** Card lists draw their own frame instead of the row divider. */
   itemClassName?: string;
   listClassName?: string;
   /** Show this many at first and this many more per 더 보기, fetching the next page only when the loaded rows run out */
   step?: number;
+  /** A short centred "더 보기" (the list name stays in its accessible name); on by default with `step` */
+  shortMore?: boolean;
 }) {
   const [shown, setShown] = useState(step ?? Infinity);
   const status = isApiError(query.error) ? query.error.status : null;
@@ -57,10 +59,10 @@ function PageRows<T extends { id: number }>({ name, query, empty, filter, row, i
       {rows.map((item) => <li key={item.id} className={itemClassName}>{row(item)}</li>)}
     </ul> : <p>{query.hasNextPage ? '이 페이지에는 해당 항목이 없어요. 더 찾아볼 수 있어요.' : empty}</p>}
     {query.isFetchNextPageError && <p role="alert">다음 페이지를 가져오지 못했어요. {errorMessage(query.error)}</p>}
-    {/* Card lists (step) show a short centred "더 보기"; the list name stays in the accessible name */}
-    {(hidden || query.hasNextPage) && <button type="button" className={`${BUTTON} ${step === undefined ? 'self-start' : 'self-center'}`}
+    {/* Card lists (step) and lists asking for shortMore show a short centred "더 보기"; the list name stays in the accessible name */}
+    {(hidden || query.hasNextPage) && <button type="button" className={`${BUTTON} ${shortMore ? 'self-center' : 'self-start'}`}
       disabled={query.isFetching && !hidden} aria-label={`${name} 더 보기`}
-      onClick={more}>{step === undefined ? `${name} 더 보기` : '더 보기'}</button>}
+      onClick={more}>{shortMore ? '더 보기' : `${name} 더 보기`}</button>}
   </>;
 }
 
@@ -236,9 +238,19 @@ export function AllianceApplicationList({ userId, visible, allianceId, busy, onD
   const query = useAllianceApplications(userId, visible, allianceId);
   const sent = allianceId === undefined;
   const name = sent ? '우리 학교가 보낸 가입 신청' : '받은 가입 신청';
+  // 받은 신청: the field under the heading keeps an application whose number starts with the text or whose school contains it
+  const [search, setSearch] = useState('');
+  const searchId = useId();
+  const term = search.trim().toLowerCase();
+  const matches = (item: ApplicationRow) => !term || String(item.id).startsWith(term) || item.university.name.toLowerCase().includes(term);
   return <section aria-label={name} className={PANEL}>
     <h3 className="text-sm font-black">{name}</h3>
-    <PageRows name={name} query={query} empty="가입 신청이 없어요." row={(item) => <ApplicationRow item={item} sent={sent} busy={busy}
+    {!sent && <>
+      <label htmlFor={searchId} className="sr-only">{name} 검색</label>
+      <input type="search" id={searchId} placeholder="신청 번호 · 학교" autoComplete="off" value={search}
+        onChange={(event) => setSearch(event.target.value)} className={SEARCH_INPUT} />
+    </>}
+    <PageRows name={name} query={query} empty="가입 신청이 없어요." filter={sent ? undefined : matches} shortMore={sent} row={(item) => <ApplicationRow item={item} sent={sent} busy={busy}
       onShowSchool={onShowSchool} onDecide={onDecide && ((decision) => onDecide(item.id, decision, item.university.name))} />} />
   </section>;
 }
@@ -255,7 +267,7 @@ function ApplicationRow({ item, sent, busy, onShowSchool, onDecide }: {
           aria-label={`${school.name} 지도에서 보기`} title="지도에서 보기" onClick={() => onShowSchool(school.id)}>{school.name}</button>
           : school.name} · {applicationLabel[item.status]}
       </p>
-      <p>{date.format(new Date(item.createdAt))} 신청</p>
+      <p>{sent ? '' : `#${item.id} · `}{date.format(new Date(item.createdAt))} 신청</p>
     </div>
     {item.status === 'PENDING' && onDecide && <div className="flex shrink-0 gap-2">
       <button type="button" className={`${ICON_BUTTON} plaque-yellow`} disabled={busy} aria-label={`${school.name} 가입 신청 승인`}

@@ -81,7 +81,8 @@ with sync_playwright() as p:
         measurements = [check(page, scope, '연합 목록', '연합 ID', 'search', '찾기')]
         menu.get_by_role('tab', name='가입 신청').click()
         scope = page.get_by_role('form', name='가입 신청 처리')
-        measurements.append(check(page, scope, '받은 가입 신청', '신청 번호', 'applications'))
+        expect(scope.get_by_role('button', name='번호로 찾기', exact=True)).to_have_count(0)
+        expect(scope.get_by_role('searchbox', name='받은 가입 신청 검색', exact=True)).to_be_visible()
         menu.get_by_role('tab', name='대결', exact=True).click()
         match_menu = page.get_by_role('tablist', name='대결 메뉴')
         match_menu.get_by_role('tab', name='새 신청').click()
@@ -97,9 +98,6 @@ with sync_playwright() as p:
         scope = page.get_by_role('tabpanel', name='신청 현황')
         expect(scope.get_by_role('button', name='번호로 찾기', exact=True)).to_have_count(0)
         expect(scope.get_by_role('searchbox', name='보낸 대결 신청 검색', exact=True)).to_be_visible()
-        widths = [item['width'] for item in measurements]
-        assert max(widths) - min(widths) <= 2, widths
         assert all(item['width'] < item['parentWidth'] * 0.6 for item in measurements), measurements
-        assert measurements[1]['inputToApproveGap'] >= 6, measurements[1]
         page.close()
     browser.close()
