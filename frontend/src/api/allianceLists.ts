@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
 import { useApiClient } from './ApiProvider';
 import { allianceKeys, MATCH_REFRESH_MS, useRefetchOnReveal, type AllianceApplicationStatus, type AllianceMatch, type AllianceStatus } from './alliances';
 import { ApiError, CLIENT_ERROR_CODES } from './errors';
@@ -56,6 +56,22 @@ export function useAllianceSchools(userId: number, allianceId: number) {
   const client = useApiClient();
   const path = `/alliances/${allianceId}/universities`;
   return useQuery({ queryKey: [...allianceKeys.lists(userId), path], queryFn: ({ signal }) => client.get<AllianceSchool[]>(path, { signal }) });
+}
+
+/**
+ * The member school names of several alliances at once, keyed by alliance id; an alliance not loaded yet is missing.
+ * Shares useAllianceSchools' cache, so alliances whose card is already on screen cost no request; `enabled` off asks for none.
+ */
+export function useAllianceSchoolNames(userId: number, allianceIds: readonly number[], enabled: boolean): ReadonlyMap<number, string[]> {
+  const client = useApiClient();
+  const ids = [...new Set(allianceIds)];
+  return useQueries({
+    queries: ids.map((id) => {
+      const path = `/alliances/${id}/universities`;
+      return { queryKey: [...allianceKeys.lists(userId), path], queryFn: ({ signal }: { signal: AbortSignal }) => client.get<AllianceSchool[]>(path, { signal }), enabled };
+    }),
+    combine: (results) => new Map(results.flatMap((result, index) => result.data ? [[ids[index], result.data.map((school) => school.name)] as const] : [])),
+  });
 }
 
 export function useAllianceApplications(userId: number, visible: boolean, allianceId?: number) {

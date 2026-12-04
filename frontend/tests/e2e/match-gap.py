@@ -111,38 +111,18 @@ with sync_playwright() as playwright:
                 assert not canceled_requests, canceled_requests
                 if stage == 'before':
                     page.get_by_text('끝난 신청(취소·거절·만료)').click()
-                    page.get_by_text('번호로 찾기', exact=True).click()
                 else:
                     ended = page.get_by_role('button', name='끝난 신청(취소·거절·만료)', exact=True)
-                    lookup = page.get_by_role('button', name='번호로 찾기', exact=True)
+                    expect(page.get_by_role('button', name='번호로 찾기', exact=True)).to_have_count(0)
                     expect(ended).to_have_attribute('aria-expanded', 'false')
-                    expect(lookup).to_have_attribute('aria-expanded', 'false')
                     ended.focus()
                     page.keyboard.press('Enter')
                     expect(ended).to_have_attribute('aria-expanded', 'true')
-                    expect(lookup).to_have_attribute('aria-expanded', 'false')
-                    lookup.focus()
-                    page.keyboard.press('Space')
-                    expect(lookup).to_have_attribute('aria-expanded', 'true')
-                    expect(ended).to_have_attribute('aria-expanded', 'true')
-                    for button in (ended, lookup):
-                        panel_id = button.get_attribute('aria-controls')
-                        assert panel_id
-                        assert page.locator('[id="' + panel_id + '"]').is_visible()
-                    form = page.get_by_role('form', name='대결 번호로 찾기')
-                    field = form.get_by_label('대결 번호로 찾기')
-                    search = form.get_by_role('button', name='찾기')
-                    a, b = field.bounding_box(), search.bounding_box()
-                    assert a is not None and b is not None
-                    assert abs(a['y'] - b['y']) <= 4 and a['x'] + a['width'] <= b['x'], (width, a, b)
-                    search.click()
-                    expect(field).to_have_attribute('aria-invalid', 'true')
-                    assert field.get_attribute('aria-describedby') == form.get_by_role('alert').get_attribute('id')
+                    # 받은·보낸·끝난 목록마다 제목 아래 검색 칸(대결 번호·연합·학교)이 카드를 거른다
+                    for name in ('받은 대결 신청', '보낸 대결 신청', '끝난 신청'):
+                        expect(page.get_by_role('searchbox', name=f'{name} 검색', exact=True)).to_be_visible()
+                    field = page.get_by_role('searchbox', name='끝난 신청 검색', exact=True)
                     field.fill('31')
-                    expect(field).to_have_attribute('aria-invalid', 'false')
-                    lookup.click()
-                    expect(ended).to_have_attribute('aria-expanded', 'true')
-                    lookup.click()
                     expect(field).to_have_value('31')
                     assert len(canceled_requests) == 1, canceled_requests
                 failures += capture(page, width, height, 'requests-open')

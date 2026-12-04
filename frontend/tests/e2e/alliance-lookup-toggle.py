@@ -95,11 +95,11 @@ with sync_playwright() as p:
             page.screenshot(path=str(out / 'selected-opponent.png'))
         match_menu.get_by_role('tab', name='신청 현황').click()
         scope = page.get_by_role('tabpanel', name='신청 현황')
-        measurements.append(check(page, scope, '보낸 대결 신청', '대결 번호로 찾기', 'requests', '찾기'))
+        expect(scope.get_by_role('button', name='번호로 찾기', exact=True)).to_have_count(0)
+        expect(scope.get_by_role('searchbox', name='보낸 대결 신청 검색', exact=True)).to_be_visible()
         widths = [item['width'] for item in measurements]
         assert max(widths) - min(widths) <= 2, widths
         assert all(item['width'] < item['parentWidth'] * 0.6 for item in measurements), measurements
         assert measurements[1]['inputToApproveGap'] >= 6, measurements[1]
-        assert measurements[2]['labelToInputGap'] >= 6, measurements[2]
         page.close()
     browser.close()

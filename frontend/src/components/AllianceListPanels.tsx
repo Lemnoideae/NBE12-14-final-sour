@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Check, X } from 'lucide-react';
 import { ALLIANCE_MAX_SCHOOLS, ALLIANCE_STATUS_LABEL, MATCH_STATUS_LABEL, type AllianceApplicationStatus } from '../api/alliances';
-import { useAllianceApplications, useAllianceDirectory, useAllianceInvitations, useFilteredAllianceMatches, useAllianceSchools, type AllianceSummary, type ApplicationRow, type InvitationApprovalBlock, type InvitationRow, type MatchFilters } from '../api/allianceLists';
+import { useAllianceApplications, useAllianceDirectory, useAllianceInvitations, useFilteredAllianceMatches, useAllianceSchools, useAllianceSchoolNames, type AllianceSummary, type ApplicationRow, type InvitationApprovalBlock, type InvitationRow, type MatchFilters, type MatchRow } from '../api/allianceLists';
 import { errorMessage, isApiError } from '../api/errors';
 import { LoadNotice } from './LoadNotice';
 import { Popover, PopoverPanel } from './Popover';
@@ -9,6 +9,8 @@ import { ImageFallback } from './SharedImage';
 import { SCHOOL_LOGO_ASSETS } from '../data/schoolLogos';
 import type { SchoolId } from '../data/schoolIds';
 
+/** Like the 대결 신청 상대 연합 ID field, a bit shorter (text stays 16px so iOS does not zoom in) */
+const SEARCH_INPUT = 'w-full min-h-9 border-2 border-[#261608] bg-white px-2 py-1 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#261608]';
 const PANEL = 'rpg-box p-3 bg-[#fdf5df] border-2 border-[#261608] flex flex-col gap-2 text-xs';
 const BUTTON = 'pixel-plaque plaque-wood min-h-11 px-3 py-2 text-xs font-bold disabled:opacity-50';
 /** 가입 신청 행 오른쪽의 승인(✓)·거절(✕) 아이콘 버튼 (36px) */
@@ -112,21 +114,31 @@ export function AllianceDirectory({ userId, mode, ownId, disabled, onSelect, ope
 function AllianceCardFrame({ userId, alliance, badge = true, selected = false, action }: {
   userId: number; alliance: AllianceSummary; badge?: boolean; selected?: boolean; action: ReactNode;
 }) {
-  const schools = useAllianceSchools(userId, alliance.id);
   const full = alliance.memberCount >= ALLIANCE_MAX_SCHOOLS;
-  // Half-width card: status row on top, then the name and expiry, so nothing is squeezed side by side
-  return <article aria-label={alliance.name} className={`flex h-full flex-col gap-2 border-2 border-[#261608] p-2 shadow-[2px_2px_0px_#261608] ${selected ? 'bg-[#fef9c3]' : 'bg-white/70'}`}>
-    {badge && <div className="flex items-center justify-between gap-1">
+  return <AllianceCardShell userId={userId} allianceId={alliance.id} name={alliance.name} selected={selected} action={action}
+    top={badge && <div className="flex items-center justify-between gap-1">
       <span data-testid="alliance-card-status" className={`border-2 px-1 py-0.5 text-[11px] font-bold ${full ? 'border-[#b91c1c] bg-[#fee2e2] text-[#991b1b]' : 'border-[#15803d] bg-[#dcfce7] text-[#166534]'}`}>
         {full ? '정원 마감' : '모집 중'}
       </span>
       <span className="text-[11px] font-bold">학교 {alliance.memberCount}/{ALLIANCE_MAX_SCHOOLS}</span>
-    </div>}
+    </div>}>
+    <p className="text-[11px]">{date.format(new Date(alliance.expiredAt))} 만료</p>
+  </AllianceCardShell>;
+}
+
+/** The card itself: optional top row, the alliance name with `children` under it, its member schools, then `action` at the bottom. */
+function AllianceCardShell({ userId, allianceId, name, top, selected = false, action, children }: {
+  userId: number; allianceId: number; name: string; top?: ReactNode; selected?: boolean; action: ReactNode; children: ReactNode;
+}) {
+  const schools = useAllianceSchools(userId, allianceId);
+  // Half-width card: status row on top, then the name and details, so nothing is squeezed side by side
+  return <article aria-label={name} className={`flex h-full flex-col gap-2 border-2 border-[#261608] p-2 shadow-[2px_2px_0px_#261608] ${selected ? 'bg-[#fef9c3]' : 'bg-white/70'}`}>
+    {top}
     <div className="flex flex-col gap-1">
-      <h4 className="text-sm font-black">{alliance.name}</h4>
-      <p className="text-[11px]">{date.format(new Date(alliance.expiredAt))} 만료</p>
+      <h4 className="text-sm font-black">{name}</h4>
+      {children}
     </div>
-    {schools.isSuccess ? <ul role="list" aria-label={`${alliance.name} 소속 학교`} className="flex flex-col gap-1">
+    {schools.isSuccess ? <ul role="list" aria-label={`${name} 소속 학교`} className="flex flex-col gap-1">
       {schools.data.map((school) => <li key={school.id} className="flex min-w-0 items-center gap-1.5">
         <SchoolLogo school={school} className="size-6" />
         <span className="min-w-0 text-[11px] font-bold">{school.name}</span>
@@ -284,11 +296,50 @@ export function AllianceInvitationList({ userId, visible, allianceId, busy, onDe
   </section>;
 }
 
-export function AllianceMatchList({ userId, allianceId, visible, history = false, filters, title, selected, onSelect }: {
+export function AllianceMatchList({ userId, allianceId, visible, history = false, filters, title, selected, onSelect, onClose, cards = false, step, detail, detailAside }: {
   userId: number; allianceId: number; visible: boolean; history?: boolean; filters?: MatchFilters; title?: string; selected: number | null; onSelect: (id: number) => void;
+  /** Cards with a detail popover: it was closed (Escape, a click outside, scrolling) */
+  onClose?: () => void;
+  /** 신청 현황: the opponent as a half-width card, like the 새 신청 opponent list */
+  cards?: boolean;
+  /** Show this many cards at first and this many more per 더 보기 */
+  step?: number;
+  /** Cards only: what 상세 보기 shows in a popover above the card (instead of the parent drawing it below) */
+  detail?: (matchId: number) => ReactNode;
+  /** Cards only: shown at the right of the popover title (the match status) */
+  detailAside?: (matchId: number) => ReactNode;
 }) {
   const query = useFilteredAllianceMatches(userId, allianceId, filters ?? (history ? { status: 'FINISHED' } : {}), visible);
   const name = title ?? (history ? '종료 대결 이력' : '대결 목록');
+  // Cards: the field under the heading keeps a match when its number starts with the text, or the opponent alliance's
+  // name or one of its schools contains it. School names come from the cards' own school lists, so only opponents whose
+  // card is not drawn yet (behind 더 보기) are fetched, and only while something is typed.
+  const [search, setSearch] = useState('');
+  const searchId = useId();
+  const term = search.trim().toLowerCase();
+  const opponentIds = cards ? (query.data?.pages.flatMap((page) => page.items.map((item) => item.opponent.id)) ?? []) : [];
+  const schoolNames = useAllianceSchoolNames(userId, opponentIds, term !== '');
+  const matches = (item: MatchRow) => !term || String(item.id).startsWith(term) || item.opponent.name.toLowerCase().includes(term)
+    || (schoolNames.get(item.opponent.id) ?? []).some((school) => school.toLowerCase().includes(term));
+  if (cards) return <div className={PANEL}>
+    <h3 className="text-sm font-black">{name}</h3>
+    <label htmlFor={searchId} className="sr-only">{name} 검색</label>
+    <input type="search" id={searchId} placeholder="대결 번호 · 연합 · 학교" autoComplete="off" value={search}
+      onChange={(event) => setSearch(event.target.value)} className={SEARCH_INPUT} />
+    <PageRows name={name} query={query} empty="표시할 대결이 없어요." itemClassName="min-w-0 break-words" listClassName="grid grid-cols-2 gap-2" step={step}
+      filter={matches}
+      row={(item) => <AllianceCardShell userId={userId} allianceId={item.opponent.id} name={item.opponent.name} selected={selected === item.id} action={
+        detail ? <Popover open={selected === item.id} onOpenChange={(next) => { if (next) onSelect(item.id); else onClose?.(); }} title={`대결 #${item.id} 상세`} titleAside={detailAside?.(item.id)}
+          trigger="상세 보기" triggerLabel={`${item.opponent.name} 대결 #${item.id} 상세 보기`} triggerClassName={`${BUTTON} w-full`}>
+          {detail(item.id)}
+        </Popover>
+          : <button type="button" className={`${BUTTON} w-full ${selected === item.id ? 'plaque-yellow' : ''}`} aria-pressed={selected === item.id}
+            onClick={() => onSelect(item.id)} aria-label={`${item.opponent.name} 대결 #${item.id} 상세 보기`}>상세 보기</button>
+      }>
+        <p className="text-[11px]">대결 #{item.id} · {item.durationHours}시간{item.status === 'REQUESTED' ? '' : ` · ${MATCH_STATUS_LABEL[item.status]}`}</p>
+        {item.scheduledStartAt && <p className="text-[11px]">예약 {date.format(new Date(item.scheduledStartAt))}</p>}
+      </AllianceCardShell>} />
+  </div>;
   return <div className={PANEL}>
     <h3 className="text-sm font-black">{name}</h3>
     <PageRows name={name} query={query} empty="표시할 대결이 없어요." row={(item) => <>
