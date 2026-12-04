@@ -72,6 +72,7 @@ import { AttackNotice } from './components/VisitAttackBar';
 import { ClickerProvider, useClickerController } from './hooks/useClicker';
 import { ItemShopProvider, useItemShopController } from './hooks/useItemShop';
 import { UniversityActivityContext, useApiUniversityActivitySource, type UniversityActivitySource } from './hooks/useUniversityActivity';
+import { useCampusSnapshot } from './hooks/useCampusSnapshot';
 import { useMockRequest } from './hooks/useMockRequest';
 import { MOCK_REQUEST_MODES, type MockRequestMode } from './utils/mockRequest';
 import { MockLoadGate } from './components/MockLoadGate';
@@ -99,6 +100,8 @@ const useActivitySource = selectByMode<(myUniversityId: number | null) => Univer
   api: useApiUniversityActivitySource,
   mock: () => null,
 });
+
+const useSnapshotOwner = selectByMode({ api: useCampusSnapshot, mock: (source: UniversityActivitySource | null, _seed: Parameters<typeof useCampusSnapshot>[1]) => ({ source, active: false, ready: true, detailPrimed: true }) });
 
 function findShopNavButton() {
   const nav = document.querySelector('nav[aria-label="주요 메뉴"], nav[aria-label="캠퍼스 메뉴"]');
@@ -150,15 +153,17 @@ function AppContent() {
   const campusClicks = useCampusClicks();
   const campusAttacks = useCampusAttacks(campusClicks.beginUpgrade);
   // API mode: campus and visit screens poll their school's previous-second activity (mock mode polls the mock source).
-  const activitySource = useActivitySource(campusAttacks?.myUniversityId ?? null);
+  const baseActivitySource = useActivitySource(campusAttacks?.myUniversityId ?? null);
   const clicker = useClickerController(campusClicks);
   const itemShop = useItemShopController(campusClicks);
+  const snapshot = useSnapshotOwner(baseActivitySource, itemShop?.seedEffect);
+  const activitySource = snapshot.source;
   const request = useMockRequest();
   const playerInfo = game.player;
   const schoolScore = game.state.schoolScore;
   const mySchool = useMySchool();
   // The school signboard shows the school's first-ranked department (user request 2026-11-27).
-  const campusSign = useCampusTopDepartment(mySchool.id);
+  const campusSign = useCampusTopDepartment(mySchool.id, snapshot.active, snapshot.ready, snapshot.detailPrimed);
   // API mode: the server's rank and change against 00:00 KST (SCRUM-184). The score above follows the server's total
   // through ApiSchoolScoreSync and click answers (SCRUM-188).
   const schoolRanking = useMySchoolRank(schoolScore, playerInfo.schoolId);

@@ -6,6 +6,7 @@
 - WAS CPU는 **21.7% → 18.7%(1회차), 20.0% → 18.2%(2회차)로 평균 약 11.5% 줄었어요**. 순서를 바꾼 두 회차 모두 After가 낮았어요.
 - 요청 수만큼 CPU가 줄지는 않았어요. 통합 요청 1건이 하는 일이 많아서 요청 1건당 CPU는 약 4~9% 늘었어요. 줄어든 몫은 요청마다 드는 고정 비용이에요.
 - HTTP 실패와 5xx는 0건, 통합 응답의 부분 실패도 0건이었어요. 사용자 쪽(k6) 지연은 기존 요청과 비슷하거나 조금 낮았어요.
+- 별도 로컬 브라우저 고정 응답 측정에서는 캠퍼스 60초 전체 API 요청이 **79 → 67건(-15.2%)**이었어요. 운영 서버 측정과는 다른 조건이에요.
 
 ## 테스트 조건
 
@@ -135,6 +136,108 @@
 
 After의 상세 포함 응답에는 활동도 함께 들어가요. 각 지표는 서로 다른 시각의 요청 분포라 개별 요청을 짝지은 비교는 아니에요.
 
+## 브라우저 요청 수 (클라이언트)
+
+### 조건
+
+| 항목 | 내용 |
+|---|---|
+| 대상 | 로컬 Vite API 모드, Before `upstream/dev` `f13f26b9`, After 프론트 `5d09b12b`. 실제 서버가 아닌 Playwright `page.route` 고정 응답이에요 |
+| 브라우저 | Chromium 157, 데스크톱 1440×900. 클릭 없이 캠퍼스를 본 뒤 프로필의 **내 정보** 화면으로 이동했어요 |
+| 구간 | 로드에서 첫 응답 묶음까지와 캠퍼스 60초·화면 전환·내 정보 60초를 나눴어요. 각 60초에는 해당 구간에 시작한 요청만 세요 |
+| 응답 | 내 정보, 1위 학과가 있는 상세, 활동, 효과 없음 `null`, `include`에 맞춘 통합 응답 등을 고정했어요. 활동의 `second`만 현재 시각에 맞춰 갱신해요 |
+| 격리 | 모든 API는 브라우저 라우트가 응답해요. 외부 글꼴 요청은 라우트에서 차단했고 서비스 워커와 웹소켓도 막았어요. 운영·원격 서버로 요청하지 않았어요 |
+| 재현 | Before를 두 번 측정한 뒤 상세 합승 규칙 적용 후 After를 두 번 측정했어요. After의 첫 로딩·60초 구간·전환 요청 수는 두 실행에서 같았어요 |
+
+### 60초 요청 수
+
+숫자 ID는 `{id}`로 정규화했고, 표는 인증 재발급을 포함한 모든 `/api/v1/` 요청을 세요. `include`는 통합 요청의 하위 유형이며 별도 요청이 아니에요.
+
+| 캠퍼스 화면의 API | Before | After |
+|---|---:|---:|
+| `GET /universities/{id}/activity` | 30 | 0 |
+| `GET /universities/{id}` | 12 | 0 |
+| `GET /campus/me?include=activity` | 0 | 20 |
+| `GET /campus/me?include=activity,detail` | 0 | 10 |
+| `GET /campus/me?include=detail` | 0 | 0 |
+| `GET /items/me/active` | 19 | 19 |
+| `GET /map/universities` | 12 | 12 |
+| `GET /alliances/me` | 4 | 4 |
+| `GET /rankings/universities` | 2 | 2 |
+| **합계** | **79** | **67** |
+
+전체는 `(67 - 79) / 79 = -15.2%`예요. 활동·상세와 통합 요청만 비교하면 42 → 30건(-28.6%)이에요. 이전 5초 단독 상세 방식의 42 → 36건(-14.3%)과 비교하면 해당 요청의 감소폭이 6건에서 12건으로 두 배가 됐어요. 기존 상세 API 단독과 `include=detail` 단독 요청은 이번 유휴 캠퍼스 측정에서 모두 0건이었어요.
+
+| 내 정보 화면의 API | Before | After |
+|---|---:|---:|
+| `GET /universities/{id}` | 12 | 12 |
+| `GET /rankings/universities` | 2 | 2 |
+| **합계** | **14** | **14** |
+
+캠퍼스가 사라진 뒤 상세 5초 폴링이 복귀했고, 변화율은 0%예요. 표에 없는 API의 해당 구간 요청은 0건이에요. 화면 전환은 합계에 넣지 않았어요. 첫 실행에서 양쪽 모두 내 정보·효과 각 1건이었어요.
+
+### 첫 로딩 요청
+
+| API | Before | After |
+|---|---:|---:|
+| `POST /auth/reissue` | 1 | 1 |
+| `GET /users/me` | 1 | 1 |
+| `GET /universities/{id}` | 2 | 1 |
+| `GET /campus/me?include=activity,detail,effect` | 0 | 1 |
+| `GET /items/me/active` | 1 | 1 |
+| `GET /items`, `/clickers`, `/alliances/me`, `/map/universities`, `/rankings/universities` | 각 1 | 각 1 |
+| **합계** | **10** | **10** |
+
+After에서도 최초 효과 단독 조회와 초기 상세 단독 조회가 각각 1건 있었어요. 위 표의 합계는 묶은 다섯 항목을 각각 1건으로 계산했어요.
+
+### 기대값과의 차이
+
+- 계획의 단순 예상은 60초에 Before 활동 약 60 + 상세 약 12, After 통합 약 60이었어요. 실제로 양쪽 활동 포함 요청은 30건, After 상세 포함 통합 요청은 10건이었어요.
+- **추론:** 활동 응답을 받은 뒤 1초 동안 허브가 신선하다고 판정해 다음 tick을 대개 건너뛰어요. 원 기록에서 활동 포함 요청은 약 2초 간격이에요. 양쪽에 공통인 기존 동작이며 이번 상세 주기 변경과 무관해요. 후속으로 응답 지연과 tick 경계에서의 동작을 확인할 필요가 있어요.
+- 사용자 결정 B안은 상세 요청 시작 후 5초가 지나면 다음 활동 요청에 상세를 얹어요. 활동이 계속 신선하면 6초에 상세만 요청하는 안전장치가 있어요. 이번 유휴 측정의 상세 포함 간격은 약 5.978~6.001초였고 스크립트는 4.8~6.6초 범위를 검사해요.
+- 이전의 5초 독립 상세 방식보다 이번 측정에서 상세 계산은 12 → 10회, 활동·상세 관련 요청 감소량은 6 → 12건이에요. **판단:** 상세는 캠퍼스 간판의 1위 학과 표시를 위한 것이므로 약 1초 늦어지는 영향은 작다고 보고 요청 수 감소를 선택했어요. 실제 응답 지연과 사용 패턴에서는 주기가 달라질 수 있어요.
+- 효과 조회는 양쪽 모두 19건이었어요. 캠퍼스에 열려 있는 패널의 기존 3초 갱신 동작이며 이번 상세 주기 변경과 무관해요. 효과 없음에서도 갱신할 필요가 있는지는 후속 확인이 필요해요.
+- 캠퍼스 외 화면에도 순위 요청이 2건 있어 상세 12건만 나올 것이라는 단순 기대와 달랐어요. 캠퍼스 화면의 효과·지도·연합·순위 요청도 전체 합계에 포함했어요. 이 고정 응답 측정은 서버 CPU나 실제 사용자 지연을 재는 실험이 아니에요.
+- 백그라운드 탭은 측정하지 않았어요. 이 실험은 표시 중인 탭에서 했고, 숨김 상태 규칙은 프론트 단위 테스트에서 따로 다뤄요.
+
+### 재실행
+
+저장소 루트에서 시작해요. 프론트 의존성, Python Playwright와 Chromium을 미리 준비하고 `python3 -c 'import playwright'`로 확인해요. Chromium 경로는 환경에 맞게 바꿔요. `systemd-run --user` 사용이 가능한 Linux에서는 아래처럼 메모리 제한을 적용해요. 다른 환경에서는 같은 환경 변수로 Vite와 스크립트를 직접 실행할 수 있어요. `page.route`는 모든 API에 고정 응답하고 다른 원격 리소스는 차단해요.
+
+터미널 1: Before worktree를 만들고 서버를 실행해요. 이미 같은 경로가 있으면 다른 경로를 골라요.
+
+```bash
+BEFORE="/tmp/campus-before-$USER"
+git worktree add "$BEFORE" f13f26b9
+ln -s "$PWD/frontend/node_modules" "$BEFORE/frontend/node_modules"
+cd "$BEFORE/frontend"
+systemd-run --user --scope --quiet -p MemoryMax=4G -p MemorySwapMax=0 -p OOMPolicy=kill timeout 900 \
+  env DISABLE_HMR=true VITE_API_ORIGIN= VITE_API_MODE=api API_PROXY_TARGET=http://127.0.0.1:9 \
+  node ./node_modules/vite/bin/vite.js --port 4321 --strictPort --host 127.0.0.1 --mode api
+```
+
+터미널 2: 현재 브랜치의 저장소 루트에서 After 서버를 실행해요.
+
+```bash
+cd frontend
+systemd-run --user --scope --quiet -p MemoryMax=4G -p MemorySwapMax=0 -p OOMPolicy=kill timeout 900 \
+  env DISABLE_HMR=true VITE_API_ORIGIN= VITE_API_MODE=api API_PROXY_TARGET=http://127.0.0.1:9 \
+  node ./node_modules/vite/bin/vite.js --port 4322 --strictPort --host 127.0.0.1 --mode api
+```
+
+터미널 3: 두 서버가 준비되면 저장소 루트에서 측정해요. 필요하면 동일 명령의 출력 파일 이름만 바꿔 재실행해요.
+
+```bash
+systemd-run --user --scope --quiet -p MemoryMax=4G -p MemorySwapMax=0 -p OOMPolicy=kill timeout 240 \
+  python3 frontend/tests/e2e/campus-request-count.py http://127.0.0.1:4321/ \
+  --variant before --chromium /usr/bin/chromium --out /tmp/campus-requests-before.json
+systemd-run --user --scope --quiet -p MemoryMax=4G -p MemorySwapMax=0 -p OOMPolicy=kill timeout 240 \
+  python3 frontend/tests/e2e/campus-request-count.py http://127.0.0.1:4322/ \
+  --variant after --chromium /usr/bin/chromium --out /tmp/campus-requests-after.json
+```
+
+두 서버를 Ctrl+C로 종료한 뒤 저장소 루트에서 `unlink "/tmp/campus-before-$USER/frontend/node_modules"`와 `git worktree remove "/tmp/campus-before-$USER"`를 실행해요. 원 기록 JSON은 커밋하지 않았어요.
+
 ## 측정 중 발견한 문제
 
 | 증상 | 원인 | 조치 |
@@ -151,6 +254,6 @@ After의 상세 포함 응답에는 활동도 함께 들어가요. 각 지표는
 - 1회차 k6 요약이 없어 k6 수치는 2회차 한 번의 결과예요. 서버 지표는 두 회차 모두 있어요.
 - RDS CPU는 앱 개요 대시보드에 없어 확인하지 않았어요. Hikari 사용이 평균 1개 미만이라 DB가 병목은 아니에요.
 - CPU 감소폭이 회차마다 9~15%로 달라요. 측정이 두 번뿐이라 정확한 값보다 "약 10% 안팎 감소"로 봐요.
-- 프론트는 아직 새 API를 쓰지 않아요. 이 측정은 실제 프론트 전환 효과가 아니라 서버가 감당하는 요청 모양의 비교예요.
+- 위 운영 k6 측정은 실제 프론트가 아닌 시나리오로 요청 모양을 비교한 결과예요. 프론트 전환 후의 로컬 브라우저 요청 수는 별도 절에 기록했어요.
 - 서버 지표 원자료: `perf/results/campus-grafana.json` (git 제외). 다시 뽑으려면 `GRAFANA_TOKEN`을 설정하고 `python3 perf/bin/grafana_campus.py`를 실행해요.
-- 다음 단계: 요청 -17%, CPU 약 -11%를 근거로 4단계(프론트를 통합 API로 전환) 진행 여부를 정해요.
+- 프론트 전환 브랜치의 독립 리뷰와 실제 배포 후 확인은 별도로 진행해요.

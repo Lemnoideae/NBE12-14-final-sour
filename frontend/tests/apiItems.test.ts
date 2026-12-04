@@ -115,6 +115,24 @@ const ready = async () => waitFor(() => { assert.equal(latest.catalogNotice, nul
 const buy = () => { void act(() => latest.purchase(COFFEE.id)); };
 const confirm = () => { fireEvent.click(screen.getByRole('button', { name: '서버 커피 구매 선택' })); return screen.getByRole('dialog', { name: '구매 확인 · 서버 커피' }); };
 
+test('캠퍼스 효과 초기값은 빈 현재 세대에만 저장하며 로그아웃 뒤에는 무시한다', async () => {
+  let resolveRead!: (value: Response) => void;
+  const f = mount({ activeRead: () => new Promise<Response>((resolve) => { resolveRead = resolve; }) });
+  await waitFor(() => assert.ok(latest.seedEffect));
+  const seed = latest.seedEffect!;
+  await act(async () => seed(EFFECT, 123));
+  assert.deepEqual(f.queryClient.getQueryData(itemKeys.active(ME.id, 0)), { effect: EFFECT, receivedAt: 123 });
+  await act(async () => seed(null, 456));
+  assert.deepEqual(f.queryClient.getQueryData(itemKeys.active(ME.id, 0)), { effect: EFFECT, receivedAt: 123 });
+  await act(async () => {
+    f.client.session.signOut();
+    f.client.session.signIn('member-a');
+    seed(EFFECT, 789);
+  });
+  assert.notDeepEqual(f.queryClient.getQueryData(itemKeys.active(ME.id, 0)), { effect: EFFECT, receivedAt: 789 });
+  await act(async () => { resolveRead(ok(null)); await Promise.resolve(); });
+});
+
 test('구매 확인 중 자동 갱신을 멈추고 닫으면 다시 3초마다 조회한다', async (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 1_000_000 });
   const f = mount({ strict: false });

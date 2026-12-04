@@ -9,15 +9,15 @@ import { useMockGame } from './useMockGame';
  * The school's first-ranked department for its campus signboard (user request 2026-11-27). API mode reads the
  * school detail's `topDepartments`, refreshed with the detail; null while loading or when the school has none.
  */
-function useApiCampusTopDepartment(universityId: number | null): CampusSignInfo | null {
+function useApiCampusTopDepartment(universityId: number | null, snapshotOwned = false, ready = true, snapshotPrimed = true): CampusSignInfo | null {
   const { data: me } = useMyInfo();
-  const { data } = useUniversityDetail(universityId, { viewerId: me?.id ?? null });
+  const { data } = useUniversityDetail(universityId, { viewerId: me?.id ?? null, snapshotOwned, snapshotPrimed, enabled: ready });
   const top = data?.topDepartments.find((row) => row.rank === 1) ?? data?.topDepartments[0];
   return top ? { name: top.name, score: top.totalScore } : null;
 }
 
 /** Mock mode: the top row of the mock department ranking of the player's school. */
-function useMockCampusTopDepartment(_universityId: number | null): CampusSignInfo | null {
+function useMockCampusTopDepartment(_universityId: number | null, _snapshotOwned = false, _ready = true, _snapshotPrimed = true): CampusSignInfo | null {
   const { state, player } = useMockGame();
   const top = getMockRankings(state, player).dept[0];
   return top ? { name: top.name, score: top.score } : null;

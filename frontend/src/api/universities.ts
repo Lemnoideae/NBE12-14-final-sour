@@ -70,13 +70,16 @@ export const universityKeys = {
 };
 
 /** The visited school's detail; nothing is sent while `universityId` is null or `enabled` is false. */
-export function useUniversityDetail(universityId: number | null, { viewerId, enabled = true }: { viewerId: number | null; enabled?: boolean }) {
+export function useUniversityDetail(universityId: number | null, { viewerId, enabled = true, snapshotOwned = false, snapshotPrimed = true }: { viewerId: number | null; enabled?: boolean; snapshotOwned?: boolean; snapshotPrimed?: boolean }) {
   const client = useApiClient();
+  const key = universityKeys.detail(universityId ?? -1, viewerId);
   return useQuery({
-    queryKey: universityKeys.detail(universityId ?? -1, viewerId),
+    queryKey: key,
     queryFn: ({ signal }) => getUniversityDetail(client, universityId!, { signal }),
-    enabled: enabled && universityId !== null,
-    refetchInterval: UNIVERSITY_DETAIL_REFRESH_MS,
+    // Avoid a duplicate initial fetch, but let explicit invalidation wake the observer even before seeding.
+    enabled: (query) => enabled && universityId !== null && (!snapshotOwned || snapshotPrimed || query.state.isInvalidated),
+    refetchInterval: snapshotOwned ? false : UNIVERSITY_DETAIL_REFRESH_MS,
+    staleTime: snapshotOwned ? UNIVERSITY_DETAIL_REFRESH_MS : 0,
   });
 }
 
