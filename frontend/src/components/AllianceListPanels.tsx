@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Check, X } from 'lucide-react';
 import { ALLIANCE_MAX_SCHOOLS, ALLIANCE_STATUS_LABEL, MATCH_STATUS_LABEL, type AllianceApplicationStatus } from '../api/alliances';
-import { useAllianceApplications, useAllianceDirectory, useAllianceInvitations, useFilteredAllianceMatches, useAllianceSchools, type AllianceSummary, type InvitationApprovalBlock, type InvitationRow, type MatchFilters } from '../api/allianceLists';
+import { useAllianceApplications, useAllianceDirectory, useAllianceInvitations, useFilteredAllianceMatches, useAllianceSchools, type AllianceSummary, type ApplicationRow, type InvitationApprovalBlock, type InvitationRow, type MatchFilters } from '../api/allianceLists';
 import { errorMessage, isApiError } from '../api/errors';
 import { LoadNotice } from './LoadNotice';
 import { Popover } from './Popover';
@@ -126,8 +126,12 @@ export function AllianceSchoolList({ userId, allianceId }: { userId: number; all
   </ul> : <p>현재 소속 학교가 없어요.</p>;
 }
 
+type Decision = 'approve' | 'reject';
+
 export function AllianceApplicationList({ userId, visible, allianceId, busy, onDecide, onShowSchool }: {
-  userId: number; visible: boolean; allianceId?: number; busy?: boolean; onDecide?: (id: number, decision: 'approve' | 'reject', universityName: string) => void;
+  userId: number; visible: boolean; allianceId?: number; busy?: boolean;
+  /** ✓/✕: the caller asks for confirmation */
+  onDecide?: (id: number, decision: Decision, universityName: string) => void;
   /** 받은 신청: clicking the applicant school's name shows it on the map */
   onShowSchool?: (schoolId: number) => void;
 }) {
@@ -136,24 +140,32 @@ export function AllianceApplicationList({ userId, visible, allianceId, busy, onD
   const name = sent ? '우리 학교가 보낸 가입 신청' : '받은 가입 신청';
   return <section aria-label={name} className={PANEL}>
     <h3 className="text-sm font-black">{name}</h3>
-    <PageRows name={name} query={query} empty="가입 신청이 없어요." row={(item) => <div className="flex items-center gap-2">
-      {!sent && <SchoolLogo school={item.university} className="size-8" />}
-      <div className="min-w-0 flex-1">
-        <p className="font-bold">
-          {sent ? item.alliance.name : onShowSchool ? <button type="button" className="cursor-pointer font-bold underline underline-offset-2 hover:text-[#8b5327]"
-            aria-label={`${item.university.name} 지도에서 보기`} title="지도에서 보기" onClick={() => onShowSchool(item.university.id)}>{item.university.name}</button>
-            : item.university.name} · {applicationLabel[item.status]}
-        </p>
-        <p>{date.format(new Date(item.createdAt))} 신청</p>
-      </div>
-      {item.status === 'PENDING' && onDecide && <div className="flex shrink-0 gap-2">
-        <button type="button" className={`${ICON_BUTTON} plaque-yellow`} disabled={busy} aria-label={`${item.university.name} 가입 신청 승인`}
-          title="승인" onClick={() => onDecide(item.id, 'approve', item.university.name)}><Check className="size-3.5" strokeWidth={3} aria-hidden="true" /></button>
-        <button type="button" className={ICON_BUTTON} disabled={busy} aria-label={`${item.university.name} 가입 신청 거절`}
-          title="거절" onClick={() => onDecide(item.id, 'reject', item.university.name)}><X className="size-3.5" strokeWidth={3} aria-hidden="true" /></button>
-      </div>}
-    </div>} />
+    <PageRows name={name} query={query} empty="가입 신청이 없어요." row={(item) => <ApplicationRow item={item} sent={sent} busy={busy}
+      onShowSchool={onShowSchool} onDecide={onDecide && ((decision) => onDecide(item.id, decision, item.university.name))} />} />
   </section>;
+}
+
+function ApplicationRow({ item, sent, busy, onShowSchool, onDecide }: {
+  item: ApplicationRow; sent: boolean; busy?: boolean; onShowSchool?: (schoolId: number) => void; onDecide?: (decision: Decision) => void;
+}) {
+  const school = item.university;
+  return <div className="flex items-center gap-2">
+    {!sent && <SchoolLogo school={school} className="size-8" />}
+    <div className="min-w-0 flex-1">
+      <p className="font-bold">
+        {sent ? item.alliance.name : onShowSchool ? <button type="button" className="cursor-pointer font-bold underline underline-offset-2 hover:text-[#8b5327]"
+          aria-label={`${school.name} 지도에서 보기`} title="지도에서 보기" onClick={() => onShowSchool(school.id)}>{school.name}</button>
+          : school.name} · {applicationLabel[item.status]}
+      </p>
+      <p>{date.format(new Date(item.createdAt))} 신청</p>
+    </div>
+    {item.status === 'PENDING' && onDecide && <div className="flex shrink-0 gap-2">
+      <button type="button" className={`${ICON_BUTTON} plaque-yellow`} disabled={busy} aria-label={`${school.name} 가입 신청 승인`}
+        title="승인" onClick={() => onDecide('approve')}><Check className="size-3.5" strokeWidth={3} aria-hidden="true" /></button>
+      <button type="button" className={ICON_BUTTON} disabled={busy} aria-label={`${school.name} 가입 신청 거절`}
+        title="거절" onClick={() => onDecide('reject')}><X className="size-3.5" strokeWidth={3} aria-hidden="true" /></button>
+    </div>}
+  </div>;
 }
 
 const invitationBlockLabel: Record<InvitationApprovalBlock, string> = {

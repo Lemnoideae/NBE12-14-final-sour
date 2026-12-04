@@ -1476,7 +1476,7 @@ test('연합 목록에서 추가 페이지를 불러오고 번호 입력 없이 
 
 test('받은 신청 목록은 번호 없이 승인되고 권한 오류가 나면 이전 신청을 숨긴다', async () => {
   let approved = false;
-  mount({ mine: () => ok(alliance(7)), decide: () => {
+  const f = mount({ mine: () => ok(alliance(7)), decide: () => {
     approved = true;
     return ok(application(31, 7, 'ACCEPTED'));
   }, list(url) {
@@ -1488,8 +1488,18 @@ test('받은 신청 목록은 번호 없이 승인되고 권한 오류가 나면
   const panel = await openAllianceTab('가입 신청');
   const decisionForm = within(panel).getByRole('form', { name: '가입 신청 처리' });
   assert.equal(within(decisionForm).getByRole('button', { name: '번호로 찾기' }).getAttribute('aria-expanded'), 'false');
-  fireEvent.click(await screen.findByRole('button', { name: '연세대학교 가입 신청 승인' }));
+  // ✓/✕는 확인 모달을 열고, 취소하면 아무것도 보내지 않는다
+  fireEvent.click(await screen.findByRole('button', { name: '연세대학교 가입 신청 거절' }));
+  const dialog = screen.getByRole('dialog', { name: '가입 거절 확인' });
+  assert.equal(dialog.tagName, 'DIALOG');
+  assert.ok(dialog.classList.contains('text-center'), '확인 문구는 가운데 정렬');
+  confirmation('가입 거절').getByText('가입 신청 #31 · 연세대학교');
+  fireEvent.click(confirmation('가입 거절').getByRole('button', { name: '취소' }));
+  assertAbsent(screen.queryByRole('dialog', { name: '가입 거절 확인' }));
+  assert.deepEqual(f.routes('PATCH'), []);
+  fireEvent.click(screen.getByRole('button', { name: '연세대학교 가입 신청 승인' }));
   confirmAction('가입 승인');
+  assertAbsent(screen.queryByRole('dialog', { name: '가입 승인 확인' }));
   const inbox = screen.getByRole('region', { name: '받은 가입 신청' });
   await within(inbox).findByRole('alert');
   assertAbsent(within(inbox).queryByRole('button', { name: '연세대학교 가입 신청 승인' }));

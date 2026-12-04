@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 export interface PopoverProps {
@@ -43,32 +43,46 @@ export function placePopover(anchor: DOMRect, trigger: DOMRect, panelHeight: num
 }
 
 /**
- * Non-modal popover anchored above (or, without room, below) its trigger button.
- *
- * The panel is portaled to <body> with fixed positioning, so a scrolling list cannot clip it and it covers the
- * tabs above. Closes on Escape (returning focus to the trigger), on pointer down outside and when the page scrolls. The rest of the page
- * stays interactive.
+ * The floating part of a popover: a dialog portaled to <body> with fixed positioning, placed above (or, without room,
+ * below) `triggerRef` and as wide as `anchorRef` (at least MIN_WIDTH). A scrolling list cannot clip it and it covers
+ * the tabs above. Closes on Escape (returning focus to the trigger), on pointer down outside the anchor and the panel,
+ * and when the page scrolls. The rest of the page stays interactive.
  */
-export function Popover({ open, onOpenChange, trigger, triggerLabel, triggerClassName, disabled, title, children, className = '' }: PopoverProps) {
-  const rootRef = useRef<HTMLDivElement>(null);
+export function PopoverPanel({ open, onClose, anchorRef, triggerRef, id, title, children }: {
+  open: boolean; onClose: () => void;
+  /** Sets the width, and clicks inside it do not count as outside */
+  anchorRef: React.RefObject<HTMLElement | null>;
+  /** What the panel sits above, and where focus returns on Escape */
+  triggerRef: React.RefObject<HTMLElement | null>;
+  id?: string; title: string;
+  /** Rendered only while open, so a closed popover fetches nothing. */
+  children: ReactNode;
+}) {
   const panelRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const panelId = useId();
   const titleId = useId();
   const [place, setPlace] = useState<CSSProperties>({ position: 'fixed' });
-  // The latest callback, so the outside-click listener is not re-added on every render
-  const change = useRef(onOpenChange);
-  change.current = onOpenChange;
+  // The latest callback, so the listeners are not re-added on every render
+  const close = useRef(onClose);
+  close.current = onClose;
 
   useEffect(() => {
     if (!open) return;
     panelRef.current?.focus({ preventScroll: true });
     function handlePointerDown(event: PointerEvent) {
       const target = event.target;
-      if (target instanceof Node && !rootRef.current?.contains(target) && !panelRef.current?.contains(target)) change.current(false);
+      if (target instanceof Node && !anchorRef.current?.contains(target) && !panelRef.current?.contains(target)) close.current();
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      close.current();
+      triggerRef.current?.focus();
     }
     document.addEventListener('pointerdown', handlePointerDown);
-    return () => document.removeEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, [open]);
 
   // Follow the trigger when the window resizes or the content loads; scrolling the page closes it instead,
@@ -76,16 +90,16 @@ export function Popover({ open, onOpenChange, trigger, triggerLabel, triggerClas
   useLayoutEffect(() => {
     if (!open) return;
     const update = () => {
-      const root = rootRef.current, button = triggerRef.current, panel = panelRef.current;
-      if (!root || !button || !panel) return;
-      setPlace(placePopover(root.getBoundingClientRect(), button.getBoundingClientRect(), panel.scrollHeight, window.innerHeight, window.innerWidth));
+      const anchor = anchorRef.current, trigger = triggerRef.current, panel = panelRef.current;
+      if (!anchor || !trigger || !panel) return;
+      setPlace(placePopover(anchor.getBoundingClientRect(), trigger.getBoundingClientRect(), panel.scrollHeight, window.innerHeight, window.innerWidth));
     };
     update();
     window.addEventListener('resize', update);
     const closeOnScroll = (event: Event) => {
       // Scrolling inside the panel itself (when it is taller than the room) keeps it open
       if (event.target instanceof Node && panelRef.current?.contains(event.target)) return;
-      change.current(false);
+      close.current();
     };
     window.addEventListener('scroll', closeOnScroll, true);
     const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
@@ -97,29 +111,31 @@ export function Popover({ open, onOpenChange, trigger, triggerLabel, triggerClas
     };
   }, [open]);
 
-  return <div ref={rootRef} className={`relative flex flex-col ${className}`}
-    // React bubbles key events from the portaled panel up to here
-    onKeyDown={(event) => {
-      if (event.key === 'Escape' && open) {
-        event.stopPropagation();
-        onOpenChange(false);
-        triggerRef.current?.focus();
-      }
-    }}>
+  return createPortal(
+    <div ref={panelRef} id={id} role="dialog" aria-labelledby={titleId} tabIndex={-1} hidden={!open}
+      style={{ ...place, zIndex: 9999 }}
+      className="border-2 border-[#261608] bg-[#fffbeb] text-left font-pixel text-xs text-[#261608] shadow-[3px_3px_0px_#261608] focus:outline-none">
+      <div className="flex flex-col gap-2 px-3 pt-2 pb-4">
+        <h3 id={titleId} className="text-sm font-black">{title}</h3>
+        {open && children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** A trigger button with a PopoverPanel above it, as wide as the wrapper. */
+export function Popover({ open, onOpenChange, trigger, triggerLabel, triggerClassName, disabled, title, children, className = '' }: PopoverProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  return <div ref={rootRef} className={`relative flex flex-col ${className}`}>
     <button ref={triggerRef} type="button" aria-expanded={open} aria-controls={panelId} aria-label={triggerLabel}
       disabled={disabled} className={triggerClassName} onClick={() => onOpenChange(!open)}>
       {trigger}
     </button>
-    {createPortal(
-      <div ref={panelRef} id={panelId} role="dialog" aria-labelledby={titleId} tabIndex={-1} hidden={!open}
-        style={{ ...place, zIndex: 9999 }}
-        className="border-2 border-[#261608] bg-[#fffbeb] text-left font-pixel text-xs text-[#261608] shadow-[3px_3px_0px_#261608] focus:outline-none">
-        <div className="flex flex-col gap-2 px-3 pt-2 pb-4">
-          <h3 id={titleId} className="text-sm font-black">{title}</h3>
-          {open && children}
-        </div>
-      </div>,
-      document.body,
-    )}
+    <PopoverPanel open={open} onClose={() => onOpenChange(false)} anchorRef={rootRef} triggerRef={triggerRef} id={panelId} title={title}>
+      {children}
+    </PopoverPanel>
   </div>;
 }
