@@ -38,11 +38,12 @@ const { MockGameProvider } = await import('../src/hooks/useMockGame');
 const { useApiMapSchools, toMapSchoolViews } = await import('../src/hooks/useMapSchools');
 const { MapScreenPhone, INITIAL_MAP_CONTEXT } = await import('../src/components/MapScreenPhone');
 type MapContext = import('../src/components/MapScreenPhone').MapContext;
+const { WorkspaceMapSchoolList } = await import('../src/components/WorkspaceMapContents');
 const { LoadNotice } = await import('../src/components/LoadNotice');
 const { REAL_UNIVERSITIES } = await import('../src/data/universitiesData');
 const { ADMINISTRATIVE_REGIONS, schoolsInAdministrativeRegion, parentMapRegion, childMapRegions, BROAD_MAP_REGIONS } = await import('../src/data/schoolAdministrativeRegion');
 const clients: Array<ReturnType<typeof createQueryClient>> = [];
-afterEach(() => { cleanup(); for (const client of clients.splice(0)) client.clear(); });
+afterEach(() => { cleanup(); for (const client of clients.splice(0)) { for (const mutation of client.getMutationCache().getAll()) mutation.destroy(); client.clear(); } });
 after(() => { assets.deregister(); dom.window.close(); });
 
 const ME: MyInfo = {
@@ -66,7 +67,7 @@ const fail = (status: number, code: string, message: string) => new Response(JSO
 
 let map: ReturnType<typeof useApiMapSchools>;
 let mapContext: unknown;
-function Probe({ onSelect, embedded, visitBlocked, collapsibleChrome, focus }: { onSelect: (id: SchoolId) => void; embedded?: boolean; visitBlocked?: string; collapsibleChrome?: boolean; focus?: SchoolId }) {
+function Probe({ onSelect, embedded, visitBlocked, collapsibleChrome, allianceActionsEnabled, focus }: { onSelect: (id: SchoolId) => void; embedded?: boolean; visitBlocked?: string; collapsibleChrome?: boolean; allianceActionsEnabled?: boolean; focus?: SchoolId }) {
   // Like App: the map state lives outside, here with a focus request from another screen
   const [context, setContext] = React.useState<MapContext>({ ...INITIAL_MAP_CONTEXT, focusSchoolId: focus });
   mapContext = context;
@@ -74,11 +75,11 @@ function Probe({ onSelect, embedded, visitBlocked, collapsibleChrome, focus }: {
   if (map.status !== 'ready') {
     return React.createElement(LoadNotice, { status: map.status, name: '학교 지도', failureDetail: map.failureDetail, onRetry: map.retry });
   }
-  return React.createElement(MapScreenPhone, { onSelectSchool: onSelect, panel: embedded ? { onVisit: onSelect, visitBlocked } : undefined, collapsibleChrome,
+  return React.createElement(MapScreenPhone, { onSelectSchool: onSelect, panel: embedded ? { onVisit: onSelect, visitBlocked } : undefined, collapsibleChrome, allianceActionsEnabled,
     ...(focus === undefined ? {} : { context, onContextChange: setContext }) });
 }
-function mount({ signedIn = true, embedded, visitBlocked, collapsibleChrome, respond, focus }: {
-  signedIn?: boolean; embedded?: boolean; visitBlocked?: string; collapsibleChrome?: boolean; respond?: (url: URL, n: number) => Response | undefined; focus?: SchoolId;
+function mount({ signedIn = true, embedded, visitBlocked, collapsibleChrome, allianceActionsEnabled, respond, focus }: {
+  signedIn?: boolean; embedded?: boolean; visitBlocked?: string; collapsibleChrome?: boolean; allianceActionsEnabled?: boolean; respond?: (url: URL, n: number) => Response | undefined; focus?: SchoolId;
 } = {}) {
   const calls: Array<{ path: string; auth: string | null }> = [];
   const selected: SchoolId[] = [];
@@ -94,9 +95,10 @@ function mount({ signedIn = true, embedded, visitBlocked, collapsibleChrome, res
     throw new Error(`Unexpected path: ${url.pathname}`);
   }) as typeof fetch });
   const queryClient = createQueryClient(); clients.push(queryClient);
+  queryClient.setDefaultOptions({ queries: { ...queryClient.getDefaultOptions().queries, retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } });
   if (signedIn) { client.session.signIn('member-a'); queryClient.setQueryData(userKeys.me, ME); }
   render(React.createElement(MockGameProvider, null,
-    React.createElement(ApiProvider, { client, queryClient, children: React.createElement(Probe, { embedded, visitBlocked, collapsibleChrome, focus, onSelect: (id: SchoolId) => selected.push(id) }) })));
+    React.createElement(ApiProvider, { client, queryClient, children: React.createElement(Probe, { embedded, visitBlocked, collapsibleChrome, allianceActionsEnabled, focus, onSelect: (id: SchoolId) => selected.push(id) }) })));
   return { calls, selected };
 }
 const mapArea = () => screen.getByTestId('map-area');
@@ -105,6 +107,10 @@ const openList = () => {
   if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
 };
 const actionBar = () => screen.getByRole('region', { name: '지도 조작 안내' });
+const visitFromBar = (name: string) => {
+  fireEvent.click(within(actionBar()).getByRole('button', { name: `선택한 학교 ${name} 메뉴` }));
+  fireEvent.click(within(screen.getByRole('region', { name: `${name} 학교 메뉴` })).getByRole('button', { name: '캠퍼스 방문' }));
+};
 const pickRegion = (name: string) => {
   const toggle = screen.getByRole('button', { name: /^지역 (선택하기|숨기기)$/ });
   if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
@@ -129,6 +135,25 @@ test('서비스 지도 보기 버튼은 애니메이션 장면 밖에 있다', a
   assert.ok(area.querySelector('[data-map-scene]'));
   assert.equal(show.closest('[data-map-scene]') === null, true);
   assert.equal(show.parentElement === area, true);
+});
+
+test('모바일 빈 곳 터치는 열린 메뉴만 닫고 다음 터치에서 크롬을 숨긴다', async () => {
+  mount({ collapsibleChrome: true });
+  const card = await screen.findByRole('group', { name: '전국 TOP 3' });
+  const top = within(card).getByRole('button', { name: '전남대학교 전국 1위' });
+  fireEvent.click(top);
+  fireEvent.click(top);
+  assert.ok(screen.getByRole('region', { name: '전남대학교 학교 메뉴' }));
+  const pointer = (type: string) => {
+    const event = new dom.window.MouseEvent(type, { bubbles: true, clientX: 100, clientY: 100 });
+    Object.defineProperty(event, 'pointerId', { value: 1 });
+    fireEvent(mapArea(), event);
+  };
+  pointer('pointerdown'); pointer('pointerup');
+  assertAbsent(screen.queryByRole('region', { name: '전남대학교 학교 메뉴' }));
+  assertAbsent(screen.queryByRole('button', { name: '검색·목록 보기' }));
+  pointer('pointerdown'); pointer('pointerup');
+  assert.ok(screen.getByRole('button', { name: '검색·목록 보기' }));
 });
 
 test('지도는 5초마다 재조회하여 변경된 순위와 점수를 표시한다', async (t) => {
@@ -182,8 +207,26 @@ test('지도는 300개까지 익명 조회하고, 서버 순위로 TOP 3·내 �
   assert.equal(mapArea().getAttribute('data-region'), '광주');
   assert.equal(within(mapArea()).getByRole('button', { name: '전남대학교 전국 1위' }).getAttribute('aria-pressed'), 'true');
   assert.deepEqual(f.selected, []);
-  fireEvent.click(within(actionBar()).getByRole('button', { name: '선택한 학교 전남대학교 방문' }));
+  visitFromBar('전남대학교');
   assert.deepEqual(f.selected, [SCHOOL_ID.chonnam]);
+});
+
+test('조작 바에는 햄버거 메뉴 버튼을 두고 목록 행 방문 버튼은 아이콘을 유지한다', async () => {
+  mount();
+  const card = await screen.findByRole('group', { name: '전국 TOP 3' });
+  fireEvent.click(within(card).getByRole('button', { name: '전남대학교 전국 1위' }));
+  assertAbsent(within(actionBar()).queryByRole('button', { name: '선택한 학교 전남대학교 방문' }));
+  const menuButton = within(actionBar()).getByRole('button', { name: '선택한 학교 전남대학교 메뉴' });
+  assert.ok(menuButton.querySelector('svg') !== null);
+  cleanup();
+
+  const school = toMapSchoolViews(SERVER, SCHOOL_ID.hanyang).find(item => item.id === SCHOOL_ID.chonnam)!;
+  render(React.createElement(WorkspaceMapSchoolList, {
+    schools: [school], selectedSchoolId: school.id, query: '', onSelect: () => {}, onVisit: () => {},
+    revealMarker: 0, serviceLayout: false,
+  }));
+  const rowButton = screen.getByRole('button', { name: '전남대학교 방문' });
+  assert.ok(rowButton.querySelector('svg') !== null);
 });
 
 test('서비스 권역 선택은 대권역과 세부 지역으로 이동하고 최종 선택하면 접힌다', async () => {
@@ -222,7 +265,7 @@ test('서비스 권역 선택은 대권역과 세부 지역으로 이동하고 �
   const marker = within(mapArea()).getByRole('button', { name: /^KAIST 전국/ });
   fireEvent.click(marker);
   assert.equal(marker.getAttribute('aria-pressed'), 'true');
-  assert.ok(within(actionBar()).getByRole('button', { name: '선택한 학교 KAIST 방문' }));
+  assert.ok(within(actionBar()).getByRole('button', { name: '선택한 학교 KAIST 메뉴' }));
 });
 
 test('PC 목록 선택은 상세 지역으로 이동하고 검색·선택 상태와 명시적 방문을 유지한다', async () => {
@@ -247,10 +290,10 @@ test('PC 목록 선택은 상세 지역으로 이동하고 검색·선택 상태
   fireEvent.click(chip('제주'));
   assert.equal(screen.getByTestId('map-search-status').textContent, '검색 결과 없음');
   assertAbsent(screen.queryByText('선택 학교가 검색 결과에 없습니다.'));
-  assertAbsent(within(actionBar()).queryByRole('button', { name: `선택한 학교 ${name} 방문` }));
+  assertAbsent(within(actionBar()).queryByRole('button', { name: `선택한 학교 ${name} 메뉴` }));
   pickRegion('전체');
   fireEvent.click(within(list()).getByRole('button', { name }));
-  fireEvent.click(within(actionBar()).getByRole('button', { name: `선택한 학교 ${name} 방문` }));
+  visitFromBar(name);
   assert.deepEqual(selected, [SCHOOL_ID.snu]);
   pickRegion('전체');
   fireEvent.change(input, { target: { value: 'KAIST' } });
@@ -264,7 +307,7 @@ test('다른 화면에서 학교를 지정해 열면 목록에서 고른 것처�
   const { selected } = mount({ focus: SCHOOL_ID.snu });
   await waitFor(() => assert.equal(mapArea().getAttribute('data-region'), '서울'));
   assert.equal(within(mapArea()).getByRole('button', { name: /^서울대학교 전국/ }).getAttribute('aria-pressed'), 'true');
-  assert.ok(within(actionBar()).getByRole('button', { name: '선택한 학교 서울대학교 방문' }));
+  assert.ok(within(actionBar()).getByRole('button', { name: '선택한 학교 서울대학교 메뉴' }));
   assert.deepEqual(selected, [], '선택만 하고 방문하지 않는다');
   assert.equal((mapContext as { focusSchoolId?: SchoolId }).focusSchoolId, undefined, '한 번 처리한 요청은 지운다');
 });
@@ -281,9 +324,16 @@ test('서비스 전국 지도는 TOP 3를 고정 카드와 메달 점으로 나�
   assert.deepEqual([...dots.querySelectorAll<HTMLElement>('[data-top3-dot]')].map(node => node.dataset.top3Dot), ['1', '2', '2']);
   assert.deepEqual([...dots.querySelectorAll<HTMLElement>('[data-top3-dot]')].map(node => node.dataset.top3Region), ['호남', '수도권', '영남']);
   assert.equal(mapArea().querySelectorAll('[data-top-rank]').length, 3, '리본 없이 카드 항목만 TOP 3 표시를 가진다');
-  fireEvent.click(within(card).getByRole('button', { name: 'DGIST 전국 2위' }));
+  const top = within(card).getByRole('button', { name: 'DGIST 전국 2위' });
+  fireEvent.click(top);
   assert.deepEqual(selected, []);
-  fireEvent.click(within(actionBar()).getByRole('button', { name: '선택한 학교 DGIST 방문' }));
+  assertAbsent(screen.queryByRole('region', { name: 'DGIST 학교 메뉴' }));
+  fireEvent.click(top);
+  assert.equal(top.getAttribute('aria-expanded'), 'true');
+  assert.ok(screen.getByRole('region', { name: 'DGIST 학교 메뉴' }));
+  fireEvent.click(top);
+  assertAbsent(screen.queryByRole('region', { name: 'DGIST 학교 메뉴' }));
+  visitFromBar('DGIST');
   assert.deepEqual(selected, [SCHOOL_ID.dgist]);
   pickRegion('광주');
   assertAbsent(screen.queryByRole('group', { name: '전국 TOP 3' }), '지역 지도에는 카드가 없다');
@@ -309,7 +359,7 @@ test('PC 전국 지도의 TOP 3 카드 항목은 방문하지 않고 하단에 �
   fireEvent.click(within(card).getByRole('button', { name: '한양대학교 전국 2위' }));
   assert.deepEqual(selected, []);
   assertAbsent(screen.queryByRole('region', { name: '학교 목록' }));
-  assert.ok(within(actionBar()).getByRole('button', { name: '선택한 학교 한양대학교 방문' }));
+  assert.ok(within(actionBar()).getByRole('button', { name: '선택한 학교 한양대학교 메뉴' }));
 });
 
 // Plan §5-3 and §5-5. performance.now is stubbed so the guard after a region change is deterministic.
@@ -319,7 +369,7 @@ function regionClock(t: { mock: { method: (object: object, name: string, impl: (
   return { advance: (ms: number) => { now += ms; } };
 }
 
-test('PC 지역 지도에서 학교를 더블 클릭하면 방문하고, 방문이 막혀 있으면 선택만 남긴다', async (t) => {
+test('PC 지역 지도에서 재클릭하면 메뉴가 열리고, 방문 차단 시 메뉴의 방문이 비활성화된다', async (t) => {
   const clock = regionClock(t);
   const { selected } = mount({ embedded: true });
   await screen.findByRole('group', { name: '전국 TOP 3' });
@@ -329,8 +379,21 @@ test('PC 지역 지도에서 학교를 더블 클릭하면 방문하고, 방문�
   fireEvent.click(marker);
   assert.deepEqual(selected, [], '한 번 클릭은 선택만 한다');
   fireEvent.doubleClick(marker);
-  assert.deepEqual(selected, [SCHOOL_ID.chonnam]);
-  assert.equal(mapArea().getAttribute('data-region'), '광주', '학교 더블 클릭은 전체 지도로 돌아가지 않는다');
+  assert.deepEqual(selected, []);
+  fireEvent.click(marker);
+  const menu = screen.getByRole('region', { name: '전남대학교 학교 메뉴' });
+  assert.equal(marker.getAttribute('aria-expanded'), 'true');
+  assert.equal(marker.getAttribute('aria-controls'), menu.id);
+  fireEvent.click(marker);
+  assertAbsent(screen.queryByRole('region', { name: '전남대학교 학교 메뉴' }));
+  fireEvent.click(marker);
+  const other = [...mapArea().querySelectorAll<HTMLButtonElement>('button[data-school-id]')].find(node => node !== marker);
+  assert.ok(other);
+  fireEvent.click(other);
+  assertAbsent(screen.queryByRole('region', { name: '전남대학교 학교 메뉴' }));
+  assert.equal(other.getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(selected, []);
+  assert.equal(mapArea().getAttribute('data-region'), '광주');
   cleanup();
 
   const blocked = mount({ embedded: true, visitBlocked: '아이템 구매 처리가 끝난 뒤 방문할 수 있습니다.' });
@@ -340,6 +403,11 @@ test('PC 지역 지도에서 학교를 더블 클릭하면 방문하고, 방문�
   const again = within(mapArea()).getByRole('button', { name: '전남대학교 전국 1위' });
   fireEvent.click(again);
   fireEvent.doubleClick(again);
+  fireEvent.click(again);
+  const blockedMenu = screen.getByRole('region', { name: '전남대학교 학교 메뉴' });
+  const blockedVisit = within(blockedMenu).getByRole<HTMLButtonElement>('button', { name: '캠퍼스 방문' });
+  assert.equal(blockedVisit.disabled, true);
+  fireEvent.click(blockedVisit);
   assert.deepEqual(blocked.selected, []);
   assert.ok(within(actionBar()).getByText('아이템 구매 처리가 끝난 뒤 방문할 수 있습니다.'));
 });
@@ -461,7 +529,9 @@ test('서비스 PC·모바일 지도는 16개 시·도의 모든 공개 대학 �
     fireEvent.click(marker);
     assert.deepEqual(selected, []);
     fireEvent.doubleClick(marker);
-    assert.deepEqual(selected, [SCHOOL_ID.kopo]);
+    assert.deepEqual(selected, []);
+    fireEvent.click(marker);
+    assert.ok(screen.getByRole('region', { name: '한국폴리텍대학 학교 메뉴' }));
     cleanup();
   }
 });
@@ -508,7 +578,7 @@ test('서비스 PC·모바일 목록은 지도와 교체되며 학교 선택 즉
     assert.equal(input.value, 'KAIST');
     assert.equal(mapArea().getAttribute('data-region'), '대전');
     assert.equal(within(area).getByRole('button', { name: /^KAIST 전국/ }).getAttribute('aria-pressed'), 'true');
-    assert.ok(within(actionBar()).getByRole('button', { name: '선택한 학교 KAIST 방문' }));
+    assert.ok(within(actionBar()).getByRole('button', { name: '선택한 학교 KAIST 메뉴' }));
     assertSameNode(document.activeElement, toggle());
     assert.deepEqual(selected, []);
     openList();
@@ -520,7 +590,7 @@ test('서비스 PC·모바일 목록은 지도와 교체되며 학교 선택 즉
     fireEvent.change(input, { target: { value: '' } });
     assert.equal(toggle().getAttribute('aria-expanded'), 'false');
     fireEvent.click(within(actionBar()).getByRole('button', { name: '학교 선택 해제' }));
-    assertAbsent(screen.queryByRole('button', { name: '선택한 학교 KAIST 방문' }));
+    assertAbsent(screen.queryByRole('button', { name: '선택한 학교 KAIST 메뉴' }));
     pickRegion('전체');
     openList();
     fireEvent.click(within(screen.getByRole('region', { name: '학교 목록' })).getByRole('button', { name: '서울대학교' }));
@@ -530,8 +600,26 @@ test('서비스 PC·모바일 목록은 지도와 교체되며 학교 선택 즉
     assert.equal(area.getAttribute('data-region'), '서울');
     assert.equal(within(area).getByRole('button', { name: /^서울대학교 전국/ }).getAttribute('aria-pressed'), 'true');
     assert.deepEqual(selected, []);
-    fireEvent.click(within(actionBar()).getByRole('button', { name: '선택한 학교 서울대학교 방문' }));
+    visitFromBar('서울대학교');
     assert.deepEqual(selected, [SCHOOL_ID.snu]);
     cleanup();
   }
+});
+
+test('지도 드롭다운은 연합 가능 여부와 확인·취소 동작을 표시한다', async () => {
+  mount({ allianceActionsEnabled: true, respond: url => url.pathname.endsWith('/alliance')
+    ? ok(url.pathname.endsWith(`/universities/${SCHOOL_ID.hanyang}/alliance`) ? { id: 25, name: '연합', status: 'ACTIVE', joinable: true } : null) : undefined });
+  const card = await screen.findByRole('group', { name: '전국 TOP 3' });
+  const top = within(card).getByRole('button', { name: '전남대학교 전국 1위' });
+  fireEvent.click(top); fireEvent.click(top);
+  const menu = screen.getByRole('region', { name: '전남대학교 학교 메뉴' });
+  for (const name of ['캠퍼스 방문', '연합 가입 신청', '연합 초대'])
+    assert.equal(within(menu).getByRole('button', { name }).querySelector('svg')?.getAttribute('aria-hidden'), 'true');
+  await waitFor(() => assert.equal(within(menu).getByRole<HTMLButtonElement>('button', { name: '연합 초대' }).disabled, false));
+  const invite = within(menu).getByRole<HTMLButtonElement>('button', { name: '연합 초대' });
+  assert.equal(within(menu).getByRole<HTMLButtonElement>('button', { name: '연합 가입 신청' }).disabled, true);
+  fireEvent.click(invite);
+  assert.ok(within(menu).getByRole('button', { name: '초대 보내기' }));
+  fireEvent.click(within(menu).getByRole('button', { name: '취소' }));
+  assertSameNode(document.activeElement, invite);
 });

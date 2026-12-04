@@ -61,7 +61,7 @@ export function ClickerUpgradeAltar({ clicker, contribution, desktop }: {
               <progress className="block h-2.5 w-full accent-[#ca8a04]" max={100} value={progress} aria-label="다음 강화 비용 대비 보유 기여도" />
             </div>
           )}
-          <p id={helpId} role="status" className="text-[#8b5327]">{api.disabledReason ?? '서버 레벨표 기준 · 개인 기여도만 차감합니다.'}</p>
+          <p id={helpId} role="status" className="text-[#8b5327] empty:sr-only">{api.disabledReason ?? ''}</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" aria-disabled={!api.canUpgrade} aria-describedby={helpId}
               onClick={() => { if (api.canUpgrade) api.upgrade(); }}
@@ -85,7 +85,7 @@ export function ClickerUpgradeAltar({ clicker, contribution, desktop }: {
             <div id={levelsId} hidden={!levelsExpanded}>
               <section tabIndex={0} aria-label="클리커 레벨표 스크롤" className="max-h-52 max-w-full overflow-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px]">
                 <table className="w-full border-separate border-spacing-0 text-center whitespace-nowrap">
-                  <caption className="py-2">서버 클리커 레벨표 · 해당 레벨 도달 비용</caption>
+                  <caption className="sr-only">클리커 레벨표</caption>
                   <thead className="sticky top-0 z-10 bg-[#fdf5df]"><tr><th scope="col" className="p-2">레벨</th><th scope="col" className="p-2">클릭 세기</th><th scope="col" className="p-2">도달 비용</th></tr></thead>
                   <tbody>{api.levels.map((row) => <tr key={row.level}>
                     <th scope="row" className="sticky left-0 bg-[#fdf5df] p-2"><span className="inline-flex items-center gap-1"><ClickerArt level={row.level} size={24} />Lv.{row.level}</span></th>

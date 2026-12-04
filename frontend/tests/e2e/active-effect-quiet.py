@@ -36,7 +36,7 @@ def run(browser, url, width, view, out):
     else:
         page.get_by_role('button', name='상점', exact=True).click()
         root = page.get_by_role('dialog', name='캠퍼스 잡화점')
-    panel = root.get_by_role('region', name='활성 효과 상세')
+    panel = root.get_by_role('region', name='적용 중인 아이템')
     row = panel.locator('p').filter(has_text='아메리카노 · 서버 배율').first
     expect(row).to_be_visible()
     image = row.locator('img[alt=""]')

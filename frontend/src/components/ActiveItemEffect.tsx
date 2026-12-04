@@ -21,12 +21,12 @@ export function ActiveItemEffect({ shop }: { shop: ItemShopView }) {
   const art = item ? drinkArt(item) : undefined;
   return (
     <section aria-labelledby={id} className="rpg-box p-2 font-pixel text-xs text-[#8b5327] flex flex-col gap-1">
-      <h2 id={id} className="font-black text-[#261608] flex items-center gap-1"><Sparkles aria-hidden="true" size={16} />활성 효과 상세</h2>
+      <h2 id={id} className="font-black text-[#261608] flex items-center gap-1"><Sparkles aria-hidden="true" size={16} />적용 중인 아이템</h2>
       {shop.effectChecking && <p role="status">적용 효과를 확인하는 중…</p>}
       {shop.effectNotice && <p role="status">{shop.effectNotice}</p>}
       {shop.effect && (effect && seconds > 0 ? (
         <p key={`${effect.itemId}:${effect.expiredAt}`} className="flex items-center gap-1">{art && <img src={art} alt="" aria-hidden="true" width={24} height={24} className="pixelated shrink-0" />}<span>{effect.name ?? '아이템 효과'} · 서버 배율 ×{effect.multiplier} · <span role="timer" aria-live="off">{seconds}초 남음</span></span></p>
-      ) : <p key={effect ? `${effect.itemId}:${effect.expiredAt}:expired` : 'none'}>{effect ? '효과 시간이 끝났습니다. 서버 상태를 다시 확인할 수 있습니다.' : '활성 효과 없음'}</p>)}
+      ) : <p key={effect ? `${effect.itemId}:${effect.expiredAt}:expired` : 'none'}>{effect ? '효과 시간이 끝났습니다. 서버 상태를 다시 확인할 수 있습니다.' : '적용 중인 아이템이 없어요.'}</p>)}
       {library && <p data-testid="active-library-bonus">{library.kind === 'confirmed'
         ? `📚 도서관 보너스 적용 · 최종 배율 ×${library.multiplier}` : '📚 도서관 보너스 적용 예정'}</p>}
     </section>

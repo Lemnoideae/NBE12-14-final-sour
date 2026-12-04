@@ -64,7 +64,8 @@ test('접힌 방문 화면에서 버튼은 공격하지 않고 키 누름은 뗄
   const search = await screen.findByRole('textbox', { name: '학교 검색' });
   fireEvent.change(search, { target: { value: '서울대학교' } });
   fireEvent.click(await within(screen.getByRole('list', { name: '학교 목록' })).findByText('서울대학교'));
-  fireEvent.click(await screen.findByRole('button', { name: '선택한 학교 서울대학교 방문' }));
+  fireEvent.click(await screen.findByRole('button', { name: '선택한 학교 서울대학교 메뉴' }));
+  fireEvent.click(within(screen.getByRole('region', { name: '서울대학교 학교 메뉴' })).getByRole('button', { name: '캠퍼스 방문' }));
   const attack = await screen.findByRole('button', { name: '서울대학교 캠퍼스 공격' });
   const nav = screen.getByTestId('visit-nav-buttons');
   assert.equal(within(nav).getByRole('button', { name: '지도로 돌아가기' }).textContent, '지도로');
@@ -115,7 +116,8 @@ test('방문 지원 화면의 넓게 보기와 원래대로는 지원 요청을 
   const search = await screen.findByRole('textbox', { name: '학교 검색' });
   fireEvent.change(search, { target: { value: '서울대학교' } });
   fireEvent.click(await within(screen.getByRole('list', { name: '학교 목록' })).findByText('서울대학교'));
-  fireEvent.click(await screen.findByRole('button', { name: '선택한 학교 서울대학교 방문' }));
+  fireEvent.click(await screen.findByRole('button', { name: '선택한 학교 서울대학교 메뉴' }));
+  fireEvent.click(within(screen.getByRole('region', { name: '서울대학교 학교 메뉴' })).getByRole('button', { name: '캠퍼스 방문' }));
   await screen.findByRole('button', { name: '서울대학교 캠퍼스 지원' });
   fireEvent.click(screen.getByRole('button', { name: '넓게 보기' }));
   fireEvent.click(screen.getByRole('button', { name: '원래대로' }));
@@ -152,7 +154,8 @@ test('방문 공격 버튼에 포커스를 대체한다', async () => {
     fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '지도' }));
     fireEvent.change(await screen.findByRole('textbox', { name: '학교 검색' }), { target: { value: '서울대학교' } });
     fireEvent.click(await within(screen.getByRole('list', { name: '학교 목록' })).findByText('서울대학교'));
-    fireEvent.click(await screen.findByRole('button', { name: '선택한 학교 서울대학교 방문' }));
+    fireEvent.click(await screen.findByRole('button', { name: '선택한 학교 서울대학교 메뉴' }));
+    fireEvent.click(within(screen.getByRole('region', { name: '서울대학교 학교 메뉴' })).getByRole('button', { name: '캠퍼스 방문' }));
     const attack = await screen.findByRole('button', { name: '서울대학교 캠퍼스 공격' });
     screen.getByRole('button', { name: '넓게 보기' }).focus();
     height = 390;

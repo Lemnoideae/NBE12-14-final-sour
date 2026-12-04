@@ -57,7 +57,8 @@ def run(browser, width, height, screen):
                 panel.get_by_role('button', name='학교 목록 펼치기', exact=False).click()
                 schools = panel.get_by_role('region', name='학교 목록')
                 schools.get_by_role('button', name='서울대학교', exact=True).click()
-                panel.get_by_role('button', name='선택한 학교 서울대학교 방문').click()
+                panel.get_by_role('button', name='선택한 학교 서울대학교 메뉴').click()
+                page.get_by_role('region', name='서울대학교 학교 메뉴').get_by_role('button', name='캠퍼스 방문').click()
                 expect(page.get_by_test_id('visit-tag')).to_be_visible()
             else:
                 nav.open_route(page, '방문')

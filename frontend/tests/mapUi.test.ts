@@ -71,17 +71,18 @@ test('패널 조작 바는 지도별 안내와 선택, 검색 제외 및 선택 
   assert.deepEqual(arrows().map(arrow => arrow.textContent), ['→', '→']);
   fireEvent.click(chip('충청'));
   assert.deepEqual(arrows().map(arrow => arrow.textContent), ['→', '→', '→']);
-  for (const text of [/학교 클릭.*학교 선택/, /학교 더블 클릭.*바로 방문/, /빈 곳 더블 클릭.*전체 지도/]) assert.match(screen.getByRole('region', { name: '지도 조작 안내' }).textContent ?? '', text);
+  for (const text of [/학교 클릭.*학교 선택/, /선택 학교 재클릭.*학교 메뉴/, /빈 곳 더블 클릭.*전체 지도/]) assert.match(screen.getByRole('region', { name: '지도 조작 안내' }).textContent ?? '', text);
   assertAbsent(mapArea().querySelector('.game-map-pin-caption'));
   const marker = screen.getByRole('button', { name: /^KAIST 전국/ });
   fireEvent.pointerEnter(marker, { pointerType: 'mouse' });
   assert.equal(mapArea().querySelector('.game-map-pin-caption')?.textContent, 'KAIST');
   fireEvent.click(marker);
   assert.ok(bar().getByText('KAIST'));
-  fireEvent.click(bar().getByRole('button', { name: '선택한 학교 KAIST 방문' }));
+  fireEvent.click(bar().getByRole('button', { name: '선택한 학교 KAIST 메뉴' }));
+  fireEvent.click(within(screen.getByRole('region', { name: 'KAIST 학교 메뉴' })).getByRole('button', { name: '캠퍼스 방문' }));
   assert.deepEqual(visits, [SCHOOL_ID.kaist]);
   fireEvent.change(screen.getByRole('textbox', { name: '학교 검색' }), { target: { value: '없는학교' } });
-  assertAbsent(bar().queryByRole('button', { name: /방문/ }));
+  assertAbsent(bar().queryByRole('button', { name: /메뉴/ }));
   fireEvent.change(screen.getByRole('textbox', { name: '학교 검색' }), { target: { value: '' } });
   fireEvent.click(within(screen.getByRole('region', { name: '학교 목록' })).getByRole('button', { name: 'KAIST' }));
   assert.match(screen.getByRole('region', { name: '지도 조작 안내' }).textContent ?? '', /빈 곳 더블 클릭/);
@@ -91,10 +92,12 @@ test('차단된 바 방문은 사유를 연결하고 실행하지 않는다', ()
   const visits = mountPanel('충청', '방문할 수 없습니다');
   fireEvent.click(screen.getByRole('button', { name: /^KAIST 전국/ }));
   const bar = within(screen.getByRole('region', { name: '지도 조작 안내' }));
-  const button = bar.getByRole('button', { name: '선택한 학교 KAIST 방문' });
-  assert.equal(button.getAttribute('aria-disabled'), 'true');
+  const button = bar.getByRole('button', { name: '선택한 학교 KAIST 메뉴' });
   assert.equal(button.getAttribute('aria-describedby'), bar.getByText('방문할 수 없습니다').id);
   fireEvent.click(button);
+  const visit = within(screen.getByRole('region', { name: 'KAIST 학교 메뉴' })).getByRole<HTMLButtonElement>('button', { name: '캠퍼스 방문' });
+  assert.equal(visit.disabled, true);
+  fireEvent.click(visit);
   assert.deepEqual(visits, []);
 });
 

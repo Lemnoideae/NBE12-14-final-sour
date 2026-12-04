@@ -41,7 +41,7 @@ def run(browser, url, width, out):
         page.goto(url, wait_until='networkidle')
         page.get_by_role('button', name='상점', exact=True).click()
         shop = page.get_by_role('dialog', name='캠퍼스 잡화점')
-        panel = shop.get_by_role('region', name='활성 효과 상세')
+        panel = shop.get_by_role('region', name='적용 중인 아이템')
         expect(panel.get_by_text('아메리카노 · 서버 배율', exact=False)).to_be_visible()
         shop.get_by_role('button', name='아메리카노 구매 선택').click()
         dialog = page.get_by_role('dialog', name='구매 확인 · 아메리카노')
