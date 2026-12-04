@@ -4,7 +4,7 @@ import { REAL_UNIVERSITIES } from '../src/data/universitiesData';
 import { SCHOOL_MAP_PRESENTATION } from '../src/data/schoolMapPresentation';
 import { SCHOOL_ID } from '../src/data/schoolIds';
 import { ADMINISTRATIVE_REGIONS, childMapRegions, schoolsInAdministrativeRegion } from '../src/data/schoolAdministrativeRegion';
-import { NATIONAL_PLACEMENTS, SERVICE_NATIONAL_PLACEMENTS, SERVICE_BROAD_CLUSTERS, SERVICE_MAP_CLUSTERS, projectToViewport, regionViewport, regionMarkerPx, MAP_DESIGN_FRAME_PX } from '../src/data/schoolMapLayout';
+import { NATIONAL_PLACEMENTS, SERVICE_NATIONAL_PLACEMENTS, SERVICE_BROAD_CLUSTERS, SERVICE_MAP_CLUSTERS, MAP_CLUSTERS, projectToViewport, regionViewport, regionMarkerPx, MAP_DESIGN_FRAME_PX } from '../src/data/schoolMapLayout';
 import { isMapLand } from '../src/data/mapLandMask';
 import { mapPinAnchor, placeWorkspaceMapPins } from '../src/utils/workspaceMapPins';
 
@@ -20,6 +20,12 @@ test('서비스 지도에는 공개 대학 144개 좌표가 있고 기존 목업
   }
   assert.equal(NATIONAL_PLACEMENTS[SCHOOL_ID.kopo], undefined);
   assert.notDeepEqual(SERVICE_NATIONAL_PLACEMENTS[SCHOOL_ID.gachon]?.point, SERVICE_NATIONAL_PLACEMENTS[SCHOOL_ID.chonnam]?.point);
+});
+
+test('제주 버블은 서비스 지도에서만 아래로 이동한다', () => {
+  assert.equal(SERVICE_BROAD_CLUSTERS.find(cluster => cluster.region === '제주')?.y, 95);
+  assert.equal(SERVICE_MAP_CLUSTERS.find(cluster => cluster.region === '제주')?.y, 95);
+  assert.equal(MAP_CLUSTERS.find(cluster => cluster.region === '제주')?.y, 92);
 });
 
 test('서비스 권역 확대 좌표는 프레임 안에 있다', () => {
