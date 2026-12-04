@@ -19,6 +19,8 @@ export interface UniversityActivitySource {
   now?: () => number;
   /** Whether the page is in the background; the poll waits until it is shown again. */
   isHidden?: () => boolean;
+  /** Present only while the root snapshot owner can serve campus views. */
+  registerCampus?: () => () => void;
 }
 export const UniversityActivityContext = createContext<UniversityActivitySource | null>(null);
 export function useUniversityActivitySource(): UniversityActivitySource | null {
@@ -45,14 +47,14 @@ const documentHidden = () => typeof document !== 'undefined' && document.visibil
  * The previous-second activity of one school while a screen shows it. Every second it asks the server, unless one of
  * my own click, attack or assist answers about this school just reported it. Null without a source or school.
  */
-export function useUniversityActivityFeed(source: UniversityActivitySource | null, universityId: number | null): OtherClicksFeed | null {
+export function useUniversityActivityFeed(source: UniversityActivitySource | null, universityId: number | null, poll = true): OtherClicksFeed | null {
   const hub = source?.hub ?? null;
   const fetchActivity = source?.fetchActivity;
   const scheduler = source?.scheduler ?? DEFAULT_SCHEDULER;
   const now = source?.now ?? Date.now;
   const isHidden = source?.isHidden ?? documentHidden;
   useEffect(() => {
-    if (!hub || !fetchActivity || universityId === null) return;
+    if (!poll || !hub || !fetchActivity || universityId === null) return;
     const abort = new AbortController();
     let inFlight = false;
     let failures = 0;
@@ -74,6 +76,6 @@ export function useUniversityActivityFeed(source: UniversityActivitySource | nul
         .finally(() => { inFlight = false; });
     }, ACTIVITY_POLL_MS);
     return () => { stop(); abort.abort(); };
-  }, [hub, fetchActivity, scheduler, now, isHidden, universityId]);
+  }, [hub, fetchActivity, scheduler, now, isHidden, universityId, poll]);
   return useMemo(() => (hub && universityId !== null ? hub.feed(universityId) : null), [hub, universityId]);
 }

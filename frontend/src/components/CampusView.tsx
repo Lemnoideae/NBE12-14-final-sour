@@ -88,7 +88,9 @@ export const CampusView: React.FC<CampusViewProps> = ({
   // API mode polls my school's activity (my own click answers stand in for the poll while I tap); mock mode polls the
   // mock source.
   const activitySource = useUniversityActivitySource();
-  const otherClicksFeed = useUniversityActivityFeed(activitySource, activitySource?.myUniversityId ?? null);
+  const registerCampus = activitySource?.registerCampus;
+  useEffect(() => registerCampus?.(), [registerCampus]);
+  const otherClicksFeed = useUniversityActivityFeed(activitySource, activitySource?.myUniversityId ?? null, !registerCampus);
   const { particles: otherParticles, activity: otherActivity } = useOtherClicks({ getMyClicksSinceLastTick, config: realtimeConfig, source: otherClicksSource, scheduler: realtimeScheduler, feed: otherClicksFeed, mockPolling: !activitySource });
   const ambience = useCampusTimePhase();
   const reducedMotion = useReducedMotion();
