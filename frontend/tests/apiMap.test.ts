@@ -37,6 +37,7 @@ const { MAP_UNIVERSITY_LIMIT } = await import('../src/api/map');
 const { MockGameProvider } = await import('../src/hooks/useMockGame');
 const { useApiMapSchools, toMapSchoolViews } = await import('../src/hooks/useMapSchools');
 const { MapScreenPhone } = await import('../src/components/MapScreenPhone');
+const { WorkspaceMapSchoolList } = await import('../src/components/WorkspaceMapContents');
 const { LoadNotice } = await import('../src/components/LoadNotice');
 const { REAL_UNIVERSITIES } = await import('../src/data/universitiesData');
 const { ADMINISTRATIVE_REGIONS, schoolsInAdministrativeRegion, parentMapRegion, childMapRegions, BROAD_MAP_REGIONS } = await import('../src/data/schoolAdministrativeRegion');
@@ -202,6 +203,24 @@ test('지도는 300개까지 익명 조회하고, 서버 순위로 TOP 3·내 �
   assert.deepEqual(f.selected, []);
   visitFromBar('전남대학교');
   assert.deepEqual(f.selected, [SCHOOL_ID.chonnam]);
+});
+
+test('조작 바에는 햄버거 메뉴 버튼을 두고 목록 행 방문 버튼은 아이콘을 유지한다', async () => {
+  mount();
+  const card = await screen.findByRole('group', { name: '전국 TOP 3' });
+  fireEvent.click(within(card).getByRole('button', { name: '전남대학교 전국 1위' }));
+  assertAbsent(within(actionBar()).queryByRole('button', { name: '선택한 학교 전남대학교 방문' }));
+  const menuButton = within(actionBar()).getByRole('button', { name: '선택한 학교 전남대학교 메뉴' });
+  assert.ok(menuButton.querySelector('svg') !== null);
+  cleanup();
+
+  const school = toMapSchoolViews(SERVER, SCHOOL_ID.hanyang).find(item => item.id === SCHOOL_ID.chonnam)!;
+  render(React.createElement(WorkspaceMapSchoolList, {
+    schools: [school], selectedSchoolId: school.id, query: '', onSelect: () => {}, onVisit: () => {},
+    revealMarker: 0, serviceLayout: false,
+  }));
+  const rowButton = screen.getByRole('button', { name: '전남대학교 방문' });
+  assert.ok(rowButton.querySelector('svg') !== null);
 });
 
 test('서비스 권역 선택은 대권역과 세부 지역으로 이동하고 최종 선택하면 접힌다', async () => {

@@ -33,14 +33,22 @@ export function ApiChatBottomSheet({ onClose, onGoToLogin, onOpenAlliance, conne
   const signedIn = useAuthSession().status === 'signed-in';
   const me = useMyInfo();
   const [channel, setChannel] = useState<keyof typeof CHANNELS>('school');
+  const [allianceName, setAllianceName] = useState<string | null>(null);
   // The alliance socket opens on the first visit to the channel and then stays, like the school room, until the sheet closes.
   const [unionOpened, setUnionOpened] = useState(false);
   const otherChannel = channel === 'school' ? 'union' : 'school';
   const { label, Icon } = CHANNELS[channel];
+  const prefix = signedIn && me.data ? (channel === 'school' ? me.data.university.name : allianceName) : null;
   return <div className="w-full h-full bg-[#fdf5df] border-t-4 border-[#261608] flex flex-col overflow-hidden font-pixel text-[#261608]">
     <header className="bg-[#faecc7] border-b-2 border-[#261608] p-2 flex flex-wrap items-center gap-1 shrink-0">
-      <h2 aria-live="polite" className="text-sm font-black flex items-center gap-1"><Icon className={SYMBOL} aria-hidden="true" />{label}</h2>
-      <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+      <h2 aria-live="polite" aria-label={prefix ? `${prefix} · ${label}` : label} className="min-w-0 flex-1 basis-32 text-sm font-black flex items-center gap-1">
+        <Icon className={SYMBOL} aria-hidden="true" />
+        {prefix ? <span className="min-w-0 flex items-center">
+          <span className="min-w-0 truncate">{prefix}</span>
+          <span className="shrink-0 whitespace-pre">{` · ${label}`}</span>
+        </span> : <span className="whitespace-nowrap">{label}</span>}
+      </h2>
+      <div className="ml-auto shrink-0 flex flex-wrap items-center justify-end gap-1">
         <div className="flex flex-wrap justify-end gap-1">
           <button type="button" aria-label={`${SWITCH_LABEL[otherChannel]}로 전환`} onClick={() => {
             setChannel(otherChannel);
@@ -64,7 +72,7 @@ export function ApiChatBottomSheet({ onClose, onGoToLogin, onOpenAlliance, conne
       </div>
       {unionOpened && <div hidden={channel !== 'union'} className="flex flex-col flex-1 min-h-0">
         <AllianceChat key={me.data.id} me={me.data} visible={channel === 'union'} connectionFactory={connectionFactory}
-          onOpenAlliance={onOpenAlliance} />
+          onOpenAlliance={onOpenAlliance} onAllianceChange={setAllianceName} />
       </div>}
     </>}
   </div>;
@@ -73,8 +81,11 @@ export function ApiChatBottomSheet({ onClose, onGoToLogin, onOpenAlliance, conne
 interface RoomProps { me: MyInfo; visible: boolean; connectionFactory?: ChatConnectionFactory }
 
 /** The room follows GET /alliances/me: no alliance, no socket. A changed alliance remounts a fresh room. */
-function AllianceChat({ me, visible, connectionFactory, onOpenAlliance }: RoomProps & { onOpenAlliance: OpenAlliance }) {
+function AllianceChat({ me, visible, connectionFactory, onOpenAlliance, onAllianceChange }: RoomProps & { onOpenAlliance: OpenAlliance; onAllianceChange: (name: string | null) => void }) {
   const alliance = useMyAlliance(me.id, { visible });
+  const currentName = !alliance.isPending && !alliance.isError && alliance.data ? alliance.data.name : null;
+  useEffect(() => { onAllianceChange(currentName); }, [currentName, onAllianceChange]);
+  useEffect(() => () => onAllianceChange(null), [onAllianceChange]);
   const { refetch } = alliance;
   const wasVisible = useRef(visible);
   useEffect(() => {
@@ -98,26 +109,26 @@ function AllianceChat({ me, visible, connectionFactory, onOpenAlliance }: RoomPr
       {recheck}
     </div>
   </div>;
-  const { id, name, expiredAt } = alliance.data;
-  return <ChatRoomPanel key={id} me={me} room={allianceRoom(id)} title={`${name} 연합 · ${time.format(new Date(expiredAt))} KST까지`}
+  const { id, expiredAt } = alliance.data;
+  return <ChatRoomPanel key={id} me={me} room={allianceRoom(id)} noticePrefix={`${time.format(new Date(expiredAt))}까지`}
     label="연합 메시지" showSchool visible={visible} connectionFactory={connectionFactory} />;
 }
 
 function SchoolChatRoom({ me, visible, connectionFactory }: RoomProps) {
   const client = useApiClient();
   const chat = useSharedUniversityChat(client, me.id, me.university.id, connectionFactory);
-  return chat ? <RoomPanelView chat={chat} me={me} visible={visible} title={me.university.name} label="교내 메시지" /> : null;
+  return chat ? <RoomPanelView chat={chat} me={me} visible={visible} label="교내 메시지" /> : null;
 }
 
-function ChatRoomPanel({ me, room, title, label, visible, connectionFactory, showSchool = false }: RoomProps & { room: ChatRoom; title: string; label: string; showSchool?: boolean }) {
+function ChatRoomPanel({ me, room, noticePrefix, label, visible, connectionFactory, showSchool = false }: RoomProps & { room: ChatRoom; noticePrefix?: string; label: string; showSchool?: boolean }) {
   const client = useApiClient();
   const { kind, id: roomId } = room;
   const chat = useMemo(() => createRoomChat(client, { kind, id: roomId }, connectionFactory), [client, kind, roomId, connectionFactory]);
   useEffect(() => { chat.start(); return chat.stop; }, [chat]);
-  return <RoomPanelView chat={chat} me={me} title={title} label={label} visible={visible} showSchool={showSchool} />;
+  return <RoomPanelView chat={chat} me={me} noticePrefix={noticePrefix} label={label} visible={visible} showSchool={showSchool} />;
 }
 
-function RoomPanelView({ chat, me, title, label, visible, showSchool = false }: { chat: RoomChat; me: MyInfo; title: string; label: string; visible: boolean; showSchool?: boolean }) {
+function RoomPanelView({ chat, me, noticePrefix, label, visible, showSchool = false }: { chat: RoomChat; me: MyInfo; noticePrefix?: string; label: string; visible: boolean; showSchool?: boolean }) {
   const state = useSyncExternalStore(chat.subscribe, chat.getSnapshot, chat.getSnapshot);
   const [draft, setDraft] = useState('');
   const input = useRef<HTMLTextAreaElement>(null);
@@ -134,7 +145,7 @@ function RoomPanelView({ chat, me, title, label, visible, showSchool = false }: 
   const latest = state.messages.at(-1);
   return <>
     <div className="m-2 p-2 border-2 border-[#261608] bg-[#f5e6c4] text-[11px] shrink-0">
-      <p className="flex gap-1 items-center"><ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />{title} · 욕설·비방은 서버가 가려요.</p>
+      <p className="flex gap-1 items-center"><ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />{noticePrefix ? `${noticePrefix} · ` : ''}욕설·비방은 서버가 가려요.</p>
       <p role="status" data-testid="chat-connection">{state.syncing ? '메시지 이력을 확인하는 중이에요.' : CONNECTION_TEXT[state.connection]}</p>
       {(state.connection === 'blocked' || state.connection === 'reconnecting') && <button type="button" className={button()} onClick={chat.reconnect}>다시 연결</button>}
     </div>

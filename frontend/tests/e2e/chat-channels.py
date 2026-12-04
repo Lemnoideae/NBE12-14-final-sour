@@ -18,7 +18,7 @@ CREATE, SEARCH = '연합 만들기', '가입할 연합 찾기'
 
 
 def check_header(scope, desktop):
-    heading = scope.get_by_role('heading', name='교내 채팅', exact=True)
+    heading = scope.get_by_role('heading', name='한양대학교 · 교내 채팅', exact=True)
     header = heading.locator('..')
     expect(header.get_by_role('button')).to_have_count(1 if desktop else 2)
     assert header.evaluate('''header => {
@@ -95,16 +95,20 @@ def verify(page, url, desktop, screenshot):
         activate(page.get_by_title('채팅창 열기'))
         return page.get_by_role('dialog', name='채팅', exact=True)
 
-    def switch(scope, target):
-        activate(scope.get_by_role('button', name=f'{target.replace("채팅", "채널")}로 전환'))
-        expect(scope.get_by_role('heading', name=target, exact=True)).to_be_visible()
+    def switch(scope, channel_label, expected_heading):
+        activate(scope.get_by_role('button', name=f'{channel_label}로 전환'))
+        expect(scope.get_by_role('heading', name=expected_heading, exact=True)).to_be_visible()
 
     page.route('**/api/v1/**', fixture)
     page.route_web_socket('**/ws', socket)
     page.goto(url, wait_until='networkidle')
     chat = open_chat()
-    school, union = '교내 채팅', '연합 채팅'
+    school, union = '교내 채널', '연합 채널'
+    school_heading, union_heading = '한양대학교 · 교내 채팅', '테스트 연합 · 연합 채팅'
     check_header(chat, desktop)
+    school_notice = chat.get_by_text('욕설·비방은 서버가 가려요.', exact=True)
+    expect(school_notice).to_be_visible()
+    assert not re.search(r'한양대학교|KST', school_notice.inner_text())
     to_union = chat.get_by_role('button', name='연합 채널로 전환')
     expect(chat.get_by_role('button', name='금칙어')).to_have_count(0)
     expect(to_union).to_have_text('연합 채널')
@@ -117,14 +121,17 @@ def verify(page, url, desktop, screenshot):
     log.evaluate('node => { node.scrollTop = 88; node.dispatchEvent(new Event("scroll")); }')
     expect(chat.get_by_role('button', name='최신 메시지로')).to_be_visible()
     offset = log.evaluate('node => node.scrollTop')
-    switch(chat, union)
+    switch(chat, union, union_heading)
+    union_notice = chat.get_by_text(re.compile(r'까지 · 욕설·비방은 서버가 가려요\.$'))
+    expect(union_notice).to_be_visible()
+    assert not re.search(r'테스트 연합|KST', union_notice.inner_text())
     expect(input_box).to_be_enabled()
     for cta in [CREATE, SEARCH]:
         expect(chat.get_by_role('button', name=cta)).to_have_count(0)
     input_box.fill('연합 초안')
     expect(input_box).to_have_value('연합 초안')
     activate(chat.get_by_role('button', name='전송'))
-    switch(chat, school)
+    switch(chat, school, school_heading)
     expect(input_box).to_have_value('교내 초안')
     assert offset > 0 and abs(log.evaluate('node => node.scrollTop') - offset) <= 1
     activate(chat.get_by_role('button', name='전송'))
@@ -133,13 +140,14 @@ def verify(page, url, desktop, screenshot):
     assert subscriptions == ['/topic/chat/universities/8', '/topic/chat/alliances/25'], subscriptions
 
     membership = 'error'
-    switch(chat, union)
+    switch(chat, union, '연합 채팅')
     expect(chat.get_by_role('alert').filter(has_text='연합 조회 실패')).to_be_visible()
     for cta in [CREATE, SEARCH]:
         expect(chat.get_by_role('button', name=cta)).to_have_count(0)
     membership = 'none'
     activate(chat.get_by_role('button', name='연합 다시 확인'))
     expect(chat.get_by_text(re.compile('우리 학교가 속한 연합이 없어요'))).to_be_visible()
+    expect(chat.get_by_role('heading', name='연합 채팅', exact=True)).to_be_visible()
     create = chat.get_by_role('button', name=CREATE, exact=True)
     colors = create.evaluate("el => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]")
     assert colors == ['rgb(21, 128, 61)', 'rgb(255, 255, 255)'], colors
@@ -157,7 +165,7 @@ def verify(page, url, desktop, screenshot):
         expect(chat).to_be_hidden()
         activate(destination.get_by_role('button', name='뒤로가기'))
         chat = open_chat()
-        switch(chat, union)
+        switch(chat, union, '연합 채팅')
     activate(chat.get_by_role('button', name=SEARCH, exact=True))
     expect(destination.get_by_role('heading', name='연합 찾기', exact=True)).to_be_focused()
     activate(destination.get_by_role('button', name='번호로 찾기', exact=True))

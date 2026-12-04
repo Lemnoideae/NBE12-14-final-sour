@@ -112,7 +112,7 @@ const ADMINISTRATIVE_CENTERS: Readonly<Record<AdministrativeRegion, Point>> = {
   충북: { x: 48, y: 41 }, 충남: { x: 37, y: 36 }, 세종: { x: 40, y: 39 }, 대전: { x: 42, y: 48 },
   전북: { x: 36, y: 57 }, 광주: { x: 31, y: 65 }, 전남: { x: 47, y: 70 },
   경북: { x: 81, y: 51 }, 대구: { x: 68, y: 53 }, 울산: { x: 83, y: 61 },
-  경남: { x: 67, y: 67 }, 부산: { x: 77, y: 66 }, 제주: { x: 28, y: 92 },
+  경남: { x: 67, y: 67 }, 부산: { x: 77, y: 66 }, 제주: { x: 28, y: 95 },
 };
 
 const ADMINISTRATIVE_COLORS: Readonly<Record<AdministrativeRegion, { bg: string; textColor: string }>> = {
@@ -146,7 +146,7 @@ export const SERVICE_BROAD_CLUSTERS: readonly MapCluster<BroadMapRegion>[] = [
   { id: 'chungcheong', region: '충청', x: 41, y: 43, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#f7dfbb', textColor: '#804925' },
   { id: 'yeongnam', region: '영남', x: 71, y: 56, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#f2dede', textColor: '#883d39' },
   { id: 'honam', region: '호남', x: 32, y: 65, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#d5ede0', textColor: '#315d4e' },
-  { id: 'jeju', region: '제주', x: 28, y: 92, size: 'w-9 h-9', fontSize: 'text-[9px]', bg: '#f8e8d2', textColor: '#984c2e' },
+  { id: 'jeju', region: '제주', x: 28, y: 95, size: 'w-9 h-9', fontSize: 'text-[9px]', bg: '#f8e8d2', textColor: '#984c2e' },
 ];
 
 // Hand-placed national points (percent of the map frame), carried over from the old universitiesData x/y.
