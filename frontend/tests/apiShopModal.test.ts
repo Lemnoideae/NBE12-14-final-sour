@@ -3,6 +3,7 @@ import { registerHooks } from 'node:module';
 import { after, afterEach, test } from 'node:test';
 import React from 'react';
 import { JSDOM } from 'jsdom';
+import type { ItemShopView } from '../src/hooks/useItemShop';
 import { installDialogStub } from './helpers/dialogStub';
 import { stubMatchMedia } from './helpers/matchMedia';
 import { assertAbsent, assertSameNode } from './helpers/domAssert';
@@ -27,6 +28,8 @@ const { createApiClient } = await import('../src/api/client');
 const { createQueryClient } = await import('../src/api/queryClient');
 const { userKeys } = await import('../src/api/users');
 const { soundManager } = await import('../src/utils/sound');
+const { ShopScreenPhone } = await import('../src/components/ShopScreenPhone');
+const { ItemShopProvider } = await import('../src/hooks/useItemShop');
 soundManager.enabled = false;
 const profile = { id: 30, nickname: '학생', email: 'test@example.test', role: 'USER', status: 'ACTIVE', profileImageUrl: null,
   university: { id: 8, name: '한양대학교', logoUrl: null }, department: { id: 1, name: '공학과' },
@@ -90,6 +93,47 @@ test('API 상점은 캠퍼스 위 대화상자로 열리고 닫으면 버튼으�
   fireEvent(shop, new dom.window.Event('cancel', { bubbles: false, cancelable: true }));
   assert.equal(document.querySelector('dialog[aria-label="캠퍼스 잡화점"]') === null, true);
   assert.equal(document.activeElement === opener, true);
+});
+
+test('상점 헤더는 잔액과 작업을 각각 오른쪽 정렬된 별도 줄로 묶는다', async () => {
+  mount();
+  fireEvent.click(screen.getByRole('navigation', { name: '주요 메뉴' }).querySelector('button')!);
+  const shop = await screen.findByRole('dialog', { name: '캠퍼스 잡화점' });
+  const heading = within(shop).getByRole('heading', { name: '캠퍼스 잡화점' });
+  const header = heading.parentElement;
+  assert.ok(header);
+  assert.equal(header.tagName, 'HEADER');
+  assert.equal(header.children.length, 2);
+  const group = header.children[1];
+  for (const name of ['ml-auto', 'max-w-full', 'flex-col', 'items-end']) assert.ok(group.classList.contains(name));
+  assert.equal(group.children.length, 2);
+  const [balanceRow, actionRow] = Array.from(group.children);
+  for (const row of [balanceRow, actionRow]) {
+    assert.ok(row.classList.contains('flex-wrap'));
+    assert.ok(row.classList.contains('justify-end'));
+  }
+  assert.deepEqual(Array.from(balanceRow.children, (node) => node.tagName), ['P', 'P']);
+  assert.deepEqual(Array.from(balanceRow.children, (node) => node.textContent), ['보유 기여도 1,000점', '보유 크레딧 1,100']);
+  assert.equal(balanceRow.querySelectorAll('button').length, 0);
+  assert.deepEqual(Array.from(actionRow.children, (node) => node.tagName), ['BUTTON', 'BUTTON', 'BUTTON']);
+  assert.deepEqual(Array.from(actionRow.children, (node) => node.textContent), ['크레딧 충전', '크레딧 내역', '구매 내역']);
+  assert.equal(actionRow.querySelectorAll('p').length, 0);
+});
+
+test('상점 헤더는 작업 콜백이 없으면 빈 작업 줄을 만들지 않는다', () => {
+  const shop: ItemShopView = {
+    items: [], catalogNotice: null, reloadCatalog: () => {}, effect: undefined, effectNotice: null, effectChecking: false,
+    reloadEffect: () => {}, registerEffectPanel: () => () => {}, pauseEffectRefresh: () => () => {}, effectRefreshPaused: false, effectFetching: false, effectNextRefreshAt: null,
+    balance: 100, creditBalance: 0, creditShortage: false, pending: false, error: null, status: null, receipt: null, disabledReason: () => null,
+    purchase: () => {}, reconcile: null,
+  };
+  render(React.createElement(ItemShopProvider, { value: shop, children: React.createElement(ShopScreenPhone, { embedded: true, onNavigateTab: () => {} }) }));
+  const header = screen.getByRole('heading', { name: '캠퍼스 잡화점' }).parentElement;
+  assert.ok(header);
+  const group = header.children[1];
+  assert.equal(group.children.length, 1);
+  assert.equal(group.querySelectorAll('button').length, 0);
+  assert.equal(group.querySelectorAll('p').length, 2);
 });
 
 test('구매 확인과 진열대는 wide 전환에도 유지되고 제거된 진입점 대신 새 상점 버튼에 초점이 돌아간다', async () => {
