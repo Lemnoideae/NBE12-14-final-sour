@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef } from 'react';
+import { Menu } from 'lucide-react';
 import type { SchoolView } from '../data/schoolDirectory';
 import type { SchoolId } from '../data/schoolIds';
 import { soundManager } from '../utils/sound';
@@ -6,22 +7,23 @@ import { MapSearchStatus, SchoolBadge, formatWorkspaceSearchStatus } from './Map
 import { WorkspaceMenuLabel } from './GameWorkspace';
 
 const NATIONAL_INSTRUCTIONS = [['지역', '클릭', '지역 확대'], ['TOP 3', '클릭', '학교 선택']] as const;
-const REGION_INSTRUCTIONS = [['학교', '클릭', '학교 선택'], ['학교', '더블 클릭', '바로 방문'], ['빈 곳', '더블 클릭', '전체 지도']] as const;
-const REGION_VISIT_HINT = '학교를 더블 클릭해도 바로 방문합니다';
+const REGION_INSTRUCTIONS = [['학교', '클릭', '학교 선택'], ['선택 학교', '재클릭', '학교 메뉴'], ['빈 곳', '더블 클릭', '전체 지도']] as const;
+const REGION_VISIT_HINT = '선택한 학교를 한 번 더 누르면 메뉴가 열립니다';
 
-function MapVisitButton({ school, onVisit, blocked, descriptionId, actionBar = false }: {
-  school: SchoolView; onVisit: (id: SchoolId) => void; blocked?: string; descriptionId?: string; actionBar?: boolean;
+function MapVisitButton({ school, onVisit, blocked, descriptionId }: {
+  school: SchoolView; onVisit: (id: SchoolId) => void; blocked?: string; descriptionId?: string;
 }) {
   return <button type="button" className="game-workspace-action game-nav-control game-map-row-visit"
-    aria-label={`${actionBar ? '선택한 학교 ' : ''}${school.name} 방문`}
+    aria-label={`${school.name} 방문`}
     aria-disabled={!!blocked} aria-describedby={blocked ? descriptionId : undefined}
     onClick={() => { if (!blocked) { soundManager.playBuySound(); onVisit(school.id); } }}>
     <WorkspaceMenuLabel icon="visit">방문</WorkspaceMenuLabel>
   </button>;
 }
 
-export function WorkspaceMapActionBar({ school, regional, subregions = false, parentRegion, onVisit, blocked, onClearSelection }: {
-  school?: SchoolView; regional: boolean; subregions?: boolean; parentRegion?: string; onVisit: (id: SchoolId) => void; blocked?: string; onClearSelection?: () => void;
+export function WorkspaceMapActionBar({ school, regional, subregions = false, parentRegion, menuOpen, menuId, onToggleMenu, blocked, onClearSelection }: {
+  school?: SchoolView; regional: boolean; subregions?: boolean; parentRegion?: string; menuOpen?: boolean; menuId?: string;
+  onToggleMenu: (anchorEl: HTMLElement) => void; blocked?: string; onClearSelection?: () => void;
 }) {
   const noticeId = useId();
   const back = parentRegion && parentRegion !== '전체' ? `${parentRegion} 지도` : '전체 지도';
@@ -34,7 +36,11 @@ export function WorkspaceMapActionBar({ school, regional, subregions = false, pa
           <div className="game-map-action-school-summary"><strong>{school.name}</strong><small>{school.rank}위 · {school.score.toLocaleString('ko-KR')}점</small></div>
           {blocked && <p id={noticeId}>{blocked}</p>}
         </div>
-        <MapVisitButton school={school} onVisit={onVisit} blocked={blocked} descriptionId={noticeId} actionBar />
+        <button type="button" className="game-workspace-action game-nav-control game-map-menu-trigger"
+          aria-label={`선택한 학교 ${school.name} 메뉴`} aria-expanded={menuOpen} aria-controls={menuOpen ? menuId : undefined}
+          aria-describedby={blocked ? noticeId : undefined} onClick={event => { soundManager.playTabSound(); onToggleMenu(event.currentTarget); }}>
+          <Menu className="size-5" aria-hidden="true" />
+        </button>
         {onClearSelection && <button type="button" aria-label="학교 선택 해제" className="game-map-clear-selection" onClick={onClearSelection}>×</button>}
       </div>
       {!blocked && regional && <p>{REGION_VISIT_HINT}</p>}

@@ -151,7 +151,8 @@ def verify(page, url, touch, screenshot):
     expect(area).to_have_attribute('data-region', '서울')
     expect(area.get_by_role('button', name='서울대학교 전국', exact=False)).to_have_attribute('aria-pressed', 'true')
     expect(page.get_by_test_id('visit-tag')).to_have_count(0)
-    activate(scope.get_by_role('button', name='선택한 학교 서울대학교 방문', exact=True))
+    activate(scope.get_by_role('button', name='선택한 학교 서울대학교 메뉴', exact=True))
+    activate(page.get_by_role('region', name='서울대학교 학교 메뉴').get_by_role('button', name='캠퍼스 방문'))
     expect(page.get_by_test_id('visit-tag')).to_be_visible()
 
 
@@ -220,7 +221,7 @@ def verify_motion(page, url, touch):
         original_position = pin.evaluate('pin => pin.style.left + "/" + pin.style.top')
         activate(pin)
         expect(pin).to_have_attribute('aria-pressed', 'true')
-        expect(scope.get_by_role('button', name='선택한 학교 KAIST 방문', exact=True)).to_be_visible()
+        expect(scope.get_by_role('button', name='선택한 학교 KAIST 메뉴', exact=True)).to_be_visible()
         assert pin.evaluate('pin => pin.style.left + "/" + pin.style.top') == original_position
     search.fill('KAIST')
     # Search opens the list view. Close it before measuring map-only transitions.
@@ -260,7 +261,7 @@ def verify_motion(page, url, touch):
     expect(area.get_by_role('button', name='KAIST 전국', exact=False)).to_have_count(1)
     if not touch:
         expect(area.get_by_role('button', name='KAIST 전국', exact=False)).to_have_attribute('aria-pressed', 'true')
-        expect(scope.get_by_role('button', name='선택한 학교 KAIST 방문', exact=True)).to_be_visible()
+        expect(scope.get_by_role('button', name='선택한 학교 KAIST 메뉴', exact=True)).to_be_visible()
 
 
 def verify_mobile_chrome_motion(page, url):

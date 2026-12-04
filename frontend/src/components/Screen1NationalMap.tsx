@@ -32,7 +32,7 @@ interface Screen1NationalMapProps extends MapSceneProps {
 }
 
 export const Screen1NationalMap: React.FC<Screen1NationalMapProps> = ({
-  schools, region, regionSchools, selectedSchoolId, onClusterSelect, onSelectSchool, onVisitSchool, embedded: workspace, serviceLayout,
+  schools, region, regionSchools, selectedSchoolId, onClusterSelect, onSelectSchool, openMenuSchoolId, menuId, embedded: workspace, serviceLayout,
 }) => {
   const isNational = region === '전체';
   const children = serviceLayout ? childMapRegions(region) : [];
@@ -178,7 +178,7 @@ export const Screen1NationalMap: React.FC<Screen1NationalMapProps> = ({
         </MapLayer>
         {responsivePins && (
           <WorkspaceMapPins key={region} pins={pins} selectedId={selectedSchoolId} onSelect={onSelectSchool}
-            onVisit={viewport ? onVisitSchool : undefined} landViewport={serviceLayout ? viewport : undefined} />
+            openMenuSchoolId={openMenuSchoolId} menuId={menuId} landViewport={serviceLayout ? viewport : undefined} />
         )}
         {!workspace && (
           <div data-map-overlay className={`absolute bottom-2 z-25 pointer-events-none ${
@@ -190,7 +190,7 @@ export const Screen1NationalMap: React.FC<Screen1NationalMapProps> = ({
             </div>
           </div>
         )}
-        {topCard && <MapTopThreeCard schools={cardSchools} onSelect={onSelectSchool} />}
+        {topCard && <MapTopThreeCard schools={cardSchools} onSelect={onSelectSchool} openMenuSchoolId={openMenuSchoolId} menuId={menuId} />}
       </>
   );
 };

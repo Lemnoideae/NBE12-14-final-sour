@@ -160,7 +160,8 @@ test('모바일 App에서 설정·화면 전환·가시성에 따라 위치 감�
     fireEvent.click(screen.getByRole('button', { name: /^학교 목록 펼치기/ }));
     fireEvent.click(within(screen.getByRole('region', { name: '학교 목록' }))
         .getByRole('button', { name: '부산대학교' }));
-    fireEvent.click(await screen.findByRole('button', { name: '선택한 학교 부산대학교 방문' }));
+    fireEvent.click(await screen.findByRole('button', { name: '선택한 학교 부산대학교 메뉴' }));
+    fireEvent.click(within(screen.getByRole('region', { name: '부산대학교 학교 메뉴' })).getByRole('button', { name: '캠퍼스 방문' }));
     await screen.findByRole('heading', { name: '부산대학교', level: 1 });
     assertAbsent(screen.queryByTestId('campus-library-bonus'));
   } finally {

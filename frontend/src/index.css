@@ -800,7 +800,7 @@
 @container map-actions (min-width: 28rem) {
   .game-map-action-instructions { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: .5rem; }
 }
-.game-map-action-selection { display: flex; align-items: center; gap: .25rem; min-inline-size: 0; }
+.game-map-action-selection { display: flex; align-items: center; gap: .375rem; min-inline-size: 0; }
 .game-map-action-school { flex: 1; min-inline-size: 0; }
 .game-map-action-school strong, .game-map-action-school small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .game-map-action-school strong { font-size: var(--desktop-text, .9375rem); }
@@ -1545,7 +1545,9 @@
 .game-map-list-page { block-size: 100%; inline-size: 100%; min-block-size: 0; background: #fdf5df; }
 .game-map-list-page[hidden] { display: none; }
 .game-map-list-page .game-map-list { block-size: 100%; max-block-size: none; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
-.game-map-clear-selection { min-width: 28px; min-height: 32px; border: 1px solid #261608; font-weight: 700; background: #faecc7; cursor: pointer; }
+.game-map-action-bar .game-map-menu-trigger, .game-map-clear-selection { min-inline-size: 44px; min-block-size: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border: 2px solid #261608; font-weight: 700; color: #261608; background: #faecc7; box-shadow: inset 0 0 0 1px #ffffff, 2px 2px 0px #261608; cursor: pointer; }
+.game-map-action-bar .game-map-menu-trigger:hover, .game-map-clear-selection:hover { background: #fef08a; }
+.game-map-action-bar .game-map-menu-trigger[aria-expanded='true'] { background: #fde9aa; }
 .game-map-service-action > .game-map-action-bar { min-block-size: 4.5rem; display: flex; flex-direction: column; justify-content: center; }
 
 /* Leave space above the national region bubble for its decorative medals. */

@@ -795,6 +795,7 @@ function AppContent() {
               <MapScreenPhone
                 collapsibleChrome
                 visitBlocked={visitBlocked}
+                onGoToLogin={() => setViewMode('login')}
                 context={mapContext}
                 onContextChange={setMapContext}
                 onSelectSchool={openSchool}

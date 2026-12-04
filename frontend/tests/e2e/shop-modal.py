@@ -87,15 +87,18 @@ def run(browser, url, width, visiting, out):
         confirm = page.get_by_role('dialog', name='구매 확인 · 검증 음료 1')
         expect(confirm).to_be_visible()
         reason = page.get_by_text('아이템 구매 확인을 닫은 뒤 방문할 수 있습니다.', exact=True)
+        menu_button = page.locator('button[aria-label="선택한 학교 서울대학교 메뉴"]')
         if desktop and not visiting:
             expect(reason).to_have_count(1)
-            expect(page.locator('button[aria-label="선택한 학교 서울대학교 방문"]')).to_have_attribute('aria-disabled', 'true')
+            assert menu_button.get_attribute('aria-describedby')
+            expect(menu_button).to_be_enabled()
         page.screenshot(path=str(out / f'pi-{width}-confirm{"-visit" if visiting else ""}.png'))
         page.keyboard.press('Escape')
         expect(confirm).to_be_hidden()
         if desktop and not visiting:
             expect(reason).to_have_count(0)
-            expect(page.locator('button[aria-label="선택한 학교 서울대학교 방문"]')).to_have_attribute('aria-disabled', 'false')
+            assert menu_button.get_attribute('aria-describedby') is None
+            expect(menu_button).to_be_enabled()
         expect(shop).to_be_visible()
         page.keyboard.press('Escape')
         expect(shop).to_be_hidden()
