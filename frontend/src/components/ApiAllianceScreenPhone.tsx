@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type SubmitEvent } from 'react';
-import { ChevronLeft, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { useAuthSession } from '../api/ApiProvider';
 import {
   ALLIANCE_DURATION_PRESETS, ALLIANCE_ERROR_CODES, ALLIANCE_INVITATIONS_ENABLED, ALLIANCE_LIMITS, ALLIANCE_MAX_SCHOOLS, ALLIANCE_STATUS_LABEL,
@@ -91,12 +91,6 @@ export function ApiAllianceScreenPhone({
     failureDetail={errorMessage(me.error)} onRetry={() => void me.refetch()} onBack={onBack} backLabel="이전 화면으로" variant={embedded ? 'panel' : 'phone'} />;
   return (
     <PhoneShell embedded={embedded}>
-      <header className="bg-[#faecc7] border-b-2 border-[#261608] p-2 flex items-center gap-3 shrink-0 font-pixel text-[#261608]">
-        <button type="button" onClick={() => { soundManager.playTabSound(); onBack(); }} className={BUTTON} aria-label="뒤로가기">
-          <ChevronLeft className="w-4 h-4 inline" aria-hidden="true" /> 뒤로
-        </button>
-        <h1 className="text-sm font-black">연합</h1>
-      </header>
       {signedIn && me.data ? <AllianceHome key={me.data.id} userId={me.data.id} universityName={me.data.university.name}
         matches={matches} now={now} invitationsEnabled={invitationsEnabled} navigation={navigation} onShowSchoolOnMap={onShowSchoolOnMap} /> : (
         <div className="flex-1 min-h-0 overflow-y-auto p-3 font-pixel text-[#261608]">

@@ -163,7 +163,7 @@ def verify(page, url, desktop, screenshot):
 
     if not desktop:
         expect(chat).to_be_hidden()
-        activate(destination.get_by_role('button', name='뒤로가기'))
+        activate(page.get_by_role('navigation', name='주요 메뉴').get_by_role('button', name='캠퍼스', exact=True))
         chat = open_chat()
         switch(chat, union, '연합 채팅')
     activate(chat.get_by_role('button', name=SEARCH, exact=True))
@@ -180,7 +180,7 @@ def verify(page, url, desktop, screenshot):
         expect(destination.get_by_role('textbox', name='연합 ID', exact=True)).to_have_value('25')
     else:
         expect(chat).to_be_hidden()
-        activate(destination.get_by_role('button', name='뒤로가기'))
+        activate(page.get_by_role('navigation', name='주요 메뉴').get_by_role('button', name='캠퍼스', exact=True))
         chat = open_chat()
         activate(chat.get_by_role('button', name='채팅창 닫기'))
         expect(chat).to_be_hidden()

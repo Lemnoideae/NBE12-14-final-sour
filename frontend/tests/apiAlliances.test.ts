@@ -111,7 +111,7 @@ function fakeStorage(initial: Record<string, string> = {}) {
 }
 
 interface Call { route: string; body: unknown }
-function mount({ create, detail, mine, apply, decide, matchRequest, match, matchDecision, list, signedIn = true, store = fakeStorage(), now = () => NOW, profile = () => ME, watchSession = false, invitationsEnabled = false, decideInvitation }: {
+function mount({ create, detail, mine, apply, decide, matchRequest, match, matchDecision, list, signedIn = true, store = fakeStorage(), now = () => NOW, profile = () => ME, watchSession = false, invitationsEnabled = false, decideInvitation, embedded }: {
   create?: (body: unknown) => Response; detail?: (id: number) => Response; signedIn?: boolean;
   mine?: () => Response | Promise<Response>; now?: () => number; profile?: () => MyInfo | Promise<MyInfo>; watchSession?: boolean;
   apply?: (allianceId: number) => Response | Promise<Response>; decide?: (applicationId: number, decision: string) => Response;
@@ -119,7 +119,7 @@ function mount({ create, detail, mine, apply, decide, matchRequest, match, match
   matchDecision?: (matchId: number, decision: string) => Response | Promise<Response>;
   list?: (url: URL) => Response | Promise<Response> | undefined;
   invitationsEnabled?: boolean; decideInvitation?: (id: number, decision: string) => Response | Promise<Response>;
-  store?: ReturnType<typeof fakeStorage>;
+  store?: ReturnType<typeof fakeStorage>; embedded?: boolean;
 } = {}) {
   const calls: Call[] = [];
   const created = new Map<number, Alliance>();
@@ -188,7 +188,7 @@ function mount({ create, detail, mine, apply, decide, matchRequest, match, match
   const ui = render(React.createElement(ApiProvider, { client, queryClient, children: React.createElement(React.Fragment, null,
     watchSession && React.createElement(ApiSessionWatcher, { onEnded: () => {} }),
     React.createElement(ApiAllianceScreenPhone, {
-      onBack: () => navigation.push('back'), onGoToLogin: () => navigation.push('login'), invitationsEnabled,
+      onBack: () => navigation.push('back'), onGoToLogin: () => navigation.push('login'), invitationsEnabled, embedded,
       onShowSchoolOnMap: (schoolId: number) => navigation.push(`map:${schoolId}`),
       matches: createMatchMemory(() => store.storage), now,
     }),
@@ -986,9 +986,17 @@ test('로그인하지 않았으면 로그인 안내만 보이고 서버를 부�
   fireEvent.click(await screen.findByRole('button', { name: '로그인' }));
   assert.deepEqual(f.navigation, ['login']);
   assert.deepEqual(f.calls, []);
-  fireEvent.click(screen.getByRole('button', { name: '뒤로가기' }));
-  assert.deepEqual(f.navigation, ['login', 'back']);
+  assert.deepEqual(f.navigation, ['login']);
 });
+
+for (const embedded of [false, true]) {
+  test(`${embedded ? '데스크톱 연합 대결 패널' : '휴대폰 연합 화면'}에는 뒤로 버튼과 연합 제목이 없다`, async () => {
+    mount({ signedIn: false, embedded });
+    assert.ok(await screen.findByRole('button', { name: '로그인' }));
+    assertAbsent(screen.queryByRole('button', { name: '뒤로가기' }));
+    assertAbsent(screen.queryByRole('heading', { name: '연합' }));
+  });
+}
 
 test('브라우저 탭이 숨겨지면 폴링하지 않고 복귀할 때 최신 소속을 조회한다', async (t) => {
   const advance = mockQueryPolling(t);
