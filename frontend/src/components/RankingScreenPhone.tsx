@@ -8,16 +8,19 @@ import { soundManager } from '../utils/sound';
 import { BottomNav, NavTab } from './BottomNav';
 import { useMySchool } from '../hooks/useSchoolViews';
 import { useDragScroll } from '../hooks/useDragScroll';
-import { useRankingBoard, type RankingBoardRow, type RankingTab } from '../hooks/useRankingBoard';
+import { useRankingBoard, type RankingBoardRow, type RankingSchoolScope, type RankingTab } from '../hooks/useRankingBoard';
 import { RANK_TREND_TONE, RankingRowImage, RankingStatusNotice, rankTrend, rankingCaption, rankingIsEmpty, rankingListRows } from './RankingParts';
 
 interface RankingScreenPhoneProps extends RankingSchoolNavigation {
   currentSchoolScore: number;
+  /** The visited school: its 학과·개인 boards replace the viewer's own. */
+  school?: RankingSchoolScope | null;
   onNavigateTab: (tab: NavTab) => void;
 }
 
 export const RankingScreenPhone: React.FC<RankingScreenPhoneProps> = ({
   currentSchoolScore,
+  school = null,
   onNavigateTab,
   onVisitSchool, onGoToLogin, visitBlocked, allianceActionsEnabled = ALLIANCE_INVITATIONS_ENABLED,
 }) => {
@@ -43,9 +46,9 @@ export const RankingScreenPhone: React.FC<RankingScreenPhoneProps> = ({
 
   const mySchool = useMySchool();
   // Mock rows or server pages, by mode (SCRUM-161). The mock keeps its pretend 350 ms load-more delay.
-  const board = useRankingBoard(activeRankingTab, currentSchoolScore, { mockLoadDelayMs: 350, includeHall: true });
+  const board = useRankingBoard(activeRankingTab, currentSchoolScore, { mockLoadDelayMs: 350, includeHall: true, school });
   const totalCount = board.totalCount;
-  const [captionScope, captionOrder] = rankingCaption(activeRankingTab, board, mySchool.shortName);
+  const [captionScope, captionOrder] = rankingCaption(activeRankingTab, board, school && board.source === 'api' ? school.shortName : mySchool.shortName);
 
   // Hook for drag and touch scrolling with momentum: reaching the bottom loads the next page
   const { containerRef, isDragging, scrollTop, scrollToTop, dragHandlers } =

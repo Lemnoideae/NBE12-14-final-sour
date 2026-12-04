@@ -5,11 +5,13 @@ import { RankingHall } from './RankingHall';
 import { RankingSchoolMenu, RankingSchoolTrigger, type RankingSchool, type RankingSchoolNavigation } from './RankingSchoolMenu';
 import { soundManager } from '../utils/sound';
 import { useMySchool } from '../hooks/useSchoolViews';
-import { useRankingBoard, type RankingBoardRow, type RankingTab } from '../hooks/useRankingBoard';
+import { useRankingBoard, type RankingBoardRow, type RankingSchoolScope, type RankingTab } from '../hooks/useRankingBoard';
 import { RANK_TREND_TONE, RankingRowImage, RankingStatusNotice, rankTrend, rankingCaption, rankingIsEmpty, rankingListRows } from './RankingParts';
 
 interface RankingsViewProps extends RankingSchoolNavigation {
   currentSchoolScore: number;
+  /** The visited school: its 학과·개인 boards replace the viewer's own. */
+  school?: RankingSchoolScope | null;
   onCheer?: () => void;
   cheerCooldown?: number;
   onBackToCampus?: () => void;
@@ -37,6 +39,7 @@ function RankingScroll({ desktopPanel, tab, onScroll, children }: {
 
 export const RankingsView: React.FC<RankingsViewProps> = ({
   currentSchoolScore,
+  school = null,
   onBackToCampus,
   desktopPanel = false,
   onVisitSchool, onGoToLogin, visitBlocked, allianceActionsEnabled = ALLIANCE_INVITATIONS_ENABLED,
@@ -55,8 +58,8 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
 
   const mySchool = useMySchool();
   // Mock rows or server pages, by mode (SCRUM-161).
-  const board = useRankingBoard(activeRankingTab, currentSchoolScore, { includeHall: true });
-  const [captionScope, captionOrder] = rankingCaption(activeRankingTab, board, mySchool.shortName);
+  const board = useRankingBoard(activeRankingTab, currentSchoolScore, { includeHall: true, school });
+  const [captionScope, captionOrder] = rankingCaption(activeRankingTab, board, school && board.source === 'api' ? school.shortName : mySchool.shortName);
 
   const top1: RankingBoardRow | undefined = board.rows[0];
   const top2: RankingBoardRow | undefined = board.rows[1];
