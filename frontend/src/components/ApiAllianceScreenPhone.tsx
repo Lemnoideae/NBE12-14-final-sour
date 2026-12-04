@@ -3,10 +3,10 @@ import { ChevronLeft, RefreshCw } from 'lucide-react';
 import { useAuthSession } from '../api/ApiProvider';
 import {
   ALLIANCE_DURATION_PRESETS, ALLIANCE_ERROR_CODES, ALLIANCE_INVITATIONS_ENABLED, ALLIANCE_LIMITS, ALLIANCE_MAX_SCHOOLS, ALLIANCE_STATUS_LABEL,
-  createMatchMemory, createSentApplicationMemory, MATCH_DURATION_PRESETS, MATCH_ERROR_CODES, MATCH_LIMITS, MATCH_STATUS_LABEL,
+  createMatchMemory, MATCH_DURATION_PRESETS, MATCH_ERROR_CODES, MATCH_LIMITS, MATCH_STATUS_LABEL,
   parseAllianceId, parseApplicationId, parseMatchId, useAllianceDetail, useAllianceMatch, useApplyToAlliance, useCreateAlliance,
   useDecideApplication, useDecideMatch, useMyAlliance, useRequestMatch, useUniversityName, validateAllianceName, type Alliance,
-  type AllianceApplication, type AllianceCreateRequest, type AllianceMatch, type ApplicationDecision, type MatchDecision, type MatchMemory, type SentApplication, type SentApplicationMemory,
+  type AllianceCreateRequest, type AllianceMatch, type ApplicationDecision, type MatchDecision, type MatchMemory,
 } from '../api/alliances';
 import { errorMessage, fieldErrorMap, isApiError } from '../api/errors';
 import { useFilteredAllianceMatches } from '../api/allianceLists';
@@ -33,7 +33,6 @@ const BUTTON = 'pixel-plaque plaque-wood min-h-11 min-w-11 px-3 py-2 text-xs fon
 const BOX = 'rpg-box p-3 bg-[#fdf5df] border-2 border-[#261608] shadow-[2px_2px_0px_#261608] flex flex-col gap-2';
 const INPUT = 'w-full min-h-12 border-2 border-[#261608] bg-white px-2 py-2 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#261608] disabled:bg-stone-100';
 const dateFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' });
-const defaultApplications = createSentApplicationMemory();
 const defaultMatches = createMatchMemory();
 const ERROR_TEXT = 'text-[#7f1d1d]';
 const ALLIANCE_TABS = [
@@ -77,13 +76,12 @@ interface ApiAllianceScreenPhoneProps {
   /** Enable only when the invitations API has been deployed. */
   invitationsEnabled?: boolean;
   /** Tests pass their own storage and clock. */
-  applications?: SentApplicationMemory;
   matches?: MatchMemory;
   now?: () => number;
 }
 
 export function ApiAllianceScreenPhone({
-  embedded = false, onBack, onGoToLogin, onNavigateTab, applications = defaultApplications, matches = defaultMatches, now = Date.now,
+  embedded = false, onBack, onGoToLogin, onNavigateTab, matches = defaultMatches, now = Date.now,
   invitationsEnabled = ALLIANCE_INVITATIONS_ENABLED, navigation,
 }: ApiAllianceScreenPhoneProps) {
   const signedIn = useAuthSession().status === 'signed-in';
@@ -99,7 +97,7 @@ export function ApiAllianceScreenPhone({
         <h1 className="text-sm font-black">연합</h1>
       </header>
       {signedIn && me.data ? <AllianceHome key={me.data.id} userId={me.data.id} universityName={me.data.university.name}
-        applications={applications} matches={matches} now={now} invitationsEnabled={invitationsEnabled} navigation={navigation} /> : (
+        matches={matches} now={now} invitationsEnabled={invitationsEnabled} navigation={navigation} /> : (
         <div className="flex-1 min-h-0 overflow-y-auto p-3 font-pixel text-[#261608]">
           <div role="status" className={`${BOX} items-center text-center`}>
             <p className="text-sm font-bold">연합을 만들거나 보려면 로그인해 주세요</p>
@@ -130,33 +128,15 @@ function useAllianceEntry(navigation?: AllianceNavigation) {
   return { tab, setTab, overviewHeading, searchHeading, matchesHeading, createForm };
 }
 
-function AllianceHome({ userId, universityName, applications, matches, now, invitationsEnabled, navigation }: {
-  userId: number; universityName: string; applications: SentApplicationMemory; matches: MatchMemory; now: () => number;
+function AllianceHome({ userId, universityName, matches, now, invitationsEnabled, navigation }: {
+  userId: number; universityName: string; matches: MatchMemory; now: () => number;
   invitationsEnabled: boolean; navigation?: AllianceNavigation;
 }) {
   const membership = useMyAlliance(userId, { now });
   const mine = membership.isSuccess ? membership.data : undefined;
   const refresh = () => void membership.refetch({ cancelRefetch: false });
-  const [sent, setSent] = useState(() => applications.get(userId));
   const [notice, setNotice] = useState<string | null>(null);
   const { tab, setTab, overviewHeading, searchHeading, matchesHeading, createForm } = useAllianceEntry(navigation);
-  const rememberSent = (application: AllianceApplication) => {
-    const next = { applicationId: application.id, allianceId: application.allianceId };
-    applications.set(userId, next);
-    setSent(next);
-  };
-  const joinedId = mine?.id ?? null;
-  useEffect(() => {
-    if (joinedId === null) return;
-    applications.forget(userId);
-    setSent(null);
-  }, [joinedId, applications, userId]);
-  const forgetSent = (message: string | null) => {
-    applications.forget(userId);
-    setSent(null);
-    setNotice(message);
-  };
-  const recheck = <button type="button" className={`${BUTTON} self-start`} disabled={membership.isFetching} onClick={refresh}>우리 연합 다시 확인</button>;
 
   let mineContent: ReactNode;
   if (membership.isPending) {
@@ -165,7 +145,7 @@ function AllianceHome({ userId, universityName, applications, matches, now, invi
     mineContent = (
       <div className={`${BOX} text-xs`}>
         <p role="alert" className={ERROR_TEXT}>우리 연합을 확인하지 못했어요. {errorMessage(membership.error)}</p>
-        {recheck}
+        <p>잠시 뒤 자동으로 다시 확인해요.</p>
       </div>
     );
   } else if (mine) {
@@ -173,17 +153,12 @@ function AllianceHome({ userId, universityName, applications, matches, now, invi
       <article aria-label={`연합 #${mine.id}`} data-testid="alliance-detail" aria-busy={membership.isFetching} className={`${BOX} text-xs`}>
         <AllianceFields alliance={mine} now={now} />
         <AllianceSchoolList userId={userId} allianceId={mine.id} />
-        {recheck}
       </article>
     );
   } else {
     mineContent = <>
       <p role="status" className="text-xs">우리 학교가 속한 연합이 없어요.</p>
-      {recheck}
-      {sent && <SentApplicationCard userId={userId} sent={sent} now={now}
-        onMissing={() => forgetSent(`가입 신청한 연합 #${sent.allianceId}을(를) 찾을 수 없어 신청 기억을 지웠어요.`)}
-        onForget={() => forgetSent(null)} />}
-      <CreateAllianceForm formRef={createForm} userId={userId} universityName={universityName} onCreated={() => forgetSent('연합을 만들었어요.')}
+      <CreateAllianceForm formRef={createForm} userId={userId} universityName={universityName} onCreated={() => setNotice('연합을 만들었어요.')}
         onCheckMembership={refresh} />
     </>;
   }
@@ -206,7 +181,7 @@ function AllianceHome({ userId, universityName, applications, matches, now, invi
         ? <AllianceMatches key={mine.id} userId={userId} alliance={mine} visible={visible} memory={matches} now={now} headingRef={matchesHeading} />
         : <><MatchMembershipNotice unjoined={mine === null} openAndFocus={openAndFocus} headingRef={matchesHeading} />
           {mine === null && <MatchHistory userId={userId} visible={visible} now={now} />}</>;
-      case 'search': return <AllianceSearch headingRef={searchHeading} userId={userId} now={now} mine={mine} onSent={rememberSent} />;
+      case 'search': return <AllianceSearch headingRef={searchHeading} userId={userId} now={now} mine={mine} />;
     }
   };
 
@@ -236,23 +211,8 @@ function SchoolName({ universityId, viewerId }: { universityId: number; viewerId
   return <>{name.data ?? `학교 #${universityId}`}</>;
 }
 
-function SentApplicationCard({ userId, sent, now, onMissing, onForget }: {
-  userId: number; sent: SentApplication; now: () => number; onMissing: () => void; onForget: () => void;
-}) {
-  return (
-    <section aria-label="보낸 가입 신청" data-testid="sent-application" className={`${BOX} text-xs`}>
-      <h3 className="text-sm font-black">보낸 가입 신청 #{sent.applicationId}</h3>
-      <p>
-        연합 #{sent.allianceId}에 가입을 신청했어요. ‘가입 신청’ 탭에서 현재 상태를 확인할 수 있어요.
-        승인되면 ‘우리 연합’에 자동으로 표시돼요.
-      </p>
-      <AllianceDetail userId={userId} allianceId={sent.allianceId} now={now} onMissing={onMissing}
-        actions={<button type="button" className={BUTTON} onClick={onForget}>신청 기억 지우기</button>} />
-    </section>
-  );
-}
 
-function ApplyButton({ userId, allianceId, onSent }: { userId: number; allianceId: number; onSent: (application: AllianceApplication) => void }) {
+function ApplyButton({ userId, allianceId }: { userId: number; allianceId: number }) {
   const apply = useApplyToAlliance(userId);
   const code = isApiError(apply.error) ? apply.error.code : null;
   const answered = isApiError(apply.error) && apply.error.kind === 'http';
@@ -265,7 +225,7 @@ function ApplyButton({ userId, allianceId, onSent }: { userId: number; allianceI
     : `가입 신청을 보내지 못했어요. ${errorMessage(apply.error)}${answered ? '' : ' 응답을 받지 못했다면 신청이 이미 접수됐을 수 있어요. 다시 누르면 "이미 처리를 기다리는 신청"으로 알려 줘요.'}`;
   return <>
     <button type="button" className={`${BUTTON} plaque-yellow`} disabled={apply.isPending}
-      onClick={() => apply.mutate(allianceId, { onSuccess: onSent })}>
+      onClick={() => apply.mutate(allianceId)}>
       {apply.isPending ? '신청하는 중…' : '이 연합에 가입 신청'}
     </button>
     {apply.data && <p role="status" className="basis-full font-bold">가입 신청 #{apply.data.id}을(를) 보냈어요.</p>}
@@ -308,8 +268,8 @@ function ApplicationDecisionForm({ userId, allianceId, visible }: { userId: numb
   };
 
   return (
-    <form noValidate onSubmit={(event) => { event.preventDefault(); ask('approve'); }} aria-label="가입 신청 처리" className={`${BOX} text-xs`}>
-      <h3 className="text-sm font-black">가입 신청 처리</h3>
+    // No box of its own: the 받은 가입 신청 list is already a box, and the lookup sits under it.
+    <form noValidate onSubmit={(event) => { event.preventDefault(); ask('approve'); }} aria-label="가입 신청 처리" className="flex flex-col gap-2 text-xs">
       <AllianceApplicationList userId={userId} allianceId={allianceId} visible={visible} busy={decide.isPending}
         onDecide={(applicationId, decision, universityName) => { setProblem(null); setConfirming({ applicationId, decision, universityName }); }} />
       <LookupToggle open={lookupOpen} controls={`${id}-lookup`} onToggle={() => setLookupOpen((open) => !open)} />
@@ -780,8 +740,8 @@ function CreateAllianceForm({ formRef, userId, universityName, onCreated, onChec
   );
 }
 
-function AllianceSearch({ headingRef, userId, now, mine, onSent }: {
-  headingRef: React.Ref<HTMLHeadingElement>; userId: number; now: () => number; mine: Alliance | null | undefined; onSent: (application: AllianceApplication) => void;
+function AllianceSearch({ headingRef, userId, now, mine }: {
+  headingRef: React.Ref<HTMLHeadingElement>; userId: number; now: () => number; mine: Alliance | null | undefined;
 }) {
   const id = useId();
   const [input, setInput] = useState('');
@@ -807,7 +767,7 @@ function AllianceSearch({ headingRef, userId, now, mine, onSent }: {
       <h3 ref={result} tabIndex={-1} className="text-sm font-black">연합 #{allianceId} 상세</h3>
       <AllianceDetail key={allianceId} userId={userId} allianceId={allianceId} now={now} actions={
         allianceId === mine?.id ? <p className="text-[11px] font-bold">우리 연합이에요.</p>
-          : mine === null ? <ApplyButton userId={userId} allianceId={allianceId} onSent={onSent} /> : null
+          : mine === null ? <ApplyButton userId={userId} allianceId={allianceId} /> : null
       } />
     </>}
     <AllianceDirectory userId={userId} mode="recruiting" onSelect={(alliance) => lookup(alliance.id)} />

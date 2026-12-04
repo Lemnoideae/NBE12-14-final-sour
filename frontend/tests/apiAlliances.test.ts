@@ -26,7 +26,7 @@ const { timeoutManager } = await import('@tanstack/react-query');
 const { ApiProvider } = await import('../src/api/ApiProvider');
 const { createApiClient } = await import('../src/api/client');
 const { createQueryClient } = await import('../src/api/queryClient');
-const { createMatchMemory, createSentApplicationMemory, getMyAlliance, parseAllianceId, parseApplicationId, parseMatchId,
+const { createMatchMemory, getMyAlliance, parseAllianceId, parseApplicationId, parseMatchId,
   validateAllianceName } = await import('../src/api/alliances');
 const { ApiAllianceScreenPhone, remainingTime, timeLeft } = await import('../src/components/ApiAllianceScreenPhone');
 const { ApiSessionWatcher } = await import('../src/components/onboarding/ApiLoginPhone');
@@ -183,7 +183,7 @@ function mount({ create, detail, mine, apply, decide, matchRequest, match, match
     watchSession && React.createElement(ApiSessionWatcher, { onEnded: () => {} }),
     React.createElement(ApiAllianceScreenPhone, {
       onBack: () => navigation.push('back'), onGoToLogin: () => navigation.push('login'), invitationsEnabled,
-      applications: createSentApplicationMemory(() => store.storage), matches: createMatchMemory(() => store.storage), now,
+      matches: createMatchMemory(() => store.storage), now,
     }),
   ) }));
   const posts = () => calls.filter(({ route }) => route === 'POST /api/v1/alliances').map(({ body }) => body);
@@ -593,7 +593,8 @@ test('연합을 만들면 다듬은 이름과 기간을 보내고 서버 소속�
   screen.getByRole('region', { name: '받은 가입 신청' });
 });
 
-test('낡은 로컬 값은 서버 소속과 무관하며 로딩·오류를 미가입으로 표시하지 않는다', async () => {
+test('낡은 로컬 값은 서버 소속과 무관하며 로딩·오류를 미가입으로 표시하지 않는다', async (t) => {
+  const advance = mockQueryPolling(t);
   let finish!: (value: Response) => void;
   const pending = new Promise<Response>((resolve) => { finish = resolve; });
   let reply: () => Response | Promise<Response> = () => pending;
@@ -608,17 +609,22 @@ test('낡은 로컬 값은 서버 소속과 무관하며 로딩·오류를 미�
   await screen.findByText(/우리 연합을 확인하지 못했어요/);
   assertAbsent(screen.queryByRole('form', { name: '연합 만들기' }));
   assertAbsent(screen.queryByRole('form', { name: '가입 신청 처리' }));
+  // 다시 확인 버튼 없이, 오류 상태에서도 15초 주기로 다시 읽는다
+  assertAbsent(screen.queryByRole('button', { name: '우리 연합 다시 확인' }));
+  screen.getByText('잠시 뒤 자동으로 다시 확인해요.');
   reply = () => ok(alliance(12));
-  fireEvent.click(screen.getByRole('button', { name: '우리 연합 다시 확인' }));
-  await screen.findByRole('article', { name: '연합 #12' });
+  await act(async () => { advance(15_000); });
+  const article = await screen.findByRole('article', { name: '연합 #12' });
+  assertAbsent(within(article).queryByRole('button', { name: '우리 연합 다시 확인' }));
   reply = () => fail(400, 'COMMON_INVALID_INPUT', '재조회 실패');
-  fireEvent.click(screen.getByRole('button', { name: '우리 연합 다시 확인' }));
+  await act(async () => { advance(15_000); });
   await screen.findByText(/우리 연합을 확인하지 못했어요\. 재조회 실패/);
   assertAbsent(screen.queryByRole('form', { name: '연합 만들기' }), '재조회 오류를 미가입으로 숨기지 않는다');
   assertAbsent(screen.queryByRole('form', { name: '가입 신청 처리' }));
   reply = () => ok(null);
-  fireEvent.click(screen.getByRole('button', { name: '우리 연합 다시 확인' }));
+  await act(async () => { advance(15_000); });
   await screen.findByRole('form', { name: '연합 만들기' });
+  assertAbsent(screen.queryByRole('button', { name: '우리 연합 다시 확인' }), '미소속 안내 아래에도 버튼이 없다');
   assert.deepEqual(f.details(), [], '낡은 번호로 상세 요청을 보내지 않는다');
   const detail = await lookup(12);
   assertAbsent(within(detail).queryByRole('button', { name: '우리 연합으로 기억' }));
@@ -850,7 +856,7 @@ const lookup = async (id: number) => {
   return detail;
 };
 
-test('가입 신청 번호는 보조로 기억하고, 외부 승인 뒤 서버 소속 갱신으로만 관리 화면을 연다', async (t) => {
+test('가입 신청은 우리 연합 탭에 카드로 남기지 않고, 외부 승인 뒤 서버 소속 갱신으로만 관리 화면을 연다', async (t) => {
   const advance = mockQueryPolling(t);
   let current: Alliance | null = null;
   const f = mount({ mine: () => ok(current) });
@@ -859,26 +865,23 @@ test('가입 신청 번호는 보조로 기억하고, 외부 승인 뒤 서버 �
   fireEvent.click(within(found).getByRole('button', { name: '이 연합에 가입 신청' }));
   await within(found).findByText('가입 신청 #31을(를) 보냈어요.');
   assert.deepEqual(f.routes('POST /api/v1/alliances/'), ['POST /api/v1/alliances/9/applications']);
-  assert.deepEqual(JSON.parse(f.store.data.get('sour.alliance.application.v1:5') ?? 'null'), { applicationId: 31, allianceId: 9 });
-  const card = within(await openAllianceTab('우리 연합')).getByTestId('sent-application');
-  within(card).getByRole('heading', { name: '보낸 가입 신청 #31' });
-  await within(card).findByRole('heading', { name: '연합 9' });
-
-  assertAbsent(within(card).queryByRole('button', { name: '우리 연합으로 기억' }));
+  assert.equal(f.store.data.size, 0, '보낸 신청을 브라우저에 저장하지 않는다');
+  // 신청한 연합은 '가입 신청' 탭 목록에서만 본다
+  const overview = await openAllianceTab('우리 연합');
+  within(overview).getByText('우리 학교가 속한 연합이 없어요.');
+  assertAbsent(within(overview).queryByRole('heading', { name: '연합 9' }));
   assertAbsent(screen.queryByRole('form', { name: '가입 신청 처리' }));
   current = alliance(9);
   await act(async () => { advance(15_000); });
   await screen.findByRole('article', { name: '연합 #9' });
   assert.equal(f.membershipReads(), 2);
-  assertAbsent(screen.queryByTestId('sent-application'));
-  assert.equal(f.store.data.has('sour.alliance.application.v1:5'), false, '외부 승인 뒤 낡은 신청 기억은 지운다');
   await openApplicationDecision();
   await openAllianceTab('연합 찾기');
   within(found).getByText('우리 연합이에요.');
   assertAbsent(within(found).queryByRole('button', { name: '이 연합에 가입 신청' }), '우리 연합에는 신청 버튼이 없다');
 });
 
-test('가입 신청 응답을 받기 전에 탭을 바꿔도 결과와 보낸 신청을 남긴다', async () => {
+test('가입 신청 응답을 받기 전에 탭을 바꿔도 결과를 남긴다', async () => {
   let finish!: (response: Response) => void;
   const pending = new Promise<Response>((resolve) => { finish = resolve; });
   const f = mount({ apply: () => pending });
@@ -891,9 +894,8 @@ test('가입 신청 응답을 받기 전에 탭을 바꿔도 결과와 보낸 �
   } finally {
     finish(ok(application(31, 9, 'PENDING'), 201));
   }
-  await screen.findByRole('heading', { name: '보낸 가입 신청 #31' });
   await openAllianceTab('연합 찾기');
-  within(found).getByText('가입 신청 #31을(를) 보냈어요.');
+  await within(found).findByText('가입 신청 #31을(를) 보냈어요.');
   assert.deepEqual(f.routes('POST /api/v1/alliances/'), ['POST /api/v1/alliances/9/applications']);
 });
 
@@ -971,17 +973,6 @@ test('신청 처리 오류는 코드마다 알린다', async () => {
     await waitFor(() => assert.match(within(form).getByTestId('application-decision-error').textContent ?? '', cases[index][2]));
     assert.equal((within(form).getByLabelText('신청 번호') as HTMLInputElement).value, '31', '실패하면 번호를 남긴다');
   }
-});
-
-test('보낸 신청의 연합이 없어지면(404) 신청 기억을 지운다. 기억이 깨져 있으면 무시한다', async () => {
-  const gone = mount({ store: fakeStorage({ 'sour.alliance.application.v1:5': JSON.stringify({ applicationId: 3, allianceId: 4 }) }),
-    detail: () => fail(404, 'ALLY_NOT_FOUND', '연합을 찾을 수 없습니다.') });
-  await screen.findByText('가입 신청한 연합 #4을(를) 찾을 수 없어 신청 기억을 지웠어요.');
-  assert.equal(gone.store.data.size, 0);
-  cleanup();
-  const broken = fakeStorage({ 'sour.alliance.application.v1:5': '{"applicationId":"3"}' });
-  assert.equal(createSentApplicationMemory(() => broken.storage).get(5), null);
-  assert.equal(createSentApplicationMemory(() => fakeStorage({ 'sour.alliance.application.v1:5': 'not json' }).storage).get(5), null);
 });
 
 const matchCard = async () => {
