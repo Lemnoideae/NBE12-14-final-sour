@@ -1,10 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Check, X } from 'lucide-react';
 import { ALLIANCE_MAX_SCHOOLS, ALLIANCE_STATUS_LABEL, MATCH_STATUS_LABEL, type AllianceApplicationStatus } from '../api/alliances';
 import { useAllianceApplications, useAllianceDirectory, useAllianceInvitations, useFilteredAllianceMatches, useAllianceSchools, type AllianceSummary, type ApplicationRow, type InvitationApprovalBlock, type InvitationRow, type MatchFilters } from '../api/allianceLists';
 import { errorMessage, isApiError } from '../api/errors';
 import { LoadNotice } from './LoadNotice';
-import { Popover } from './Popover';
+import { Popover, PopoverPanel } from './Popover';
 import { ImageFallback } from './SharedImage';
 import { SCHOOL_LOGO_ASSETS } from '../data/schoolLogos';
 import type { SchoolId } from '../data/schoolIds';
@@ -25,12 +25,15 @@ interface Pages<T> {
 
 const ROW = 'border-b border-[#b9a076] pb-2 break-words';
 
-function PageRows<T extends { id: number }>({ name, query, empty, filter, row, itemClassName = ROW, listClassName = 'flex flex-col gap-2' }: {
+function PageRows<T extends { id: number }>({ name, query, empty, filter, row, itemClassName = ROW, listClassName = 'flex flex-col gap-2', step }: {
   name: string; query: Pages<T>; empty: string; filter?: (item: T) => boolean; row: (item: T) => ReactNode;
   /** Card lists draw their own frame instead of the row divider. */
   itemClassName?: string;
   listClassName?: string;
+  /** Show this many at first and this many more per 더 보기, fetching the next page only when the loaded rows run out */
+  step?: number;
 }) {
+  const [shown, setShown] = useState(step ?? Infinity);
   const status = isApiError(query.error) ? query.error.status : null;
   const denied = status === 401 || status === 403 || status === 404;
   if (query.isPending || (query.isError && (!query.isFetchNextPageError || denied))) {
@@ -39,19 +42,35 @@ function PageRows<T extends { id: number }>({ name, query, empty, filter, row, i
   }
   const items = [...new Map(query.data?.pages.flatMap((page) => page.items.map((item) => [item.id, item] as const))).values()];
   const visible = filter ? items.filter(filter) : items;
+  const rows = visible.slice(0, shown);
+  const hidden = visible.length > rows.length;
+  const more = () => {
+    if (step === undefined) { void query.fetchNextPage(); return; }
+    const next = shown + step;
+    setShown(next);
+    if (next > visible.length && query.hasNextPage) void query.fetchNextPage();
+  };
   return <>
-    {visible.length ? <ul role="list" className={listClassName} aria-label={name}>
-      {visible.map((item) => <li key={item.id} className={itemClassName}>{row(item)}</li>)}
+    {rows.length ? <ul role="list" className={listClassName} aria-label={name}>
+      {rows.map((item) => <li key={item.id} className={itemClassName}>{row(item)}</li>)}
     </ul> : <p>{query.hasNextPage ? '이 페이지에는 해당 항목이 없어요. 더 찾아볼 수 있어요.' : empty}</p>}
     {query.isFetchNextPageError && <p role="alert">다음 페이지를 가져오지 못했어요. {errorMessage(query.error)}</p>}
-    {query.hasNextPage && <button type="button" className={`${BUTTON} self-start`} disabled={query.isFetching}
-      onClick={() => void query.fetchNextPage()}>{name} 더 보기</button>}
+    {/* Card lists (step) show a short centred "더 보기"; the list name stays in the accessible name */}
+    {(hidden || query.hasNextPage) && <button type="button" className={`${BUTTON} ${step === undefined ? 'self-start' : 'self-center'}`}
+      disabled={query.isFetching && !hidden} aria-label={`${name} 더 보기`}
+      onClick={more}>{step === undefined ? `${name} 더 보기` : '더 보기'}</button>}
   </>;
 }
 
-export function AllianceDirectory({ userId, mode, ownId, disabled, onSelect, openId, onClose, detail }: {
+export function AllianceDirectory({ userId, mode, ownId, disabled, onSelect, openId, onClose, detail, selectedId, header, search = '' }: {
   userId: number; mode: 'recruiting' | 'opponents' | 'history'; ownId?: number; disabled?: boolean;
   onSelect: (alliance: AllianceSummary) => void;
+  /** 대결 신청: the opponent picked so far */
+  selectedId?: number | null;
+  /** 대결 신청: drawn inside the list box, right under its heading (the opponent ID field) */
+  header?: ReactNode;
+  /** 대결 신청: only alliances whose ID starts with these digits */
+  search?: string;
   /** 연합 찾기: the card whose detail popover is open, how to close it and what it shows */
   openId?: number | null; onClose?: () => void; detail?: (alliance: AllianceSummary) => ReactNode;
 }) {
@@ -64,32 +83,45 @@ export function AllianceDirectory({ userId, mode, ownId, disabled, onSelect, ope
       row={(item) => <AllianceCard userId={userId} alliance={item} disabled={disabled} open={openId === item.id}
         onOpenChange={(next) => { if (next) onSelect(item); else onClose?.(); }}>{detail?.(item)}</AllianceCard>} />
   </div>;
+  // 대결 신청: the same cards, with 선택 instead of 상세 보기
+  if (mode === 'opponents') return <div className={PANEL}>
+    <h3 className="text-sm font-black">{name}</h3>
+    {header}
+    <PageRows name={name} query={query} empty="표시할 연합이 없어요." itemClassName="min-w-0 break-words" listClassName="grid grid-cols-2 gap-2" step={4}
+      filter={(item) => item.id !== ownId && item.memberCount === ALLIANCE_MAX_SCHOOLS && String(item.id).startsWith(search)}
+      row={(item) => <AllianceCardFrame userId={userId} alliance={item} badge={false} selected={selectedId === item.id} action={
+        <PickWithPreview alliance={item} picked={selectedId === item.id} disabled={disabled} onPick={() => onSelect(item)}>{detail?.(item)}</PickWithPreview>
+      } />} />
+  </div>;
   return <div className={PANEL}>
     <h3 className="text-sm font-black">{name}</h3>
     <PageRows name={name} query={query} empty="표시할 연합이 없어요."
-      filter={mode === 'opponents' ? (item) => item.id !== ownId && item.memberCount === ALLIANCE_MAX_SCHOOLS : undefined}
       row={(item) => <>
         <button type="button" className={`${BUTTON} mb-4 max-w-full break-words text-left`} disabled={disabled} onClick={() => onSelect(item)}>
-          {item.name} {mode === 'opponents' ? '선택' : '종료 대결 보기'}
+          {item.name} 종료 대결 보기
         </button>
         <p>{ALLIANCE_STATUS_LABEL[item.status]} · 학교 {item.memberCount}/{ALLIANCE_MAX_SCHOOLS} · {date.format(new Date(item.expiredAt))} 만료</p>
       </>} />
   </div>;
 }
 
-function AllianceCard({ userId, alliance, disabled, open, onOpenChange, children }: {
-  userId: number; alliance: AllianceSummary; disabled?: boolean; open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode;
+/**
+ * One alliance as a half-width card: status row, name and expiry, member schools, then `action` at the bottom.
+ * 연합 찾기 shows 모집 중/정원 마감 and 학교 n/2; the opponent list (all full) shows neither. `selected` tints the card.
+ */
+function AllianceCardFrame({ userId, alliance, badge = true, selected = false, action }: {
+  userId: number; alliance: AllianceSummary; badge?: boolean; selected?: boolean; action: ReactNode;
 }) {
   const schools = useAllianceSchools(userId, alliance.id);
   const full = alliance.memberCount >= ALLIANCE_MAX_SCHOOLS;
   // Half-width card: status row on top, then the name and expiry, so nothing is squeezed side by side
-  return <article aria-label={alliance.name} className="flex h-full flex-col gap-2 border-2 border-[#261608] bg-white/70 p-2 shadow-[2px_2px_0px_#261608]">
-    <div className="flex items-center justify-between gap-1">
+  return <article aria-label={alliance.name} className={`flex h-full flex-col gap-2 border-2 border-[#261608] p-2 shadow-[2px_2px_0px_#261608] ${selected ? 'bg-[#fef9c3]' : 'bg-white/70'}`}>
+    {badge && <div className="flex items-center justify-between gap-1">
       <span data-testid="alliance-card-status" className={`border-2 px-1 py-0.5 text-[11px] font-bold ${full ? 'border-[#b91c1c] bg-[#fee2e2] text-[#991b1b]' : 'border-[#15803d] bg-[#dcfce7] text-[#166534]'}`}>
         {full ? '정원 마감' : '모집 중'}
       </span>
       <span className="text-[11px] font-bold">학교 {alliance.memberCount}/{ALLIANCE_MAX_SCHOOLS}</span>
-    </div>
+    </div>}
     <div className="flex flex-col gap-1">
       <h4 className="text-sm font-black">{alliance.name}</h4>
       <p className="text-[11px]">{date.format(new Date(alliance.expiredAt))} 만료</p>
@@ -100,11 +132,44 @@ function AllianceCard({ userId, alliance, disabled, open, onOpenChange, children
         <span className="min-w-0 text-[11px] font-bold">{school.name}</span>
       </li>)}
     </ul> : <p>{schools.isError ? '소속 학교를 불러오지 못했어요.' : '소속 학교를 불러오는 중이에요.'}</p>}
-    <Popover open={open} onOpenChange={onOpenChange} title={`연합 #${alliance.id} 상세`} trigger="상세 보기" className="mt-auto"
+    <div className="mt-auto flex flex-col">{action}</div>
+  </article>;
+}
+
+/** Hover (or keyboard focus) lifts the alliance detail above 선택; leaving closes it after a moment, so the pointer can move onto it. */
+const PREVIEW_CLOSE_MS = 150;
+
+function PickWithPreview({ alliance, picked, disabled, onPick, children }: {
+  alliance: AllianceSummary; picked: boolean; disabled?: boolean; onPick: () => void; children: ReactNode;
+}) {
+  const [peek, setPeek] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const panelId = useId();
+  const show = () => { window.clearTimeout(timer.current); setPeek(true); };
+  const hide = () => { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setPeek(false), PREVIEW_CLOSE_MS); };
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return <div ref={wrap} className="flex flex-col" onMouseEnter={show} onMouseLeave={hide}>
+    <button ref={button} type="button" className={`${BUTTON} w-full ${picked ? 'plaque-yellow' : ''}`} disabled={disabled} aria-pressed={picked}
+      aria-label={`${alliance.name} 선택`} aria-describedby={peek ? panelId : undefined}
+      onFocus={show} onBlur={hide} onClick={onPick}>{picked ? '선택됨' : '선택'}</button>
+    {children && <PopoverPanel open={peek} onClose={() => setPeek(false)} anchorRef={wrap} triggerRef={button} id={panelId}
+      title={`연합 #${alliance.id} 상세`} autoFocus={false} onMouseEnter={show} onMouseLeave={hide}>
+      {children}
+    </PopoverPanel>}
+  </div>;
+}
+
+function AllianceCard({ userId, alliance, disabled, open, onOpenChange, children }: {
+  userId: number; alliance: AllianceSummary; disabled?: boolean; open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode;
+}) {
+  return <AllianceCardFrame userId={userId} alliance={alliance} action={
+    <Popover open={open} onOpenChange={onOpenChange} title={`연합 #${alliance.id} 상세`} trigger="상세 보기"
       triggerLabel={`${alliance.name} 상세 보기`} triggerClassName={`${BUTTON} w-full`} disabled={disabled}>
       {children}
     </Popover>
-  </article>;
+  } />;
 }
 
 /** A school's logo (the bundled one, then its initial, when the server has none). Decorative: the name is next to it. */

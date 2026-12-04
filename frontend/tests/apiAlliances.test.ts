@@ -204,13 +204,11 @@ const openApplicationDecision = async () => {
   if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
   return form;
 };
-const openMatchRequest = async () => {
-  const form = await within(await openAllianceTab('대결')).findByRole('form', { name: '대결 신청' });
-  const toggle = within(form).getByRole('button', { name: '번호로 찾기' });
-  if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
-  return form;
-};
-test('번호 찾기는 네 화면에서 목록 뒤에 닫혀 있고 열면 입력할 수 있다', async () => {
+/** 대결 신청 상대 목록: 정원이 찬 연합 8 */
+const opponents = (url: URL) => url.pathname === '/api/v1/alliances' ? ok({ items: [{ ...alliance(8), memberCount: 2 }], nextCursor: null }) : undefined;
+const pickOpponent = async (form: HTMLElement, id: number) => fireEvent.click(await within(form).findByRole('button', { name: `연합 ${id} 선택` }));
+const openMatchRequest = async () => within(await openAllianceTab('대결')).findByRole('form', { name: '대결 신청' });
+test('번호 찾기는 세 화면에서 목록 뒤에 닫혀 있고 열면 입력할 수 있다', async () => {
   mount({ mine: () => ok(alliance(7)) });
   const check = (scope: HTMLElement, heading: string, label: string) => {
     const list = within(scope).getByRole('heading', { name: heading });
@@ -226,35 +224,84 @@ test('번호 찾기는 네 화면에서 목록 뒤에 닫혀 있고 열면 입�
   check(within(apps).getByRole('form', { name: '가입 신청 처리' }), '받은 가입 신청', '신청 번호');
   await openAllianceTab('대결');
   fireEvent.click(within(screen.getByRole('tablist', { name: '대결 메뉴' })).getByRole('tab', { name: '새 신청' }));
-  check(screen.getByRole('form', { name: '대결 신청' }), '상대 연합 목록', '상대 연합 ID');
+  // 대결 신청은 번호로 찾기 버튼 없이 상대 연합 목록 제목 바로 아래에 입력칸이 늘 보인다
+  const form = screen.getByRole('form', { name: '대결 신청' });
+  assertAbsent(within(form).queryByRole('button', { name: '번호로 찾기' }));
+  const heading = within(form).getByRole('heading', { name: '상대 연합 목록' });
+  const field = within(form).getByRole('searchbox', { name: '상대 연합 ID' });
+  assertSameNode(heading.nextElementSibling, field.parentElement);
   fireEvent.click(within(screen.getByRole('tablist', { name: '대결 메뉴' })).getByRole('tab', { name: '신청 현황' }));
   check(screen.getByRole('tabpanel', { name: '신청 현황' }), '보낸 대결 신청', '대결 번호로 찾기');
 });
 
-test('상대 선택과 직접 입력은 마지막 조작이 우선하고 빈 신청은 펼쳐 초점을 옮긴다', async () => {
+test('상대 연합은 카드에서 고르고, 번호 입력은 카드를 거르기만 하며, 빈 신청은 입력칸으로 초점을 옮긴다', async () => {
   const f = mount({ mine: () => ok(alliance(7)), list(url) {
-    if (url.pathname === '/api/v1/alliances') return ok({ items: [{ ...alliance(8, { name: '상대' }), memberCount: 2 }], nextCursor: null });
+    if (url.pathname === '/api/v1/alliances') return ok({ items: [8, 12, 25].map((id) => ({ ...alliance(id, { name: `상대${id}` }), memberCount: 2 })), nextCursor: null });
   } });
   await openAllianceTab('대결');
   fireEvent.click(within(screen.getByRole('tablist', { name: '대결 메뉴' })).getByRole('tab', { name: '새 신청' }));
-  let form = screen.getByRole('form', { name: '대결 신청' });
+  const form = screen.getByRole('form', { name: '대결 신청' });
   fireEvent.click(within(form).getByRole('button', { name: '대결 신청하기' }));
-  const input = within(form).getByRole('textbox', { name: '상대 연합 ID' });
+  const input = within(form).getByRole('searchbox', { name: '상대 연합 ID' });
   assertSameNode(document.activeElement, input);
-  within(form).getByRole('alert');
-  fireEvent.click(await within(form).findByRole('button', { name: '상대 선택' }));
-  within(form).getByText('선택한 상대 연합: 상대 #8');
+  assert.equal(within(form).getByRole('alert').textContent, '상대 연합 카드에서 선택을 눌러 주세요.');
+  // 상대 연합 목록도 연합 찾기처럼 카드로 보이고, 고른 카드는 '선택됨'으로 표시된다
+  const card = await within(form).findByRole('article', { name: '상대8' });
+  assertAbsent(within(card).queryByText(/학교 \d\/\d/), '상대 연합 카드는 학교 수를 보이지 않는다');
+  const pick = within(card).getByRole('button', { name: '상대8 선택' });
+  assert.equal(pick.getAttribute('aria-pressed'), 'false');
+  // 선택에 마우스를 올리면 연합 상세가 팝오버로 뜨고(초점은 그대로), 벗어나면 닫힌다
+  fireEvent.mouseEnter(pick);
+  const preview = await screen.findByRole('dialog', { name: '연합 #8 상세' });
+  await within(preview).findByRole('article', { name: '연합 #8' });
+  assert.ok(document.activeElement !== preview, '마우스를 올려도 초점은 옮기지 않는다');
+  fireEvent.mouseLeave(pick);
+  await waitFor(() => assertAbsent(screen.queryByRole('dialog', { name: '연합 #8 상세' })));
+  fireEvent.click(pick);
+  assert.equal(pick.getAttribute('aria-pressed'), 'true');
+  assert.equal(pick.textContent, '선택됨');
+  // 선택됨을 한 번 더 누르면 선택이 풀린다
+  fireEvent.click(pick);
+  assert.equal(pick.getAttribute('aria-pressed'), 'false');
+  assert.equal(pick.textContent, '선택');
+  fireEvent.click(pick);
+  // 번호를 넣으면 그 번호로 시작하는 연합만 남고, 고른 상대는 그대로다
+  const cards = () => within(form).queryAllByRole('article').map((item) => item.getAttribute('aria-label'));
+  assert.deepEqual(cards(), ['상대8', '상대12', '상대25']);
+  fireEvent.change(input, { target: { value: '1' } });
+  assert.deepEqual(cards(), ['상대12']);
+  fireEvent.change(input, { target: { value: '2a' } });
+  assert.equal((input as HTMLInputElement).value, '2', '숫자만 남긴다');
+  assert.deepEqual(cards(), ['상대25']);
   fireEvent.change(input, { target: { value: '9' } });
-  within(form).getByText('선택한 상대 연합: #9 (번호로 입력)');
+  within(form).getByText('표시할 연합이 없어요.');
+  fireEvent.change(input, { target: { value: '' } });
+  assert.equal(within(form).getByRole('button', { name: '상대8 선택' }).getAttribute('aria-pressed'), 'true');
   fireEvent.click(within(form).getByRole('button', { name: '대결 신청하기' }));
-  await waitFor(() => assert.equal((f.calls.find((call) => call.route === 'POST /api/v1/alliances/7/matches')?.body as { opponentAllianceId: number }).opponentAllianceId, 9));
+  await waitFor(() => assert.deepEqual(f.calls.filter((call) => call.route === 'POST /api/v1/alliances/7/matches').map((call) => (call.body as { opponentAllianceId: number }).opponentAllianceId), [8]));
+});
+
+test('상대 연합 목록은 4개씩 보이고 더 보기로 4개씩 더 펼친다', async () => {
+  const full = (id: number) => ({ ...alliance(id, { name: `상대${id}` }), memberCount: 2 });
+  mount({ mine: () => ok(alliance(7)), list(url) {
+    if (url.pathname !== '/api/v1/alliances') return undefined;
+    // 자기 연합(7)은 빼고, 첫 페이지 6개 → 다음 페이지 3개
+    return url.searchParams.get('cursor') ? ok({ items: [20, 21, 22].map(full), nextCursor: null })
+      : ok({ items: [7, 10, 11, 12, 13, 14, 15].map(full), nextCursor: 15 });
+  } });
+  await openAllianceTab('대결');
   fireEvent.click(within(screen.getByRole('tablist', { name: '대결 메뉴' })).getByRole('tab', { name: '새 신청' }));
-  form = screen.getByRole('form', { name: '대결 신청' });
-  fireEvent.click(within(form).getByRole('button', { name: '번호로 찾기' }));
-  fireEvent.change(within(form).getByRole('textbox', { name: '상대 연합 ID' }), { target: { value: '9' } });
-  fireEvent.click(await within(form).findByRole('button', { name: '상대 선택' }));
-  fireEvent.click(within(form).getByRole('button', { name: '대결 신청하기' }));
-  await waitFor(() => assert.deepEqual(f.calls.filter((call) => call.route === 'POST /api/v1/alliances/7/matches').map((call) => (call.body as { opponentAllianceId: number }).opponentAllianceId), [9, 8]));
+  const form = screen.getByRole('form', { name: '대결 신청' });
+  const cards = () => within(form).queryAllByRole('article').map((card) => card.getAttribute('aria-label'));
+  await waitFor(() => assert.deepEqual(cards(), ['상대10', '상대11', '상대12', '상대13']));
+  const more = within(form).getByRole('button', { name: '상대 연합 목록 더 보기' });
+  assert.equal(more.textContent, '더 보기');
+  assert.match(more.className, /self-center/);
+  fireEvent.click(within(form).getByRole('button', { name: '상대 연합 목록 더 보기' }));
+  await waitFor(() => assert.deepEqual(cards(), ['상대10', '상대11', '상대12', '상대13', '상대14', '상대15', '상대20', '상대21']));
+  fireEvent.click(within(form).getByRole('button', { name: '상대 연합 목록 더 보기' }));
+  await waitFor(() => assert.equal(cards().length, 9));
+  assertAbsent(within(form).queryByRole('button', { name: '상대 연합 목록 더 보기' }), '다 보이면 더 보기가 사라진다');
 });
 
 test('연합 찾기는 목록 다음에 닫힌 번호 찾기를 보여 준다', async () => {
@@ -1093,17 +1140,14 @@ const confirmMatch = (card: HTMLElement, label: string) => {
 };
 
 test('우리 연합에서 상대 연합에 대결을 신청하면 본문을 보내고, 대결 번호를 알리며 수락 대기 카드를 보인다', async () => {
-  const f = mount({ mine: () => ok(alliance(7)) });
+  const f = mount({ mine: () => ok(alliance(7)), list: opponents });
   const form = await openMatchRequest();
   await waitFor(() => assertAbsent(screen.queryByRole('region', { name: '대결 현황' })));
   const submit = () => fireEvent.click(within(form).getByRole('button', { name: '대결 신청하기' }));
   submit();
-  assert.equal(within(form).getByRole('alert').textContent, '상대 연합 ID를 입력해 주세요.');
-  fireEvent.change(within(form).getByLabelText('상대 연합 ID'), { target: { value: '7' } });
-  submit();
-  assert.equal(within(form).getByRole('alert').textContent, '우리 연합과는 대결할 수 없어요.');
+  assert.equal(within(form).getByRole('alert').textContent, '상대 연합 카드에서 선택을 눌러 주세요.');
   assert.deepEqual(f.routes('POST /api/v1/alliances/'), []);
-  fireEvent.change(within(form).getByLabelText('상대 연합 ID'), { target: { value: '8' } });
+  await pickOpponent(form, 8);
   fireEvent.click(within(within(form).getByRole('group', { name: '대결 시간' })).getByRole('button', { name: '3h' }));
   submit();
 
@@ -1127,12 +1171,12 @@ test('우리 연합에서 상대 연합에 대결을 신청하면 본문을 보�
 });
 
 test('예약 모드만으로 전송하지 않고, KST 예약을 offset 포함 본문으로 보낸다', async () => {
-  const f = mount({ mine: () => ok(alliance(7)) });
+  const f = mount({ mine: () => ok(alliance(7)), list: opponents });
   const form = await openMatchRequest();
-  fireEvent.change(within(form).getByLabelText('상대 연합 ID'), { target: { value: '8' } });
+  await pickOpponent(form, 8);
   fireEvent.click(within(form).getByRole('radio', { name: '시작 시각 예약' }));
   assert.deepEqual(f.routes('POST'), []);
-  const input = within(form).getByLabelText('예약 시작 시각 (한국 시각 KST)');
+  const input = within(form).getByLabelText('예약 시작 시각');
   const help = document.getElementById(input.getAttribute('aria-describedby')!);
   assert.equal(help?.textContent, '예약 시작 전에 상대가 수락해야 하며, 수락한 예약은 취소할 수 없어요.');
   assert.doesNotMatch(form.textContent ?? '', /한국 시각\(KST\) 기준이에요|상대 연합의 만료 시각은 신청할 때 서버가 확인해요/);
@@ -1152,11 +1196,11 @@ test('예약 모드만으로 전송하지 않고, KST 예약을 offset 포함 �
 });
 
 test('예약 시각·우리 연합 만료를 검증하고 즉시 시작으로 바꾸면 예약 필드를 보내지 않는다', async () => {
-  const f = mount({ mine: () => ok(alliance(7)) });
+  const f = mount({ mine: () => ok(alliance(7)), list: opponents });
   const form = await openMatchRequest();
-  fireEvent.change(within(form).getByLabelText('상대 연합 ID'), { target: { value: '8' } });
+  await pickOpponent(form, 8);
   fireEvent.click(within(form).getByRole('radio', { name: '시작 시각 예약' }));
-  const input = within(form).getByLabelText('예약 시작 시각 (한국 시각 KST)');
+  const input = within(form).getByLabelText('예약 시작 시각');
   for (const [value, message] of [['2026-11-19T12:00', /현재보다 이후/], ['2026-11-20T06:01', /우리 연합 만료/]] as const) {
     fireEvent.change(input, { target: { value } });
     fireEvent.click(within(form).getByRole('button', { name: '대결 신청하기' }));
@@ -1166,7 +1210,7 @@ test('예약 시각·우리 연합 만료를 검증하고 즉시 시작으로 �
   }
   assert.deepEqual(f.routes('POST'), []);
   fireEvent.click(within(form).getByRole('radio', { name: '수락하면 즉시 시작' }));
-  assertAbsent(within(form).queryByLabelText('예약 시작 시각 (한국 시각 KST)'));
+  assertAbsent(within(form).queryByLabelText('예약 시작 시각'));
   fireEvent.click(within(form).getByRole('button', { name: '대결 신청하기' }));
   await matchCard();
   assert.deepEqual(f.calls.filter(({ route }) => route === 'POST /api/v1/alliances/7/matches').map(({ body }) => body),
@@ -1175,11 +1219,11 @@ test('예약 시각·우리 연합 만료를 검증하고 즉시 시작으로 �
 
 test('예약 서버 오류에도 입력을 보존하고 자동 재전송 없이 수정·재시도할 수 있다', async () => {
   let response = () => fail(400, 'MATCH_INVALID_SCHEDULE');
-  const f = mount({ mine: () => ok(alliance(7)), matchRequest: () => response() });
+  const f = mount({ mine: () => ok(alliance(7)), matchRequest: () => response(), list: opponents });
   const form = await openMatchRequest();
-  fireEvent.change(within(form).getByLabelText('상대 연합 ID'), { target: { value: '8' } });
+  await pickOpponent(form, 8);
   fireEvent.click(within(form).getByRole('radio', { name: '시작 시각 예약' }));
-  const input = within(form).getByLabelText('예약 시작 시각 (한국 시각 KST)') as HTMLInputElement;
+  const input = within(form).getByLabelText('예약 시작 시각') as HTMLInputElement;
   fireEvent.change(input, { target: { value: '2026-11-19T13:30' } });
   fireEvent.click(within(form).getByRole('button', { name: '대결 신청하기' }));
   await within(form).findByTestId('match-request-error');
@@ -1297,10 +1341,10 @@ test('대결 신청 오류는 코드마다 알리고 기억하지 않는다', as
     [400, 'COMMON_INVALID_INPUT', /^대결을 신청하지 못했어요\. 서버 연합 오류$/],
   ];
   let index = 0;
-  const f = mount({ mine: () => ok(alliance(7)), matchRequest: () => fail(cases[index][0], cases[index][1]) });
+  const f = mount({ mine: () => ok(alliance(7)), matchRequest: () => fail(cases[index][0], cases[index][1]), list: opponents });
   const form = await openMatchRequest();
+  await pickOpponent(form, 8);
   for (; index < cases.length; index++) {
-    fireEvent.change(within(form).getByLabelText('상대 연합 ID'), { target: { value: '8' } });
     fireEvent.click(within(form).getByRole('button', { name: '대결 신청하기' }));
     await waitFor(() => assert.match(within(form).getByTestId('match-request-error').textContent ?? '', cases[index][2]));
   }

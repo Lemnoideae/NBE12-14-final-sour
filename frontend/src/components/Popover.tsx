@@ -48,7 +48,7 @@ export function placePopover(anchor: DOMRect, trigger: DOMRect, panelHeight: num
  * the tabs above. Closes on Escape (returning focus to the trigger), on pointer down outside the anchor and the panel,
  * and when the page scrolls. The rest of the page stays interactive.
  */
-export function PopoverPanel({ open, onClose, anchorRef, triggerRef, id, title, children }: {
+export function PopoverPanel({ open, onClose, anchorRef, triggerRef, id, title, children, autoFocus = true, onMouseEnter, onMouseLeave }: {
   open: boolean; onClose: () => void;
   /** Sets the width, and clicks inside it do not count as outside */
   anchorRef: React.RefObject<HTMLElement | null>;
@@ -57,6 +57,10 @@ export function PopoverPanel({ open, onClose, anchorRef, triggerRef, id, title, 
   id?: string; title: string;
   /** Rendered only while open, so a closed popover fetches nothing. */
   children: ReactNode;
+  /** Move focus into the panel when it opens. Off for hover previews, which must not take focus. */
+  autoFocus?: boolean;
+  /** Hover previews keep the panel open while the pointer is over it */
+  onMouseEnter?: () => void; onMouseLeave?: () => void;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -67,7 +71,7 @@ export function PopoverPanel({ open, onClose, anchorRef, triggerRef, id, title, 
 
   useEffect(() => {
     if (!open) return;
-    panelRef.current?.focus({ preventScroll: true });
+    if (autoFocus) panelRef.current?.focus({ preventScroll: true });
     function handlePointerDown(event: PointerEvent) {
       const target = event.target;
       if (target instanceof Node && !anchorRef.current?.contains(target) && !panelRef.current?.contains(target)) close.current();
@@ -113,7 +117,7 @@ export function PopoverPanel({ open, onClose, anchorRef, triggerRef, id, title, 
 
   return createPortal(
     <div ref={panelRef} id={id} role="dialog" aria-labelledby={titleId} tabIndex={-1} hidden={!open}
-      style={{ ...place, zIndex: 9999 }}
+      style={{ ...place, zIndex: 9999 }} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave}
       className="border-2 border-[#261608] bg-[#fffbeb] text-left font-pixel text-xs text-[#261608] shadow-[3px_3px_0px_#261608] focus:outline-none">
       <div className="flex flex-col gap-2 px-3 pt-2 pb-4">
         <h3 id={titleId} className="text-sm font-black">{title}</h3>

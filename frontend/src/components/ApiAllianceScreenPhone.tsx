@@ -9,7 +9,7 @@ import {
   type AllianceCreateRequest, type AllianceMatch, type ApplicationDecision, type MatchDecision, type MatchMemory,
 } from '../api/alliances';
 import { errorMessage, fieldErrorMap, isApiError } from '../api/errors';
-import { useAllianceSchools, useFilteredAllianceMatches } from '../api/allianceLists';
+import { useAllianceSchools, useFilteredAllianceMatches, type AllianceSummary } from '../api/allianceLists';
 import { matchContributionView, matchScoreView } from '../utils/matchScoreView';
 import { useMyInfo } from '../api/users';
 import { kstDateTimeInput, validateMatchSchedule } from '../api/matchSchedule';
@@ -445,10 +445,9 @@ function MatchRequestForm({ userId, allianceId, expiredAt, onRequested, now }: {
   userId: number; allianceId: number; expiredAt: string; onRequested: (match: AllianceMatch) => void; now: () => number;
 }) {
   const id = useId();
-  const [opponent, setOpponent] = useState('');
-  const [opponentName, setOpponentName] = useState<string | null>(null);
-  const [lookupOpen, setLookupOpen] = useState(false);
-  const [focusOpponent, setFocusOpponent] = useState(false);
+  // The picked card; the ID field below only narrows the cards down
+  const [opponent, setOpponent] = useState<AllianceSummary | null>(null);
+  const [search, setSearch] = useState('');
   const [hours, setHours] = useState<number>(MATCH_LIMITS.defaultHours);
   const [mode, setMode] = useState<'immediate' | 'scheduled'>('immediate');
   const [startInput, setStartInput] = useState('');
@@ -461,17 +460,12 @@ function MatchRequestForm({ userId, allianceId, expiredAt, onRequested, now }: {
     (request.error.code === MATCH_ERROR_CODES.invalidSchedule || Boolean(fieldErrorMap(request.error).scheduledStartAt));
   // Focus only after React has re-enabled the input following the failed request.
   useEffect(() => { if (serverScheduleError) scheduleRef.current?.focus(); }, [serverScheduleError]);
-  useEffect(() => {
-    if (focusOpponent && lookupOpen) { opponentRef.current?.focus(); setFocusOpponent(false); }
-  }, [focusOpponent, lookupOpen]);
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (request.isPending) return;
-    const parsed = parseAllianceId(opponent);
-    if ('problem' in parsed || parsed.allianceId === allianceId) {
-      setProblem('problem' in parsed ? parsed.problem.replace('연합 ID', '상대 연합 ID') : '우리 연합과는 대결할 수 없어요.');
-      setLookupOpen(true);
-      setFocusOpponent(true);
+    if (!opponent) {
+      setProblem('상대 연합 카드에서 선택을 눌러 주세요.');
+      opponentRef.current?.focus();
       return;
     }
     setProblem(null);
@@ -479,63 +473,61 @@ function MatchRequestForm({ userId, allianceId, expiredAt, onRequested, now }: {
       ? validateMatchSchedule(startInput, now(), hours, expiredAt) : {};
     if ('problem' in schedule) { setScheduleProblem(schedule.problem); scheduleRef.current?.focus(); return; }
     setScheduleProblem(null);
-    request.mutate({ opponentAllianceId: parsed.allianceId, durationHours: hours, ...schedule }, {
-      onSuccess: (match) => { setOpponent(''); setOpponentName(null); setStartInput(''); onRequested(match); },
+    request.mutate({ opponentAllianceId: opponent.id, durationHours: hours, ...schedule }, {
+      onSuccess: (match) => { setOpponent(null); setSearch(''); setStartInput(''); onRequested(match); },
     });
   };
   return (
-    <form noValidate onSubmit={submit} aria-label="대결 신청" className={`${BOX} text-xs`}>
+    <form noValidate onSubmit={submit} aria-label="대결 신청" className="flex flex-col gap-2 text-xs">
       <h3 className="text-sm font-black">대결 신청</h3>
       <p>
         두 연합 모두 학교 {ALLIANCE_MAX_SCHOOLS}곳이 차 있어야 해요. 두 연합 중 먼저 만료되는 연합이 끝나기 전에 대결이 끝나야 해요.
       </p>
       <AllianceDirectory userId={userId} mode="opponents" ownId={allianceId} disabled={request.isPending}
-        onSelect={(item) => { setOpponent(String(item.id)); setOpponentName(item.name); setProblem(null); request.reset(); }} />
-      <p aria-live="polite">{(() => {
-        const parsed = parseAllianceId(opponent);
-        return 'problem' in parsed ? '아직 고른 상대 연합이 없어요.'
-          : opponentName ? `선택한 상대 연합: ${opponentName} #${parsed.allianceId}`
-            : `선택한 상대 연합: #${parsed.allianceId} (번호로 입력)`;
-      })()}</p>
-      <div className="pb-1"><LookupToggle open={lookupOpen} controls={`${id}-lookup`} onToggle={() => setLookupOpen((open) => !open)} /></div>
-      <div id={`${id}-lookup`} hidden={!lookupOpen} className={lookupOpen ? 'flex flex-col gap-2' : undefined}>
-        <label htmlFor={`${id}-opponent`} className="font-bold">상대 연합 ID</label>
-        <input ref={opponentRef} id={`${id}-opponent`} name="opponentAllianceId" inputMode="numeric" autoComplete="off" value={opponent} disabled={request.isPending}
-          aria-invalid={problem !== null} aria-describedby={problem ? `${id}-problem` : undefined}
-          onChange={(event) => { setOpponent(event.target.value); setOpponentName(null); setProblem(null); }} className={INPUT} />
-        {problem && <p id={`${id}-problem`} role="alert" className={ERROR_TEXT}>{problem}</p>}
-      </div>
+        selectedId={opponent?.id ?? null} search={search.trim()}
+        onSelect={(item) => { setOpponent((picked) => picked?.id === item.id ? null : item); setProblem(null); request.reset(); }}
+        detail={(item) => <AllianceDetail userId={userId} allianceId={item.id} now={now} />}
+        header={<div className="flex flex-col gap-1">
+          <label htmlFor={`${id}-opponent`} className="sr-only">상대 연합 ID</label>
+          <input type="search" placeholder="상대 연합 ID" ref={opponentRef} id={`${id}-opponent`} inputMode="numeric" autoComplete="off" value={search} disabled={request.isPending}
+            aria-invalid={problem !== null} aria-describedby={problem ? `${id}-problem` : undefined}
+            onChange={(event) => setSearch(event.target.value.replace(/\D/g, ''))} className={INPUT} />
+          {problem && <p id={`${id}-problem`} role="alert" className={ERROR_TEXT}>{problem}</p>}
+        </div>} />
       <fieldset disabled={request.isPending} className="contents">
         <DurationPicker label="대결 시간" value={hours} min={MATCH_LIMITS.minHours} max={MATCH_LIMITS.maxHours}
           presets={MATCH_DURATION_PRESETS} onChange={(value) => { setHours(value); setScheduleProblem(null); request.reset(); }} />
       </fieldset>
-      <fieldset disabled={request.isPending} className="flex flex-col gap-2">
-        <legend className="font-bold">시작 방식</legend>
-        {(['immediate', 'scheduled'] as const).map((value) => (
-          <div key={value} className="flex items-center gap-2 min-h-12">
-            <input id={`${id}-mode-${value}`} name={`${id}-start-mode`} type="radio" value={value} checked={mode === value}
-              onChange={() => { setMode(value); setScheduleProblem(null); request.reset(); }} />
-            <label htmlFor={`${id}-mode-${value}`} className="flex items-center min-h-12 cursor-pointer">
-              {value === 'immediate' ? '수락하면 즉시 시작' : '시작 시각 예약'}
+      {/* Same look as the 대결 시간 presets above; still real radios for the keyboard and screen readers */}
+      <fieldset disabled={request.isPending} className="rpg-box p-2.5 bg-[#ffffff] border-2 border-[#261608] disabled:opacity-50">
+        <legend className="float-left mb-2 w-full font-pixel text-xs font-bold text-[#261608]">시작 방식</legend>
+        <div className="grid clear-both grid-cols-2 gap-1.5">
+          {(['immediate', 'scheduled'] as const).map((value) => (
+            <label key={value} className="cursor-pointer">
+              <input name={`${id}-start-mode`} type="radio" value={value} checked={mode === value} className="peer sr-only"
+                onChange={() => { soundManager.playTabSound(); setMode(value); setScheduleProblem(null); request.reset(); }} />
+              <span className="flex h-11 items-center justify-center border-2 border-[#261608]/40 bg-[#ffffff] px-1 text-center font-pixel text-xs font-bold transition-colors hover:bg-[#fffbeb] peer-checked:border-[#261608] peer-checked:bg-[#fef08a] peer-checked:shadow-[2px_2px_0px_#261608] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#261608]">
+                {value === 'immediate' ? '수락하면 즉시 시작' : '시작 시각 예약'}
+              </span>
             </label>
-          </div>
-        ))}
+          ))}
+        </div>
+        {mode === 'scheduled' && <div className="mt-2 flex flex-col gap-2 border-t-2 border-dashed border-[#261608]/40 pt-2">
+          <label htmlFor={`${id}-scheduled`} className="font-bold">예약 시작 시각</label>
+          <input ref={scheduleRef} id={`${id}-scheduled`} name="scheduledStartAt" type="datetime-local" required step="60"
+            value={startInput} min={kstDateTimeInput(Math.floor(now() / 60_000 + 1) * 60_000)}
+            max={kstDateTimeInput(Date.parse(expiredAt) - hours * 60 * 60_000)}
+            disabled={request.isPending} aria-invalid={Boolean(scheduleProblem || serverScheduleError)}
+            aria-describedby={`${id}-schedule-help${scheduleProblem ? ` ${id}-schedule-problem` : ''}${serverScheduleError ? ` ${id}-server-error` : ''}`}
+            onChange={(event) => { setStartInput(event.target.value); setScheduleProblem(null); request.reset(); }} className={INPUT} />
+          <p id={`${id}-schedule-help`}>예약 시작 전에 상대가 수락해야 하며, 수락한 예약은 취소할 수 없어요.</p>
+          {scheduleProblem && <p id={`${id}-schedule-problem`} role="alert" className={ERROR_TEXT}>{scheduleProblem}</p>}
+        </div>}
       </fieldset>
-      {mode === 'scheduled' && <>
-        <label htmlFor={`${id}-scheduled`} className="font-bold">예약 시작 시각 (한국 시각 KST)</label>
-        <input ref={scheduleRef} id={`${id}-scheduled`} name="scheduledStartAt" type="datetime-local" required step="60"
-          value={startInput} min={kstDateTimeInput(Math.floor(now() / 60_000 + 1) * 60_000)}
-          max={kstDateTimeInput(Date.parse(expiredAt) - hours * 60 * 60_000)}
-          disabled={request.isPending} aria-invalid={Boolean(scheduleProblem || serverScheduleError)}
-          aria-describedby={`${id}-schedule-help${scheduleProblem ? ` ${id}-schedule-problem` : ''}${serverScheduleError ? ` ${id}-server-error` : ''}`}
-          onChange={(event) => { setStartInput(event.target.value); setScheduleProblem(null); request.reset(); }} className={INPUT} />
-        <p id={`${id}-schedule-help`}>예약 시작 전에 상대가 수락해야 하며, 수락한 예약은 취소할 수 없어요.</p>
-        {scheduleProblem && <p id={`${id}-schedule-problem`} role="alert" className={ERROR_TEXT}>{scheduleProblem}</p>}
-      </>}
       {request.error && !request.isPending && (
         <p id={`${id}-server-error`} role="alert" data-testid="match-request-error" className={ERROR_TEXT}>{matchErrorText(request.error, '대결을 신청하지 못했어요.', null)}</p>
       )}
-      <button type="submit" className={`${BUTTON} plaque-yellow self-start`} disabled={request.isPending}>
+      <button type="submit" className={`${BUTTON} plaque-yellow self-center`} disabled={request.isPending}>
         {request.isPending ? '신청하는 중…' : '대결 신청하기'}
       </button>
     </form>
