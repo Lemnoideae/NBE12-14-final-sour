@@ -1217,7 +1217,7 @@ test('예약 수락 모달은 예약 시각과 취소 불가 문구를 정확히
   const card = await matchCard();
   fireEvent.click(await within(card).findByRole('button', { name: '수락' }));
   const dialog = screen.getByRole('dialog', { name: '대결 수락 확인' });
-  within(dialog).getByText('대결 #50을(를) 수락하면 2026. 11. 19. 오후 1:30 (KST)에 시작하도록 예약돼요. 수락한 예약은 취소할 수 없어요.');
+  within(dialog).getByText('대결 #50을(를) 수락하면 2026. 11. 19. 오후 1:30에 시작하도록 예약돼요. 수락한 예약은 취소할 수 없어요.');
   within(dialog).getByText('처리하면 되돌릴 수 없어요.');
 });
 
@@ -1405,7 +1405,8 @@ test('예약 신청 수락은 즉시 시작한다고 안내하지 않고, 수락
   await within(card).findByRole('button', { name: '수락' });
   fireEvent.click(within(card).getByRole('button', { name: '수락' }));
   const confirmation = screen.getByRole('dialog', { name: '대결 수락 확인' });
-  assert.match(confirmation.textContent ?? '', /KST.*시작하도록 예약돼요/);
+  assert.match(confirmation.textContent ?? '', /오후 1:30에 시작하도록 예약돼요/);
+  assert.doesNotMatch(confirmation.textContent ?? '', /KST/);
   assert.doesNotMatch(confirmation.textContent ?? '', /바로 시작/);
   fireEvent.click(within(confirmation).getByRole('button', { name: '대결 수락' }));
   await waitFor(() => assert.equal(within(card).getByTestId('match-status').textContent, '예약됨'));

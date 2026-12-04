@@ -59,7 +59,6 @@ export function timeLeft(iso: string, now: number): string | null {
   return `${Math.floor(minutes / 60)}시간 ${minutes % 60}분`;
 }
 
-const kst = (iso: string) => `${dateFormat.format(new Date(iso))} (KST)`;
 
 export type AllianceEntry = 'create' | 'search' | 'matches';
 export interface AllianceNavigation {
@@ -644,7 +643,7 @@ function MatchActions({ userId, match, side, fallbackRef }: { userId: number; ma
   useEffect(() => { if (decide.isPending) fallbackRef.current?.focus(); }, [decide.isPending, fallbackRef]);
   const choices: Array<{ decision: MatchDecision; label: string; question: string }> = side === 'B'
     ? [{ decision: 'accept', label: '수락', question: match.scheduledStartAt
-        ? `대결 #${match.id}을(를) 수락하면 ${kst(match.scheduledStartAt)}에 시작하도록 예약돼요. 수락한 예약은 취소할 수 없어요.`
+        ? `대결 #${match.id}을(를) 수락하면 ${dateFormat.format(new Date(match.scheduledStartAt))}에 시작하도록 예약돼요. 수락한 예약은 취소할 수 없어요.`
         : `대결 #${match.id}을(를) 수락하면 바로 시작돼요.` },
       { decision: 'cancel', label: '거절', question: `대결 #${match.id} 신청을 거절해요.` }]
     : [{ decision: 'cancel', label: '신청 취소', question: `대결 #${match.id} 신청을 취소해요.` }];
