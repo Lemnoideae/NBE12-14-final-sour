@@ -466,7 +466,7 @@ function MatchRequestForm({ userId, allianceId, expiredAt, onRequested, now }: {
           <label htmlFor={`${id}-opponent`} className="sr-only">상대 연합 검색</label>
           <input type="search" placeholder="연합 ID · 연합 · 학교" ref={opponentRef} id={`${id}-opponent`} autoComplete="off" value={search} disabled={request.isPending}
             aria-invalid={problem !== null} aria-describedby={problem ? `${id}-problem` : undefined}
-            onChange={(event) => setSearch(event.target.value)} className={SEARCH_INPUT} />
+            onChange={(event) => setSearch(event.target.value)} className={`${SEARCH_INPUT} disabled:bg-stone-100`} />
           {problem && <p id={`${id}-problem`} role="alert" className={ERROR_TEXT}>{problem}</p>}
         </div>} />
       <fieldset disabled={request.isPending} className="contents">
