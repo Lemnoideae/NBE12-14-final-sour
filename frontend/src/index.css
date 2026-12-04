@@ -1029,7 +1029,8 @@
   padding: .25rem .375rem;
   color: #261608;
 }
-.game-hall-image { display: grid; place-items: center; inline-size: 2rem; block-size: 2rem; border: 2px solid #261608; color: #fff; }
+/* Fixed tracks: with auto tracks a tall logo's height: 100% resolves against its own height and spills out */
+.game-hall-image { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; inline-size: 2rem; block-size: 2rem; border: 2px solid #261608; color: #fff; }
 .game-hall-name { text-align: start; overflow-wrap: anywhere; font-size: .8125rem; font-weight: 800; }
 .game-hall-score { text-align: end; white-space: nowrap; font: 700 .75rem/1.2 var(--font-mono); }
 .game-hall-score[data-wide-score] { grid-column: 2 / -1; white-space: normal; overflow-wrap: anywhere; }
