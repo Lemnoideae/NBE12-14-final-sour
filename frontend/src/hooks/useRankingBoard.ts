@@ -62,6 +62,15 @@ interface BoardOptions {
   /** The mock's pretend network delay when loading more rows; 0 loads at once. */
   mockLoadDelayMs?: number;
   includeHall?: boolean;
+  /** The school whose 학과·개인 boards to show (the visited school). Omitted or null: the viewer's own school. */
+  school?: RankingSchoolScope | null;
+}
+
+/** A school other than the viewer's, for the 학과·개인 boards. `shortName` is for the caption. */
+export interface RankingSchoolScope {
+  id: number;
+  name: string;
+  shortName: string;
 }
 
 const MOCK_FIRST_SCHOOLS = 15;
@@ -117,10 +126,11 @@ function schoolRow(id: number, rank: number, name: string, score: number, change
 }
 
 /** Rows of every loaded page in order. A refetch can move a row onto the next page; the first copy wins. */
-export function toApiRows<K extends RankingKind>(kind: K, pages: readonly RankingPageByKind[K][], me: MyInfo | undefined): RankingBoardRow[] {
+export function toApiRows<K extends RankingKind>(
+  kind: K, pages: readonly RankingPageByKind[K][], me: MyInfo | undefined, schoolName = me?.university.name ?? '',
+): RankingBoardRow[] {
   const seen = new Set<string>();
   const rows: RankingBoardRow[] = [];
-  const schoolName = me?.university.name ?? '';
   for (const page of pages) {
     for (const item of page.items) {
       let row: RankingBoardRow;
@@ -190,21 +200,23 @@ type UniversityRankingFirst = RankingPageByKind['school'];
 type DepartmentRankingFirst = RankingPageByKind['dept'];
 type UserRankingFirst = RankingPageByKind['personal'];
 
-export function useApiRankingBoard(tab: RankingTab, _currentSchoolScore: number, { includeHall = false }: BoardOptions = {}): RankingBoard {
+export function useApiRankingBoard(tab: RankingTab, _currentSchoolScore: number, { includeHall = false, school = null }: BoardOptions = {}): RankingBoard {
   const signedIn = useAuthSession().status === 'signed-in';
   const myInfo = useMyInfo();
   const me = signedIn ? myInfo.data : undefined;
   const waitingForMe = signedIn && !me;
-  const universityId = tab === 'school' ? null : me?.university.id ?? null;
+  // 학과·개인 boards follow the visited school when there is one; the endpoints are public, so no session is needed.
+  const universityId = tab === 'school' ? null : school?.id ?? me?.university.id ?? null;
+  const schoolName = school?.name ?? me?.university.name ?? '';
   const viewerId = me?.id ?? null;
   const query = useRankingPages(tab, { universityId, viewerId, enabled: !waitingForMe });
   const pages = query.data?.pages;
   const hall = useRankingHall(tab, {
     universityId, viewerId, viewerSchoolId: me?.university.id ?? null, list: pages,
-    enabled: includeHall && !waitingForMe && (tab === 'school' || (signedIn && universityId !== null)),
+    enabled: includeHall && !waitingForMe && (tab === 'school' || universityId !== null),
   });
-  const hallRows = useMemo(() => toApiRows(tab, hall.pages, me).filter(row => isHallRank(row.rank)), [tab, hall.pages, me]);
-  const rows = useMemo(() => (pages ? toApiRows(tab, pages, me) : []), [tab, pages, me]);
+  const hallRows = useMemo(() => toApiRows(tab, hall.pages, me, schoolName).filter(row => isHallRank(row.rank)), [tab, hall.pages, me, schoolName]);
+  const rows = useMemo(() => (pages ? toApiRows(tab, pages, me, schoolName) : []), [tab, pages, me, schoolName]);
   const mine = useMemo(() => (pages ? toApiMine(tab, pages, rows, me) : null), [tab, pages, rows, me]);
   const { hasNextPage, isFetchingNextPage, fetchNextPage, refetch } = query;
   const loadMore = useCallback(() => {
@@ -218,7 +230,7 @@ export function useApiRankingBoard(tab: RankingTab, _currentSchoolScore: number,
   }, [myInfo, refetch]);
 
   let status: RankingBoard['status'];
-  if (!signedIn && tab !== 'school') status = 'signed-out';
+  if (!signedIn && tab !== 'school' && !school) status = 'signed-out';
   else if (pages) status = 'ready';
   else if (query.isError || myInfo.isError) status = 'failed';
   else status = 'loading';
