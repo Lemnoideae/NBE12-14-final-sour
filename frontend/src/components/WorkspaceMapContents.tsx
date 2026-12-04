@@ -16,7 +16,7 @@ function MapVisitButton({ school, onVisit, blocked, descriptionId, actionBar = f
     aria-label={`${actionBar ? '선택한 학교 ' : ''}${school.name} 방문`}
     aria-disabled={!!blocked} aria-describedby={blocked ? descriptionId : undefined}
     onClick={() => { if (!blocked) { soundManager.playBuySound(); onVisit(school.id); } }}>
-    <WorkspaceMenuLabel icon="visit">방문</WorkspaceMenuLabel>
+    {actionBar ? <span className="game-nav-label">방문</span> : <WorkspaceMenuLabel icon="visit">방문</WorkspaceMenuLabel>}
   </button>;
 }
 

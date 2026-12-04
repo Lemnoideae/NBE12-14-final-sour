@@ -788,6 +788,7 @@
 .game-map-action-school.is-blocked strong { flex: 1; min-inline-size: 0; }
 .game-map-action-school.is-blocked small { flex: 0 1 auto; max-inline-size: 60%; }
 .game-map-action-bar .game-map-row-visit { margin: 0; }
+.game-map-action-selection :is(.game-map-row-visit, .game-map-clear-selection) { margin-inline-start: .25rem; }
 .game-map-action-bar p { margin: 0; }
 .game-workspace-action, .game-profile-trigger {
   min-block-size: 44px;
@@ -1517,6 +1518,7 @@
 
 /* Service map: the list replaces the map content without changing the viewport size. */
 .game-map-service-viewport { position: relative; flex: 1 0 auto; }
+.game-map-service-viewport > .game-map-panel-area { inline-size: min(100cqw, 100cqh * 392 / 530); }
 .game-map-service-list { flex: none; min-inline-size: 0; background: #fdf5df; border-top: 2px solid #261608; }
 .game-map-service-list[data-hidden='true'] { display: none; }
 .game-map-service-list [hidden] { display: none; }
@@ -1524,7 +1526,22 @@
 .game-map-list-page { block-size: 100%; inline-size: 100%; min-block-size: 0; background: #fdf5df; }
 .game-map-list-page[hidden] { display: none; }
 .game-map-list-page .game-map-list { block-size: 100%; max-block-size: none; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
-.game-map-clear-selection { min-width: 28px; min-height: 32px; border: 1px solid #261608; font-weight: 700; background: #faecc7; cursor: pointer; }
+.game-map-clear-selection {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  block-size: 44px;
+  aspect-ratio: 7 / 8;
+  padding: 0;
+  border: 1px solid #261608;
+  font-size: 1.375em;
+  line-height: 1;
+  font-weight: 700;
+  background: #faecc7;
+  cursor: pointer;
+}
+[data-desktop-game] .game-map-clear-selection { block-size: max(44px, 2.75rem); }
 .game-map-service-action > .game-map-action-bar { min-block-size: 4.5rem; display: flex; flex-direction: column; justify-content: center; }
 
 /* Leave space above the national region bubble for its decorative medals. */

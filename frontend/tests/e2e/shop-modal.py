@@ -89,13 +89,13 @@ def run(browser, url, width, visiting, out):
         reason = page.get_by_text('아이템 구매 확인을 닫은 뒤 방문할 수 있습니다.', exact=True)
         if desktop and not visiting:
             expect(reason).to_have_count(1)
-            expect(page.locator('button[aria-label="서울대학교 방문"]')).to_have_attribute('aria-disabled', 'true')
+            expect(page.locator('button[aria-label="선택한 학교 서울대학교 방문"]')).to_have_attribute('aria-disabled', 'true')
         page.screenshot(path=str(out / f'pi-{width}-confirm{"-visit" if visiting else ""}.png'))
         page.keyboard.press('Escape')
         expect(confirm).to_be_hidden()
         if desktop and not visiting:
             expect(reason).to_have_count(0)
-            expect(page.locator('button[aria-label="서울대학교 방문"]')).to_have_attribute('aria-disabled', 'false')
+            expect(page.locator('button[aria-label="선택한 학교 서울대학교 방문"]')).to_have_attribute('aria-disabled', 'false')
         expect(shop).to_be_visible()
         page.keyboard.press('Escape')
         expect(shop).to_be_hidden()
@@ -129,13 +129,21 @@ def run(browser, url, width, visiting, out):
         assert heading_rect is not None
         balance = shop.get_by_text('보유 기여도 1,000점', exact=True)
         balance_rect = balance.bounding_box()
-        group_rect = balance.locator('..').bounding_box()
-        assert balance_rect is not None and group_rect is not None
+        balance_row = balance.locator('..')
+        action_row = history_button.locator('..')
+        right_group = balance_row.locator('..')
+        balance_row_rect = balance_row.bounding_box()
+        action_row_rect = action_row.bounding_box()
+        group_rect = right_group.bounding_box()
+        assert balance_rect is not None and balance_row_rect is not None and action_row_rect is not None and group_rect is not None
+        assert action_row_rect['y'] >= balance_row_rect['y'] + balance_row_rect['height'], (balance_row_rect, action_row_rect)
         if width == 320:
             assert group_rect['y'] >= heading_rect['y'] + heading_rect['height'], (group_rect, heading_rect)
         if width == 1440:
-            gap = button_rect['x'] - (balance_rect['x'] + balance_rect['width'])
-            assert 8 <= gap <= 16, gap
+            assert heading_rect['x'] + heading_rect['width'] <= group_rect['x'], (heading_rect, group_rect)
+            credit_rect = shop.get_by_text('보유 크레딧 0', exact=True).bounding_box()
+            assert credit_rect is not None
+            assert abs((credit_rect['x'] + credit_rect['width']) - (button_rect['x'] + button_rect['width'])) <= 2, (credit_rect, button_rect)
         if not visiting:
             shop.locator('header').screenshot(path=str(out / f'pi-4b-{width}-shop-header.png'))
         tab_to(page, history_button)

@@ -33,14 +33,14 @@ const ME: MyInfo = { id: 5, nickname: '우리학생', email: 'student@example.ac
   clicker: { level: 1, clickPower: 1, nextLevelRequiredScore: 10 }, totalContribScore: 0, totalAttackScore: 0, creditBalance: 0 };
 
 async function mount(options: { signedOut?: boolean; history?: (url: URL) => Response | Promise<Response>; words?: () => Response;
-  alliance?: () => Response; embedded?: boolean } = {}) {
+  alliance?: () => Response; embedded?: boolean; profile?: MyInfo } = {}) {
   const calls: string[] = [], sends: string[] = [], sentTo: string[] = [], callbacks: ChatCallbacks[] = [], rooms: ChatRoom[] = [];
   const destinations: AllianceEntry[] = [];
   let stopped = 0, login = 0;
   const api = createApiClient({ fetch: async (url) => {
     const parsed = new URL(String(url), 'http://localhost');
     calls.push(parsed.pathname + parsed.search);
-    if (parsed.pathname === '/api/v1/users/me') return success(ME);
+    if (parsed.pathname === '/api/v1/users/me') return success(options.profile ?? ME);
     if (parsed.pathname === '/api/v1/forbidden-words') return options.words?.() ?? success({ words: ['바보', 'badword'] });
     if (parsed.pathname === '/api/v1/alliances/me') return options.alliance?.() ?? success(null);
     return options.history?.(parsed) ?? success(page([]));
@@ -145,6 +145,7 @@ test('미리보기는 빈 이력과 이력 오류에 기본 문구를 유지한�
 
 test('로그인 전에는 REST/소켓을 열지 않고 로그인으로 안내한다', async () => {
   const f = await mount({ signedOut: true });
+  screen.getByRole('heading', { name: '교내 채팅' });
   fireEvent.click(screen.getByRole('button', { name: /연합 채널로 전환/ }));
   screen.getByRole('heading', { name: '연합 채팅' });
   assertNoAllianceActions();
@@ -153,6 +154,34 @@ test('로그인 전에는 REST/소켓을 열지 않고 로그인으로 안내한
   assert.equal(f.counts().login, 1);
   assert.deepEqual(f.calls, []);
   assert.deepEqual(f.callbacks, []);
+});
+
+test('내 정보 로딩 중에는 이름 없는 교내 제목을 표시한다', async () => {
+  let finish!: (response: Response) => void;
+  const api = createApiClient({ fetch: async () => new Promise<Response>((resolve) => { finish = resolve; }) });
+  api.session.signIn('token');
+  const query = createQueryClient(); query.setDefaultOptions({ queries: { retry: false, gcTime: Infinity } }); clients.push(query);
+  const ui = render(React.createElement(ApiProvider, { client: api, queryClient: query,
+    children: React.createElement(ApiChatBottomSheet, { onOpenAlliance: () => {} }) }));
+  screen.getByRole('heading', { name: '교내 채팅' });
+  screen.getByText('내 학교 정보를 확인하는 중이에요.');
+  await waitFor(() => assert.equal(typeof finish, 'function'));
+  ui.unmount();
+  await act(async () => { finish(success(ME)); await flush(); });
+});
+
+test('긴 학교 이름만 말줄임하고 채널명은 축소하지 않는다', async () => {
+  const name = '아주 긴 이름을 가진 한양대학교 캠퍼스';
+  await mount({ profile: { ...ME, university: { ...ME.university, name } } });
+  const heading = screen.getByRole('heading', { name: `${name} · 교내 채팅` });
+  const nameSpan = within(heading).getByText(name);
+  assert.ok(nameSpan.classList.contains('min-w-0'));
+  assert.ok(nameSpan.classList.contains('truncate'));
+  const suffix = nameSpan.nextElementSibling;
+  assert.ok(suffix);
+  assert.ok(suffix.classList.contains('shrink-0'));
+  assert.ok(suffix.classList.contains('whitespace-pre'));
+  assert.equal(suffix.textContent, ' · 교내 채팅');
 });
 
 test('빈 학교 대화·서버 메시지만 표시하며 HTML과 금칙어 원문을 낙관적으로 렌더하지 않는다', async () => {
@@ -253,16 +282,21 @@ test('연합 탭은 처음 열 때 내 연합을 조회하고, 소속 연합이 
   assert.ok(!f.calls.includes('/api/v1/alliances/me'), '교내 채팅만 쓰면 연합을 조회하지 않는다');
   fireEvent.click(screen.getByRole('button', { name: /연합 채널로 전환/ }));
   await waitFor(() => assert.match(screen.getByRole('alert').textContent ?? '', /연합 조회 실패/));
+  screen.getByRole('heading', { name: '연합 채팅' });
   assertNoAllianceActions();
   failure = false;
   fireEvent.click(screen.getByRole('button', { name: '연합 다시 확인' }));
   await screen.findByText('우리 학교가 속한 연합이 없어요. 연합을 만들거나 가입이 승인되면 연합 채팅을 이용할 수 있어요.');
+  screen.getByRole('heading', { name: '연합 채팅' });
   assertAbsent(screen.queryByRole('textbox'));
   assert.equal(f.callbacks.length, 1, '연합이 없으면 연합 소켓을 만들지 않는다');
 });
 
 test('연합 탭은 연합 방 소켓·이력을 따로 열고, 탭을 오가도 두 방의 메시지와 전송 대상이 섞이지 않는다', async () => {
   const f = await mount({ alliance: () => success({ id: 9, name: '서울', totalScore: 0, status: 'ACTIVE', durationHours: 24, expiredAt: '2026-11-20T13:00:00+09:00' }) });
+  screen.getByRole('heading', { name: '한양대학교 · 교내 채팅' });
+  const schoolNotice = screen.getByText('욕설·비방은 서버가 가려요.');
+  assert.doesNotMatch(schoolNotice.textContent ?? '', /한양대학교|KST/);
   const toUnion = screen.getByRole('button', { name: '연합 채널로 전환' });
   assert.equal(toUnion.textContent, '연합 채널');
   assert.ok(toUnion.classList.contains('plaque-yellow'));
@@ -272,14 +306,15 @@ test('연합 탭은 연합 방 소켓·이력을 따로 열고, 탭을 오가도
   fireEvent.change(screen.getByRole('textbox', { name: '채팅 메시지' }), { target: { value: '교내에게' } });
   fireEvent.click(screen.getByRole('button', { name: /연합 채널로 전환/ }));
   await waitFor(() => assert.equal(f.callbacks.length, 2));
-  screen.getByRole('heading', { name: '연합 채팅' });
+  await screen.findByRole('heading', { name: '서울 · 연합 채팅' });
   const toSchool = screen.getByRole('button', { name: '교내 채널로 전환' });
   assert.equal(toSchool.textContent, '교내 채널');
   assert.ok(toSchool.classList.contains('plaque-yellow'));
   assert.deepEqual(f.rooms, [{ kind: 'university', id: 1 }, { kind: 'alliance', id: 9 }]);
   act(() => { f.callbacks[1].onStatus('connected'); f.callbacks[1].onReady(); });
   await waitFor(() => assert.ok(f.calls.includes('/api/v1/chat/alliances/9/messages?size=20')));
-  screen.getByText(/서울 연합 · .*KST까지 · 욕설·비방은 서버가 가려요\./);
+  const unionNotice = screen.getByText(/까지 · 욕설·비방은 서버가 가려요\.$/);
+  assert.doesNotMatch(unionNotice.textContent ?? '', /서울|KST/);
   const allianceLog = screen.getByRole('log', { name: '연합 메시지' });
   act(() => f.callbacks[1].onMessage(message(2, { roomId: 'ALLIANCE#9', universityName: '연세대학교', content: '연합 인사' })));
   within(allianceLog).getByText('연합 인사');
@@ -294,7 +329,7 @@ test('연합 탭은 연합 방 소켓·이력을 따로 열고, 탭을 오가도
   assert.equal(input.value, '연합에게');
   fireEvent.click(screen.getByRole('button', { name: '전송' }));
   fireEvent.click(screen.getByRole('button', { name: /교내 채널로 전환/ }));
-  screen.getByRole('heading', { name: '교내 채팅' });
+  screen.getByRole('heading', { name: '한양대학교 · 교내 채팅' });
   assert.equal((screen.getByRole('textbox', { name: '채팅 메시지' }) as HTMLTextAreaElement).value, '교내에게');
   fireEvent.click(screen.getByRole('button', { name: '전송' }));
   assert.deepEqual(f.sentTo, ['alliance#9', 'university#1']);
@@ -314,6 +349,7 @@ test('숨긴 연합 채팅은 폴링하지 않고, 다시 열면 바뀐 소속�
   const reads = () => f.calls.filter((path) => path === '/api/v1/alliances/me').length;
   fireEvent.click(screen.getByRole('button', { name: /연합 채널로 전환/ }));
   await waitFor(() => assert.equal(f.rooms.at(-1)?.id, 9));
+  await screen.findByRole('heading', { name: '연합 9 · 연합 채팅' });
   fireEvent.click(screen.getByRole('button', { name: /교내 채널로 전환/ }));
   allianceId = 10;
   await act(async () => { t.mock.timers.tick(30_000); });
@@ -322,6 +358,7 @@ test('숨긴 연합 채팅은 폴링하지 않고, 다시 열면 바뀐 소속�
 
   fireEvent.click(screen.getByRole('button', { name: /연합 채널로 전환/ }));
   await waitFor(() => assert.deepEqual(f.rooms, [{ kind: 'university', id: 1 }, { kind: 'alliance', id: 9 }, { kind: 'alliance', id: 10 }]));
+  await screen.findByRole('heading', { name: '연합 10 · 연합 채팅' });
   assert.equal(reads(), 2);
   assert.equal(f.counts().stopped, 1, '기존 연합 소켓만 닫는다');
 });
