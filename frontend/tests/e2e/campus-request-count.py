@@ -117,12 +117,13 @@ def run(args):
     if args.variant == 'after':
         active = [e for e in events if e['phase'] == 'campus']
         assert not any(e['path'] == '/universities/{id}' for e in active), '상세 단독 조회 발생'
+        assert not any(e['path'] == '/campus/me' and e['include'] == 'detail' for e in active), '유휴 캠퍼스에 상세 단독 통합 요청 발생'
         details = [e['time_s'] for e in events if e['phase'] in ('startup', 'campus')
                    and e['path'] == '/campus/me' and 'detail' in e['include'].split(',')]
         gaps = [b - a for a, b in zip(details, details[1:], strict=False)]
-        # Measure request starts: allow browser scheduling jitter around the 5-second tick, not an extra tick.
-        assert len(details) >= max(2, int(args.seconds / 6)), (details, gaps)
-        assert all(4.8 <= gap <= 5.6 for gap in gaps), f'상세 요청 tick 간격은 약 5초여야 합니다: {gaps}'
+        # Detail rides the next activity request after 5s; a fresh-activity fallback permits one extra tick.
+        assert len(details) >= max(2, int(args.seconds / 7)), (details, gaps)
+        assert all(4.8 <= gap <= 6.6 for gap in gaps), f'상세 요청 tick 간격은 약 5~6초여야 합니다: {gaps}'
 
 
 if __name__ == '__main__':
