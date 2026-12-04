@@ -169,7 +169,13 @@ function mount({ create, detail, mine, apply, decide, matchRequest, match, match
     const school = /^GET \/api\/v1\/universities\/(\d+)$/.exec(call.route);
     if (school) return Number(school[1]) === YONSEI ? ok({ id: YONSEI, name: '연세대학교' }) : fail(404, 'UNIVERSITY_NOT_FOUND', '학교 없음');
     if (/^GET \/api\/v1\/alliances(?:\/(?:(?:applications|invitations)\/me|\d+\/(?:applications|invitations|matches|universities)))?$/.test(call.route)) {
-      return list?.(url) ?? (url.pathname.endsWith('/universities') ? ok([]) : ok({ items: [], nextCursor: null }));
+      const sent = /\/(\d+)\/matches$/.exec(url.pathname);
+      // 보낸 대결 신청 목록은 이 테스트에서 보낸(POST) 신청을 돌려준다
+      const outgoing = sent && url.searchParams.get('status') === 'REQUESTED' && url.searchParams.get('direction') === 'OUTGOING'
+        ? [...matches.values()].filter((row) => row.allianceAId === Number(sent[1]) && row.status === 'REQUESTED')
+          .map((row) => ({ ...row, opponent: { id: row.allianceBId, name: `연합 ${row.allianceBId}` }, direction: 'OUTGOING', myScore: null, opponentScore: null, result: null }))
+        : [];
+      return list?.(url) ?? (url.pathname.endsWith('/universities') ? ok([]) : ok({ items: outgoing, nextCursor: null }));
     }
     const found = /^GET \/api\/v1\/alliances\/(\d+)$/.exec(call.route);
     if (found) return detail ? detail(Number(found[1])) : ok(created.get(Number(found[1])) ?? alliance(Number(found[1])));
@@ -1115,6 +1121,11 @@ test('신청 처리 오류는 코드마다 알린다', async () => {
   }
 });
 
+/** 신청 직후: 신청 현황의 보낸 대결 신청 카드에서 상세 보기 팝오버를 열고, 그 안의 대결 카드를 돌려준다 */
+const openSentRequest = async (id: number, opponent = 8) => {
+  fireEvent.click(await screen.findByRole('button', { name: `연합 ${opponent} 대결 #${id} 상세 보기` }));
+  return within(await screen.findByRole('dialog', { name: `대결 #${id} 상세` })).findByTestId('match-card');
+};
 const matchCard = async () => {
   await openAllianceTab('대결');
   const menu = await screen.findByRole('tablist', { name: '대결 메뉴' });
@@ -1221,15 +1232,16 @@ test('우리 연합에서 상대 연합에 대결을 신청하면 본문을 보�
   fireEvent.click(within(within(form).getByRole('group', { name: '대결 시간' })).getByRole('button', { name: '3h' }));
   submit();
 
-  const card = await matchCard();
+  // 보낸 신청은 신청 현황의 보낸 대결 신청 카드로만 보이고, 목록 아래에 상세를 따로 펼치지 않는다
+  await screen.findByRole('button', { name: '연합 8 대결 #50 상세 보기' });
+  assert.equal(within(screen.getByRole('tablist', { name: '대결 메뉴' })).getByRole('tab', { name: '신청 현황' }).getAttribute('aria-selected'), 'true');
+  assertAbsent(screen.queryByTestId('match-card'), '목록 아래 상세는 없다');
   assertAbsent(screen.queryByText(/대결 신청 #\d+을\(를\) 보냈어요/), '신청 현황 위에 보냈다는 알림을 띄우지 않는다');
-  fireEvent.click(within(screen.getByRole('tablist', { name: '대결 메뉴' })).getByRole('tab', { name: '진행·예정' }));
-  fireEvent.click(within(screen.getByRole('tablist', { name: '대결 메뉴' })).getByRole('tab', { name: '신청 현황' }));
-  const reopenedCard = await screen.findByTestId('match-card');
+  const card = await openSentRequest(50);
   assert.deepEqual(f.calls.filter(({ route }) => route === 'POST /api/v1/alliances/7/matches').map(({ body }) => body), [{ opponentAllianceId: 8, durationHours: 3 }]);
   assert.equal(f.store.data.has('sour.alliance.match.v1:5'), false, '신청 현황 선택은 기억하지 않는다');
   assertAbsent(screen.queryByRole('form', { name: '대결 신청' }));
-  assert.equal(within(reopenedCard).getByTestId('match-status').textContent, '수락 대기');
+  assert.equal((await within(screen.getByRole('dialog', { name: '대결 #50 상세' })).findByTestId('match-status')).textContent, '수락 대기');
   await waitFor(() => assert.equal(field(card, '신청한 연합'), '연합 7 #7 (우리)'));
   await waitFor(() => assert.equal(field(card, '받은 연합'), '연합 8 #8'));
   assert.equal(field(card, '대결 시간'), '3시간');
@@ -1258,7 +1270,7 @@ test('예약 모드만으로 전송하지 않고, KST 예약을 offset 포함 �
   fireEvent.change(input, { target: { value: '2026-11-19T13:30' } });
   assert.equal(input.getAttribute('aria-invalid'), 'false');
   fireEvent.click(within(form).getByRole('button', { name: '대결 신청하기' }));
-  const card = await matchCard();
+  const card = await openSentRequest(50);
   assert.deepEqual(f.calls.filter(({ route }) => route === 'POST /api/v1/alliances/7/matches').map(({ body }) => body),
     [{ opponentAllianceId: 8, durationHours: 6, scheduledStartAt: '2026-11-19T13:30:00+09:00' }]);
   assert.match(field(card, '예약 시작') ?? '', /2026.*11.*19.*1:30.*KST/);
@@ -1281,7 +1293,7 @@ test('예약 시각·우리 연합 만료를 검증하고 즉시 시작으로 �
   fireEvent.click(within(form).getByRole('radio', { name: '수락하면 즉시 시작' }));
   assertAbsent(within(form).queryByLabelText('예약 시작 시각'));
   fireEvent.click(within(form).getByRole('button', { name: '대결 신청하기' }));
-  await matchCard();
+  await openSentRequest(50);
   assert.deepEqual(f.calls.filter(({ route }) => route === 'POST /api/v1/alliances/7/matches').map(({ body }) => body),
     [{ opponentAllianceId: 8, durationHours: 6 }]);
 });

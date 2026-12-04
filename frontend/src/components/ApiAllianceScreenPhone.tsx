@@ -333,9 +333,8 @@ function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }:
 }) {
   const [panel, setPanel] = useState<MatchPanel>('live');
   const [liveId, setLiveId] = useState(() => memory.get(userId));
-  // The request whose 상세 보기 popover is open, and the one just sent (opened below the lists)
+  // The request whose 상세 보기 popover is open
   const [requestId, setRequestId] = useState<number | null>(null);
-  const [lookupId, setLookupId] = useState<number | null>(null);
   const [liveNotice, setLiveNotice] = useState<string | null>(null);
   const [canceledVisited, setCanceledVisited] = useState(false);
   const [canceledOpen, setCanceledOpen] = useState(false);
@@ -406,11 +405,8 @@ function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }:
         <div id={`${disclosureId}-canceled`} hidden={!canceledOpen}>
           {canceledVisited && <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'CANCELED' }} title="끝난 신청" selected={requestId} onSelect={setRequestId} cards step={4} detail={requestCard} detailAside={requestStatus} onClose={() => setRequestId(null)} />}
         </div>
-        {/* A match just sent may not be in the lists above yet, so it opens here instead of in a popover */}
-        {lookupId !== null && <MatchCard key={lookupId} userId={userId} matchId={lookupId} alliance={alliance} visible={visible} now={now}
-          onMissing={() => setLookupId(null)} onForget={() => setLookupId(null)} />}
       </> : tab === 'new' ? <MatchRequestForm userId={userId} allianceId={alliance.id} expiredAt={alliance.expiredAt}
-        onRequested={(match) => { setLookupId(match.id); choose('requests'); }} now={now} />
+        onRequested={() => choose('requests')} now={now} />
         : <MatchHistory userId={userId} visible={visible} now={now} />}</div>}
     </GamePanelTabs>
   </section>;
