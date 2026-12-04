@@ -8,9 +8,16 @@ spring:
     time-zone: Asia/Seoul
   data:
     redis:
-      host: ${REDIS_URL}
-      port: 6379
+      # 기존 Sentinel 미적용 구성
+#      host: ${REDIS_URL}
+#      port: 6379
+#      password: ${REDIS_PASSWORD}
+      # Sentinel 구성 적용
       password: ${REDIS_PASSWORD}
+      sentinel:
+        master: ${REDIS_SENTINEL_MASTER}
+        nodes: ${REDIS_SENTINEL_NODES}
+        password: ${REDIS_PASSWORD}
   cloud:
     aws:
       s3:
