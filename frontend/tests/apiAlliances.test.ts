@@ -99,7 +99,7 @@ const application = (id: number, allianceId: number, status: AllianceApplication
 
 const matchOf = (id: number, overrides: Partial<AllianceMatch> = {}): AllianceMatch => ({
   id, allianceAId: 7, allianceBId: 8, winnerAllianceId: null, status: 'REQUESTED', durationHours: 3,
-  requestExpiredAt: '2026-11-20T12:00:00+09:00', scheduledStartAt: null, startedAt: null, endedAt: null, aScore: 0, bScore: 0, ...overrides,
+  requestExpiredAt: '2026-11-20T12:00:00+09:00', scheduledStartAt: null, startedAt: null, endedAt: null, aScore: 0, bScore: 0, contributions: [], ...overrides,
 });
 
 function fakeStorage(initial: Record<string, string> = {}) {
@@ -306,6 +306,31 @@ for (const mode of ['active', 'scheduled', 'incoming', 'empty', 'error'] as cons
     assert.equal(within(menu).getByRole('tab', { name: expected }).getAttribute('aria-selected'), 'true');
     if (mode === 'active' || mode === 'scheduled') await screen.findByRole('article', { name: '대결 #50' });
     if (mode === 'incoming') { fireEvent.click(await screen.findByRole('button', { name: '상대 연합 대결 #50 상세 보기' })); await screen.findByRole('button', { name: '수락' }); }
+  });
+}
+
+for (const mode of ['scores', 'zero', 'empty'] as const) {
+  test(`대결 현황의 학교 기여 ${mode}`, async () => {
+    const contributions = mode === 'empty' ? [] : [
+      { allianceId: 7, universityId: 1, universityName: '와플대학교', score: mode === 'zero' ? 0 : 12340 },
+      { allianceId: 7, universityId: 2, universityName: '크로플대학교', score: mode === 'zero' ? 0 : 7560 },
+      { allianceId: 8, universityId: 3, universityName: '상대 학교', score: 99 },
+    ];
+    const data = matchOf(50, { status: 'IN_PROGRESS', endedAt: '2026-11-19T15:00:00+09:00', contributions });
+    const row = { ...data, opponent: { id: 8, name: '상대 연합' }, direction: 'OUTGOING', myScore: null, opponentScore: null, result: null };
+    mount({ mine: () => ok(alliance(7)), match: () => ok(data), list(url) {
+      if (!url.pathname.endsWith('/7/matches')) return;
+      return ok({ items: url.searchParams.get('status') === 'IN_PROGRESS' ? [row] : [], nextCursor: null });
+    } });
+    await openAllianceTab('대결');
+    const board = screen.getByRole('region', { name: '대결 현황' });
+    await within(board).findByTestId('score-status');
+    if (mode === 'empty') assertAbsent(within(board).queryByTestId('match-contributions'));
+    else {
+      const line = within(board).getByTestId('match-contributions');
+      assert.equal(line.textContent, mode === 'zero' ? '와플대학교 0점 · 크로플대학교 0점' : '와플대학교 12,340점 (62%) · 크로플대학교 7,560점 (38%)');
+      assertAbsent(line.closest('button'));
+    }
   });
 }
 

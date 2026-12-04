@@ -41,7 +41,7 @@ after(() => { assets.deregister(); dom.window.close(); });
 
 const mine = { id: 25, name: '우리연합', status: 'IN_MATCH', durationHours: 24, expiredAt: '2099-01-01T00:00:00Z', totalScore: 0 };
 const match = { id: 31, allianceAId: 25, allianceBId: 26, winnerAllianceId: null, status: 'IN_PROGRESS' as const, durationHours: 3,
-  requestExpiredAt: '2099-01-01T00:00:00Z', scheduledStartAt: null, startedAt: '2026-01-01T00:00:00Z', endedAt: '2099-01-02T00:00:00Z', aScore: 40, bScore: 25 };
+  requestExpiredAt: '2099-01-01T00:00:00Z', scheduledStartAt: null, startedAt: '2026-01-01T00:00:00Z', endedAt: '2099-01-02T00:00:00Z', aScore: 40, bScore: 25, contributions: [] };
 const row = { ...match, opponent: { id: 26, name: '상대연합' }, direction: 'OUTGOING', myScore: null, opponentScore: null, result: null };
 const ok = (data: unknown) => new Response(JSON.stringify({ code: 'SUCCESS', message: '', data }), { status: 200 });
 function mount({ membership = mine as typeof mine | null, rows = [row] as readonly typeof row[], detail = match, listError = false, detailError = false, visible = true } = {}) {

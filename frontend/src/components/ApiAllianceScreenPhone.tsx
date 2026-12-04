@@ -10,7 +10,7 @@ import {
 } from '../api/alliances';
 import { errorMessage, fieldErrorMap, isApiError } from '../api/errors';
 import { useFilteredAllianceMatches } from '../api/allianceLists';
-import { matchScoreView } from '../utils/matchScoreView';
+import { matchContributionView, matchScoreView } from '../utils/matchScoreView';
 import { useMyInfo } from '../api/users';
 import { kstDateTimeInput, validateMatchSchedule } from '../api/matchSchedule';
 import { soundManager } from '../utils/sound';
@@ -393,6 +393,7 @@ function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }:
   const forgetLive = (message: string | null) => { memory.forget(userId); setLiveId(null); setLiveNotice(message); };
   const first = activeRow && detail.data;
   const score = first ? matchScoreView(first, alliance.id, now()) : null;
+  const contributions = first ? matchContributionView(first, alliance.id) : null;
   return <section aria-labelledby="alliance-matches" className="flex flex-col gap-2">
     <h2 id="alliance-matches" ref={headingRef} tabIndex={-1} className="text-sm font-black">연합 대결</h2>
     <section aria-label="대결 현황" className={`${BOX} text-xs`}>
@@ -402,6 +403,11 @@ function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }:
         <button type="button" className="w-full min-w-0 text-left" aria-label={matchScoreLabel(score, alliance.name, activeRow.opponent.name)} onClick={() => showLive(activeRow.id)}>
           <MatchScoreLine view={score} mine={alliance.name} opponent={activeRow.opponent.name} />
         </button>
+        {contributions && <p data-testid="match-contributions" className="min-w-0 break-words text-center text-[10px] text-[#261608]">
+          {contributions.map(({ universityId, name, score, percent }) =>
+            <span key={universityId}>{name} {score.toLocaleString('ko-KR')}점{percent === null ? '' : ` (${percent}%)`}</span>)
+            .reduce<ReactNode[]>((items, item, index) => index ? [...items, ' · ', item] : [item], [])}
+        </p>}
       </> : scheduledRow ? <button type="button" className="text-left font-bold" onClick={() => showLive(scheduledRow.id)}>
         {scheduledRow.opponent.name} 대결 시작까지 {scheduledRow.scheduledStartAt ? timeLeft(scheduledRow.scheduledStartAt, now()) ?? '확인 중' : '확인 중'}</button>
         : incomingPage?.items.length ? <button type="button" className="text-left font-bold" onClick={() => choose('requests')}>

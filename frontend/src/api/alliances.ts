@@ -43,6 +43,13 @@ export interface AllianceApplication {
 
 export type AllianceMatchStatus = 'REQUESTED' | 'SCHEDULED' | 'IN_PROGRESS' | 'FINISHED' | 'CANCELED';
 
+export interface AllianceMatchContribution {
+  allianceId: number;
+  universityId: number;
+  universityName: string | null;
+  score: number;
+}
+
 /**
  * AllianceMatchResponse. A requested, B received. In-progress scores are flushed to the database approximately
  * every minute; final scores are written at settlement.
@@ -61,6 +68,7 @@ export interface AllianceMatch {
   endedAt: string | null;
   aScore: number;
   bScore: number;
+  contributions: AllianceMatchContribution[];
 }
 
 export const MATCH_LIMITS = { minHours: 1, maxHours: 24, defaultHours: 6 } as const;
