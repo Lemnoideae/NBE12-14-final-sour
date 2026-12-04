@@ -346,6 +346,9 @@ function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }:
   const scheduled = useFilteredAllianceMatches(userId, alliance.id, { status: 'SCHEDULED' }, visible);
   const incoming = useFilteredAllianceMatches(userId, alliance.id, { status: 'REQUESTED', direction: 'INCOMING' }, visible);
   const activeRow = active.data?.pages[0]?.items[0];
+  const activeIds = active.data?.pages.flatMap((page) => page.items.map((item) => item.id)) ?? [];
+  // A match that just started can briefly be in both lists; draw it once, as in progress
+  const scheduledIds = (scheduled.data?.pages.flatMap((page) => page.items.map((item) => item.id)) ?? []).filter((id) => !activeIds.includes(id));
   const scheduledRow = scheduled.data?.pages[0]?.items[0];
   const incomingPage = incoming.data?.pages[0];
   const detail = useAllianceMatch(userId, activeRow?.id ?? 0, visible, visible && !!activeRow);
@@ -390,9 +393,16 @@ function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }:
       {(tab) => <div className="flex flex-col gap-2">{tab === 'live' ? <>
         {liveNotice && <p role="status" className={`${BOX} text-xs`}>{liveNotice}</p>}
         {active.data && scheduled.data && !active.data.pages[0]?.items.length && !scheduled.data.pages[0]?.items.length && <p className="text-xs">진행 중이거나 예정된 대결이 없어요</p>}
-        {(!active.isSuccess || active.data.pages.some((page) => page.items.length > 0)) && <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'IN_PROGRESS' }} title="진행 중 대결" selected={liveId} onSelect={showLive} />}
-        {(!scheduled.isSuccess || scheduled.data.pages.some((page) => page.items.length > 0)) && <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'SCHEDULED' }} title="예정된 대결" selected={liveId} onSelect={showLive} />}
-        {liveId !== null && <MatchCard key={liveId} userId={userId} matchId={liveId} alliance={alliance} visible={visible} now={now}
+        {/* 진행 중·예정된 대결: the detail itself, no 상세 보기 step (the lists refetch, so a finished one simply drops out) */}
+        {activeIds.length > 0 && <section aria-label="진행 중 대결" className="flex flex-col gap-2">
+          <h3 className="text-sm font-black">진행 중 대결</h3>
+          {activeIds.map((id) => <MatchCard key={id} userId={userId} matchId={id} alliance={alliance} visible={visible} now={now} onMissing={() => {}} />)}
+        </section>}
+        {scheduledIds.length > 0 && <section aria-label="예정된 대결" className="flex flex-col gap-2">
+          <h3 className="text-sm font-black">예정된 대결</h3>
+          {scheduledIds.map((id) => <MatchCard key={id} userId={userId} matchId={id} alliance={alliance} visible={visible} now={now} onMissing={() => {}} />)}
+        </section>}
+        {liveId !== null && !activeIds.includes(liveId) && !scheduledIds.includes(liveId) && <MatchCard key={liveId} userId={userId} matchId={liveId} alliance={alliance} visible={visible} now={now}
           onMissing={() => forgetLive(`기억해 둔 대결 #${liveId}을(를) 찾을 수 없어 지웠어요.`)} onForget={() => forgetLive(null)} />}
       </> : tab === 'requests' ? <>
         <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'REQUESTED', direction: 'INCOMING' }} title="받은 대결 신청" selected={requestId} onSelect={setRequestId} cards step={4} detail={requestCard} detailAside={requestStatus} onClose={() => setRequestId(null)} />
@@ -591,15 +601,15 @@ function MatchCard({ userId, matchId, alliance, visible, now, history = false, o
             <dt>받은 연합</dt><dd><AllianceName userId={userId} allianceId={match.allianceBId} mine={alliance} tinted={side !== null} /></dd>
             <dt>대결 시간</dt><dd>{formatDurationHours(match.durationHours)}</dd>
             {match.status === 'REQUESTED' && <>
-              <dt>수락 마감</dt><dd>{kst(match.requestExpiredAt)}</dd>
+              <dt>수락 마감</dt><dd>{dateFormat.format(new Date(match.requestExpiredAt))}</dd>
               <dt>남은 시간</dt><dd>{timeLeft(match.requestExpiredAt, now()) ?? '마감 시각이 지났어요'}</dd>
             </>}
-            {match.scheduledStartAt && <><dt>예약 시작</dt><dd>{kst(match.scheduledStartAt)}</dd></>}
+            {match.scheduledStartAt && <><dt>예약 시작</dt><dd>{dateFormat.format(new Date(match.scheduledStartAt))}</dd></>}
             {match.status === 'SCHEDULED' && match.scheduledStartAt && <>
               <dt>시작까지</dt><dd>{timeLeft(match.scheduledStartAt, now()) ?? '시작 시각이 지났어요. 서버 상태를 확인하는 중이에요.'}</dd>
             </>}
-            {match.startedAt && <><dt>시작</dt><dd>{kst(match.startedAt)}</dd></>}
-            {match.endedAt && <><dt>{match.status === 'FINISHED' ? '종료' : '종료 예정'}</dt><dd>{kst(match.endedAt)}</dd></>}
+            {match.startedAt && <><dt>시작</dt><dd>{dateFormat.format(new Date(match.startedAt))}</dd></>}
+            {match.endedAt && <><dt>{match.status === 'FINISHED' ? '종료' : '종료 예정'}</dt><dd>{dateFormat.format(new Date(match.endedAt))}</dd></>}
             {match.status === 'IN_PROGRESS' && match.endedAt && <><dt>남은 시간</dt><dd>{timeLeft(match.endedAt, now()) ?? '곧 정산돼요'}</dd></>}
             {match.status === 'IN_PROGRESS' && <><dt>현재 점수</dt><dd>{match.aScore.toLocaleString()} : {match.bScore.toLocaleString()}</dd></>}
             {match.status === 'FINISHED' && <>
@@ -611,7 +621,7 @@ function MatchCard({ userId, matchId, alliance, visible, now, history = false, o
               </dd>
             </>}
           </dl>
-          {match.status === 'SCHEDULED' && <p>예약을 수락했어요. 시작 여부는 서버가 결정하며 15초마다 다시 확인해요. 수락한 예약은 취소할 수 없어요.</p>}
+          {match.status === 'SCHEDULED' && <p>예약을 수락했어요. 수락한 예약은 취소할 수 없어요.</p>}
           {match.status === 'CANCELED' && <p>신청 취소, 거절, 수락 마감 경과 또는 예약 시작 조건 불충족으로 끝난 대결이에요.</p>}
           {side === null && <p>우리 연합(#{allianceId})의 대결이 아니에요. 보기만 할 수 있어요.</p>}
           {!history && match.status === 'REQUESTED' && side && <MatchActions key={match.id} userId={userId} match={match} side={side} fallbackRef={headingRef} />}

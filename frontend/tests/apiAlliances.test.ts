@@ -402,6 +402,23 @@ for (const mode of ['scores', 'zero', 'empty'] as const) {
   });
 }
 
+test('진행·예정의 예정된 대결은 상세 보기 없이 대결 상세가 바로 보인다', async () => {
+  const data = matchOf(60, { status: 'SCHEDULED', scheduledStartAt: '2026-11-19T13:30:00+09:00' });
+  const row = { ...data, opponent: { id: 8, name: '상대 연합' }, direction: 'OUTGOING', myScore: null, opponentScore: null, result: null };
+  mount({ mine: () => ok(alliance(7)), match: () => ok(data), list(url) {
+    if (!url.pathname.endsWith('/7/matches')) return;
+    return ok({ items: url.searchParams.get('status') === 'SCHEDULED' ? [row] : [], nextCursor: null });
+  } });
+  await openAllianceTab('대결');
+  fireEvent.click(within(await screen.findByRole('tablist', { name: '대결 메뉴' })).getByRole('tab', { name: '진행·예정' }));
+  const upcoming = await screen.findByRole('region', { name: '예정된 대결' });
+  const card = await within(upcoming).findByRole('article', { name: '대결 #60' });
+  await within(card).findByText('예약 시작');
+  assert.doesNotMatch(field(card, '예약 시작') ?? '', /KST/, '예약 시작에는 (KST)를 붙이지 않는다');
+  assertAbsent(within(upcoming).queryByRole('button', { name: /상세 보기/ }));
+  assertAbsent(within(card).queryByRole('button', { name: '이 대결 잊기' }));
+});
+
 test('진행 중 대결은 예약과 신청보다 우선하고 종료 시각 이후 정산 대기다', async () => {
   const data = matchOf(50, { status: 'IN_PROGRESS', endedAt: '2026-11-19T02:00:00Z', aScore: 4, bScore: 9 });
   const row = { ...data, opponent: { id: 8, name: '상대 연합' }, direction: 'INCOMING', myScore: null, opponentScore: null, result: null };
@@ -414,6 +431,12 @@ test('진행 중 대결은 예약과 신청보다 우선하고 종료 시각 이
   await within(board).findByText('정산 대기 중');
   assertAbsent(within(board).queryByText(/수락 대기/));
   assertAbsent(within(board).queryByText(/대결 시작까지/));
+  // 진행·예정의 진행 중 대결은 상세 보기 없이 대결 상세가 바로 보인다
+  fireEvent.click(within(screen.getByRole('tablist', { name: '대결 메뉴' })).getByRole('tab', { name: '진행·예정' }));
+  const live = screen.getByRole('region', { name: '진행 중 대결' });
+  await within(live).findByRole('article', { name: '대결 #50' });
+  assertAbsent(within(live).queryByRole('button', { name: /상세 보기/ }));
+  assert.equal(screen.getAllByTestId('match-card').length, 1, '같은 대결을 두 번 그리지 않는다');
 });
 
 test('신청 현황의 대결 신청은 상대 연합 카드로 보이고 상세 보기로 대결 카드를 연다', async () => {
@@ -1264,7 +1287,8 @@ test('우리 연합에서 상대 연합에 대결을 신청하면 본문을 보�
   assert.match(ours.className, /text-\[#0369a1\]/);
   assert.match(theirs.className, /text-\[#b91c1c\]/);
   assert.equal(field(card, '대결 시간'), '3시간');
-  assert.match(field(card, '수락 마감') ?? '', /2026.*11.*20.*\(KST\)$/);
+  assert.match(field(card, '수락 마감') ?? '', /2026.*11.*20/);
+  assert.doesNotMatch(field(card, '수락 마감') ?? '', /KST/, '수락 마감에는 (KST)를 붙이지 않는다');
   assert.equal(field(card, '남은 시간'), '24시간 0분');
   within(card).getByRole('button', { name: '신청 취소' });
   assertAbsent(within(card).queryByRole('button', { name: '수락' }), '신청한 쪽은 수락할 수 없다');
@@ -1292,7 +1316,7 @@ test('예약 모드만으로 전송하지 않고, KST 예약을 offset 포함 �
   const card = await openSentRequest(50);
   assert.deepEqual(f.calls.filter(({ route }) => route === 'POST /api/v1/alliances/7/matches').map(({ body }) => body),
     [{ opponentAllianceId: 8, durationHours: 6, scheduledStartAt: '2026-11-19T13:30:00+09:00' }]);
-  assert.match(field(card, '예약 시작') ?? '', /2026.*11.*19.*1:30.*KST/);
+  assert.match(field(card, '예약 시작') ?? '', /2026.*11.*19.*1:30/);
 });
 
 test('예약 시각·우리 연합 만료를 검증하고 즉시 시작으로 바꾸면 예약 필드를 보내지 않는다', async () => {
@@ -1362,8 +1386,9 @@ test('받은 연합은 받은 대결 신청의 상세 보기에서 확인 뒤 �
   confirmMatch(card, '수락');
   await waitFor(() => assert.equal(within(popover).getByTestId('match-status').textContent, '진행 중'));
   assert.deepEqual(f.routes('PATCH'), ['PATCH /api/v1/alliances/matches/50/accept']);
-  assert.match(field(card, '시작') ?? '', /\(KST\)$/);
-  assert.match(field(card, '종료 예정') ?? '', /\(KST\)$/);
+  assert.match(field(card, '시작') ?? '', /^2026\. 11\. 19\./);
+  assert.doesNotMatch(field(card, '시작') ?? '', /KST/, '시작·종료 예정에는 (KST)를 붙이지 않는다');
+  assert.doesNotMatch(field(card, '종료 예정') ?? '', /KST/);
   assert.equal(field(card, '남은 시간'), '3시간 0분');
   assert.equal(field(card, '현재 점수'), '0 : 0');
   assert.equal(field(card, '점수'), undefined);
@@ -1386,6 +1411,7 @@ test('예약 신청 수락은 즉시 시작한다고 안내하지 않고, 수락
   await waitFor(() => assert.equal(within(card).getByTestId('match-status').textContent, '예약됨'));
   assert.equal(field(card, '시작까지'), '1시간 30분');
   assert.match(card.textContent ?? '', /수락한 예약은 취소할 수 없어요/);
+  assert.doesNotMatch(card.textContent ?? '', /15초마다/, '서버 확인 주기 안내는 보이지 않는다');
   for (const label of ['수락', '거절', '신청 취소']) assertAbsent(within(card).queryByRole('button', { name: label }));
   assert.deepEqual(f.routes('PATCH'), ['PATCH /api/v1/alliances/matches/50/accept']);
 });
@@ -1485,7 +1511,7 @@ test('종료된 대결은 점수와 승패·무승부를, 남의 대결은 보�
     await waitFor(() => assert.equal(within(card).getByTestId('match-result').textContent, label));
     assert.equal(field(card, '점수'), '1,200 : 980');
     assert.equal(field(card, '현재 점수'), undefined);
-    assert.match(field(card, '종료') ?? '', /\(KST\)$/);
+    assert.doesNotMatch(field(card, '종료') ?? '', /KST/);
     cleanup();
   }
 
