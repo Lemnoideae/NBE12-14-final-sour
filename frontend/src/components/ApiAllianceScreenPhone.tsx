@@ -325,7 +325,8 @@ function MatchHistory({ userId, visible, now }: { userId: number; visible: boole
   return <><h3 className="text-sm font-black">이전 연합 대결 이력</h3>
     <AllianceHistory userId={userId} visible={visible} detail={(alliance, matchId, close) =>
       <MatchCard key={matchId} userId={userId} alliance={alliance} matchId={matchId} visible={visible}
-        now={now} history onMissing={close} onForget={close} />} /></>;
+        now={now} history onMissing={close} bare />}
+      detailAside={(matchId) => <MatchStatusFor userId={userId} matchId={matchId} visible={visible} />} /></>;
 }
 
 function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }: {
@@ -531,11 +532,14 @@ function MatchRequestForm({ userId, allianceId, expiredAt, onRequested, now }: {
   );
 }
 
-function AllianceName({ userId, allianceId, mine }: { userId: number; allianceId: number; mine: Pick<Alliance, 'id' | 'name'> }) {
+/** Colours match the live score line: our alliance blue, the opponent red (the colour says which is ours, so no '(우리)'). `tinted` off (a match we are not in) leaves both plain. */
+function AllianceName({ userId, allianceId, mine, tinted = true }: { userId: number; allianceId: number; mine: Pick<Alliance, 'id' | 'name'>; tinted?: boolean }) {
   const isMine = mine.id === allianceId;
   const detail = useAllianceDetail(userId, isMine ? null : allianceId);
   const name = isMine ? mine.name : detail.data?.name ?? '연합';
-  return <>{name} #{allianceId}{isMine && <strong> (우리)</strong>}</>;
+  return <span data-testid="match-alliance-name" className={tinted ? (isMine ? 'text-[#0369a1]' : 'text-[#b91c1c]') : undefined}>
+    {name} #{allianceId}
+  </span>;
 }
 
 function MatchStatusBadge({ status }: { status: AllianceMatch['status'] }) {
@@ -583,8 +587,8 @@ function MatchCard({ userId, matchId, alliance, visible, now, history = false, o
               <MatchStatusBadge status={match.status} />
             </div>}
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-            <dt>신청한 연합</dt><dd><AllianceName userId={userId} allianceId={match.allianceAId} mine={alliance} /></dd>
-            <dt>받은 연합</dt><dd><AllianceName userId={userId} allianceId={match.allianceBId} mine={alliance} /></dd>
+            <dt>신청한 연합</dt><dd><AllianceName userId={userId} allianceId={match.allianceAId} mine={alliance} tinted={side !== null} /></dd>
+            <dt>받은 연합</dt><dd><AllianceName userId={userId} allianceId={match.allianceBId} mine={alliance} tinted={side !== null} /></dd>
             <dt>대결 시간</dt><dd>{formatDurationHours(match.durationHours)}</dd>
             {match.status === 'REQUESTED' && <>
               <dt>수락 마감</dt><dd>{kst(match.requestExpiredAt)}</dd>

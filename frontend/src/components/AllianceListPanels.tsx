@@ -101,15 +101,14 @@ export function AllianceDirectory({ userId, mode, ownId, disabled, onSelect, ope
         <PickWithPreview alliance={item} picked={selectedId === item.id} disabled={disabled} onPick={() => onSelect(item)}>{detail?.(item)}</PickWithPreview>
       } />} />
   </div>;
+  // 이력: the same cards, with 종료 대결 보기 (the picked one stays tinted while its matches show below)
   return <div className={PANEL}>
     <h3 className="text-sm font-black">{name}</h3>
-    <PageRows name={name} query={query} empty="표시할 연합이 없어요."
-      row={(item) => <>
-        <button type="button" className={`${BUTTON} mb-4 max-w-full break-words text-left`} disabled={disabled} onClick={() => onSelect(item)}>
-          {item.name} 종료 대결 보기
-        </button>
-        <p>{ALLIANCE_STATUS_LABEL[item.status]} · 학교 {item.memberCount}/{ALLIANCE_MAX_SCHOOLS} · {date.format(new Date(item.expiredAt))} 만료</p>
-      </>} />
+    <PageRows name={name} query={query} empty="표시할 연합이 없어요." itemClassName="min-w-0 break-words" listClassName="grid grid-cols-2 gap-2" step={4}
+      row={(item) => <AllianceCardFrame userId={userId} alliance={item} badge={false} selected={selectedId === item.id} action={
+        <button type="button" className={`${BUTTON} w-full ${selectedId === item.id ? 'plaque-yellow' : ''}`} disabled={disabled}
+          aria-pressed={selectedId === item.id} aria-label={`${item.name} 종료 대결 보기`} onClick={() => onSelect(item)}>종료 대결 보기</button>
+      } />} />
   </div>;
 }
 
@@ -342,7 +341,8 @@ export function AllianceMatchList({ userId, allianceId, visible, history = false
           : <button type="button" className={`${BUTTON} w-full ${selected === item.id ? 'plaque-yellow' : ''}`} aria-pressed={selected === item.id}
             onClick={() => onSelect(item.id)} aria-label={`${item.opponent.name} 대결 #${item.id} 상세 보기`}>상세 보기</button>
       }>
-        <p className="text-[11px]">대결 #{item.id} · {item.durationHours}시간{item.status === 'REQUESTED' ? '' : ` · ${MATCH_STATUS_LABEL[item.status]}`}</p>
+        <p className="text-[11px]">대결 #{item.id} · {item.durationHours}시간{item.status === 'REQUESTED' || item.result ? '' : ` · ${MATCH_STATUS_LABEL[item.status]}`}</p>
+        {item.result && <p className="text-[11px] font-bold">{resultLabel[item.result]} · {item.myScore} : {item.opponentScore}</p>}
         {item.scheduledStartAt && <p className="text-[11px]">예약 {date.format(new Date(item.scheduledStartAt))}</p>}
       </AllianceCardShell>} />
   </div>;
@@ -359,17 +359,20 @@ export function AllianceMatchList({ userId, allianceId, visible, history = false
   </div>;
 }
 
-export function AllianceHistory({ userId, visible, detail }: {
-  userId: number; visible: boolean; detail: (alliance: AllianceSummary, id: number, close: () => void) => ReactNode;
+/** 이력: past alliances as cards; 종료 대결 보기 lists that alliance's finished matches as cards, each opening its detail in a popover */
+export function AllianceHistory({ userId, visible, detail, detailAside }: {
+  userId: number; visible: boolean;
+  detail: (alliance: AllianceSummary, id: number, close: () => void) => ReactNode;
+  /** Shown at the right of the popover title (the match status) */
+  detailAside?: (id: number) => ReactNode;
 }) {
   const [alliance, setAlliance] = useState<AllianceSummary | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
+  const close = () => setSelected(null);
   return <div className="flex flex-col gap-3 text-xs">
-    <AllianceDirectory userId={userId} mode="history" onSelect={(item) => { setAlliance(item); setSelected(null); }} />
-    {alliance && <>
-      <p className="font-bold break-words">{alliance.name} 대결 이력</p>
-      <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} history selected={selected} onSelect={setSelected} />
-      {selected !== null && detail(alliance, selected, () => setSelected(null))}
-    </>}
+    <AllianceDirectory userId={userId} mode="history" selectedId={alliance?.id ?? null} onSelect={(item) => { setAlliance(item); setSelected(null); }} />
+    {alliance && <AllianceMatchList key={alliance.id} userId={userId} allianceId={alliance.id} visible={visible} history title={`${alliance.name} 종료 대결`}
+      selected={selected} onSelect={setSelected} onClose={close} cards step={4}
+      detail={(id) => detail(alliance, id, close)} detailAside={detailAside} />}
   </div>;
 }

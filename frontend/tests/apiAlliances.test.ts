@@ -678,7 +678,7 @@ test('가입 신청과 대결은 선택된 탭만 폴링하고, 다시 열면 �
   await waitFor(() => { const currentReads = reads(); assert.ok(currentReads[0] > polledReads[0] && currentReads[1] > polledReads[1]); });
 });
 
-test('현재 소속이 없어도 이력 탭에서 과거 소속의 종료 대결만 조회하고 탭 전환 후 상세를 유지한다', async () => {
+test('현재 소속이 없어도 이력 탭에서 과거 소속의 종료 대결만 카드로 조회하고 상세는 팝오버로 연다', async () => {
   const historyReads: string[] = [];
   const previous = alliance(7, { name: '이전 연합', status: 'EXPIRED' });
   const ended = matchOf(50, { status: 'FINISHED', endedAt: '2026-11-18T12:00:00+09:00', winnerAllianceId: 7, aScore: 10, bScore: 2 });
@@ -696,13 +696,28 @@ test('현재 소속이 없어도 이력 탭에서 과거 소속의 종료 대결
   assert.deepEqual(historyReads, []);
   const panel = await openAllianceTab('대결');
   fireEvent.click(await within(panel).findByRole('button', { name: '이전 연합 종료 대결 보기' }));
-  fireEvent.click(await within(panel).findByRole('button', { name: '상대 연합 대결 #50 상세 보기' }));
-  const card = await within(panel).findByRole('article');
+  // 과거 연합과 종료 대결이 카드로 보이고, 고른 연합 카드는 '종료 대결 보기'가 눌린 상태다
+  assert.equal(within(panel).getByRole('button', { name: '이전 연합 종료 대결 보기' }).getAttribute('aria-pressed'), 'true');
+  const matchList = await within(panel).findByRole('list', { name: '이전 연합 종료 대결' });
+  const matchCardItem = await within(matchList).findByRole('article', { name: '상대 연합' });
+  within(matchCardItem).getByText('승리 · 10 : 2');
+  // 상세는 카드 위 팝오버로 뜨고, 상태는 제목 줄 오른쪽에 있다
+  const open = within(matchCardItem).getByRole('button', { name: '상대 연합 대결 #50 상세 보기' });
+  fireEvent.click(open);
+  const popover = await screen.findByRole('dialog', { name: '대결 #50 상세' });
+  const card = await within(popover).findByRole('article', { name: '대결 #50' });
   await waitFor(() => assert.equal(field(card, '점수'), '10 : 2'));
+  assert.equal((await within(popover).findByTestId('match-status')).textContent, '종료');
+  assertAbsent(within(popover).queryByRole('button', { name: '상세 닫기' }), '팝오버는 바깥 클릭·Esc로 닫는다');
   assert.deepEqual(historyReads, ['/api/v1/alliances', '/api/v1/alliances/7/matches']);
-  await openAllianceTab('우리 연합');
-  assertAbsent(screen.queryByRole('article'));
-  assertSameNode(within(await openAllianceTab('대결')).getByRole('article'), card);
+  // 다른 탭을 눌러도(바깥 클릭이라 팝오버는 닫힘) 돌아오면 고른 연합의 종료 대결 목록은 그대로다
+  const tab = within(screen.getByRole('tablist', { name: '연합 메뉴' })).getByRole('tab', { name: '우리 연합' });
+  fireEvent.pointerDown(tab);
+  fireEvent.click(tab);
+  await waitFor(() => assertAbsent(screen.queryByRole('dialog', { name: '대결 #50 상세' })));
+  const back = await openAllianceTab('대결');
+  await within(back).findByRole('list', { name: '이전 연합 종료 대결' });
+  assert.equal(open.getAttribute('aria-expanded'), 'false');
 });
 
 test('연합을 만들면 다듬은 이름과 기간을 보내고 서버 소속을 다시 조회한다', async () => {
@@ -1242,8 +1257,12 @@ test('우리 연합에서 상대 연합에 대결을 신청하면 본문을 보�
   assert.equal(f.store.data.has('sour.alliance.match.v1:5'), false, '신청 현황 선택은 기억하지 않는다');
   assertAbsent(screen.queryByRole('form', { name: '대결 신청' }));
   assert.equal((await within(screen.getByRole('dialog', { name: '대결 #50 상세' })).findByTestId('match-status')).textContent, '수락 대기');
-  await waitFor(() => assert.equal(field(card, '신청한 연합'), '연합 7 #7 (우리)'));
+  await waitFor(() => assert.equal(field(card, '신청한 연합'), '연합 7 #7'));
   await waitFor(() => assert.equal(field(card, '받은 연합'), '연합 8 #8'));
+  // 중계 점수처럼 우리 연합은 파란색, 상대 연합은 빨간색
+  const [ours, theirs] = within(card).getAllByTestId('match-alliance-name');
+  assert.match(ours.className, /text-\[#0369a1\]/);
+  assert.match(theirs.className, /text-\[#b91c1c\]/);
   assert.equal(field(card, '대결 시간'), '3시간');
   assert.match(field(card, '수락 마감') ?? '', /2026.*11.*20.*\(KST\)$/);
   assert.equal(field(card, '남은 시간'), '24시간 0분');
@@ -1330,7 +1349,7 @@ test('받은 연합은 받은 대결 신청의 상세 보기에서 확인 뒤 �
   const status = await within(popover).findByTestId('match-status');
   assertSameNode(status.parentElement, within(popover).getByRole('heading', { name: '대결 #50 상세' }).parentElement);
   assertAbsent(within(card).queryByTestId('match-status'));
-  await waitFor(() => assert.equal(field(card, '받은 연합'), '연합 8 #8 (우리)'));
+  await waitFor(() => assert.equal(field(card, '받은 연합'), '연합 8 #8'));
   assert.equal(f.store.data.has('sour.alliance.match.v1:5'), false, '신청 현황에서 찾은 대결은 기억하지 않는다');
   within(card).getByRole('button', { name: '거절' });
   fireEvent.click(within(card).getByRole('button', { name: '수락' }));
