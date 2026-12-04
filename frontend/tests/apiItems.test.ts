@@ -221,14 +221,14 @@ test('효과 없음 자동 갱신은 줄을 유지하며 자동 실패도 마지
     for (let i = 0; i < 8; i++) { await new Promise<void>((resolve) => setImmediate(resolve)); t.mock.timers.tick(1); }
   }); };
   await advance(1);
-  const row = screen.getByText('활성 효과 없음');
+  const row = screen.getByText('적용 중인 아이템이 없어요.');
   hold = true; await advance(3000);
   assertAbsent(screen.queryByText('적용 효과를 확인하는 중…'));
-  assert.equal(screen.getByText('활성 효과 없음') === row, true);
+  assert.equal(screen.getByText('적용 중인 아이템이 없어요.') === row, true);
   await act(async () => release(fail(400, 'COMMON_INVALID_INPUT')));
   await advance(1);
   assert.ok(screen.getByText(/적용 효과를 확인하지 못했습니다/));
-  assert.equal(screen.getByText('활성 효과 없음') === row, true);
+  assert.equal(screen.getByText('적용 중인 아이템이 없어요.') === row, true);
 });
 
 test('첫 조회와 수동 조회는 확인 문구와 마지막 효과를 독립적으로 표시한다', async () => {
@@ -237,7 +237,7 @@ test('첫 조회와 수동 조회는 확인 문구와 마지막 효과를 독립
   mount({ activeRead: () => delayed ? new Promise((resolve) => { release = resolve; }) : Promise.resolve(ok(EFFECT)) });
   await waitFor(() => assert.ok(release));
   assert.ok(screen.getByText('적용 효과를 확인하는 중…'));
-  assertAbsent(screen.queryByText('활성 효과 없음'));
+  assertAbsent(screen.queryByText('적용 중인 아이템이 없어요.'));
   assertAbsent(screen.queryByText(/서버 커피 · 서버 배율/));
   delayed = false;
   await act(async () => release(ok(EFFECT)));
@@ -256,8 +256,8 @@ test('효과 교체와 없음은 줄을 바꾸고 일치하는 음료 그림만 
   const coffee = { ...COFFEE, name: '아메리카노' };
   let effect: ActiveItemEffect | null = null;
   mount({ catalog: async () => ok([coffee]), activeRead: async () => ok(effect) });
-  await waitFor(() => assert.ok(screen.getByText('활성 효과 없음')));
-  const empty = screen.getByText('활성 효과 없음');
+  await waitFor(() => assert.ok(screen.getByText('적용 중인 아이템이 없어요.')));
+  const empty = screen.getByText('적용 중인 아이템이 없어요.');
   effect = { ...EFFECT, name: coffee.name };
   act(() => latest.reloadEffect());
   await waitFor(() => assert.ok(screen.getByText(/아메리카노 · 서버 배율/)));
@@ -273,8 +273,8 @@ test('효과 교체와 없음은 줄을 바꾸고 일치하는 음료 그림만 
   assert.equal(other === row, false); assertAbsent(other.querySelector('img'));
   effect = null;
   act(() => latest.reloadEffect());
-  await waitFor(() => assert.ok(screen.getByText('활성 효과 없음')));
-  assert.equal(screen.getByText('활성 효과 없음') === other, false);
+  await waitFor(() => assert.ok(screen.getByText('적용 중인 아이템이 없어요.')));
+  assert.equal(screen.getByText('적용 중인 아이템이 없어요.') === other, false);
 });
 
 test('자동 조회 실패와 진행 중인 자동 조회에 합류한 수동 조회는 마지막 줄을 유지한다', async (t) => {
@@ -318,7 +318,7 @@ test('공유 스케줄러는 보이는 패널 수와 무관하게 갱신하고 �
   try {
     await advance(1);
     assert.equal(reads(), 1);
-    assert.equal(screen.getAllByRole('region', { name: '활성 효과 상세' }).length, 2);
+    assert.equal(screen.getAllByRole('region', { name: '적용 중인 아이템' }).length, 2);
     await advance(1000);
     assertAbsent(screen.queryByText(/3초마다 갱신/));
     await advance(1000);
@@ -422,7 +422,7 @@ test('중복 구매 409는 성공으로 표시하지 않고 서버 조회로 확
 
 test('서버 가격·이름·기간만 표시하고 크레딧 상품은 크레딧 가격으로 구매 창을 열며 null은 활성 효과 없음이다', async () => {
   const f = mount(); await ready();
-  assert.ok(screen.getByText('지속 60초')); assert.ok(screen.getByText('활성 효과 없음'));
+  assert.ok(screen.getByText('지속 60초')); assert.ok(screen.getByText('적용 중인 아이템이 없어요.'));
   assert.equal(screen.getByRole('button', { name: '서버 로고 구매 선택' }).hasAttribute('disabled'), false);
   assert.ok(screen.getByText('400 크레딧')); assertAbsent(screen.queryByText('결제 준비 중'));
   assertAbsent(screen.getByRole('button', { name: '서버 커피 구매 선택' }).querySelector('h1,h2,h3,h4,h5,h6,p,div,section,article'), '상품 버튼 내부는 span 등 phrasing content로 구성하세요.');
@@ -693,7 +693,7 @@ test('구매 201 뒤 효과 조회 실패는 성공을 유지하고 GET만 재�
   assert.equal(game().contribution, 10); assert.equal(latest.receipt?.userItemId, 991); assert.equal(latest.reconcile, null);
   assertAbsent(screen.queryByRole('dialog')); assert.equal(latest.pending, false);
   readFails = false; act(() => latest.reloadEffect()); await ready();
-  assert.equal(f.buys().length, 1); assert.ok(screen.getByText('활성 효과 없음'), '적용되지 않은 서버 효과를 구매 응답만으로 만들지 않는다');
+  assert.equal(f.buys().length, 1); assert.ok(screen.getByText('적용 중인 아이템이 없어요.'), '적용되지 않은 서버 효과를 구매 응답만으로 만들지 않는다');
 });
 
 for (const failure of ['network', '500', 'invalid-response'] as const) {
@@ -772,7 +772,7 @@ test('효과 교체·이름 없음·서버 만료 null은 목업과 중첩하지
   assert.ok(screen.getByText(/새 물약 · 서버 배율 ×4/)); assertAbsent(screen.queryByText(/서버 배율 ×1.5/));
   assert.equal(screen.getByRole('timer').getAttribute('aria-live'), 'off');
   effect = null; await act(async () => latest.reloadEffect()); await waitFor(() => assert.equal(latest.effect?.effect, null));
-  assert.ok(screen.getByText('활성 효과 없음')); assertAbsent(screen.queryByRole('timer'));
+  assert.ok(screen.getByText('적용 중인 아이템이 없어요.')); assertAbsent(screen.queryByRole('timer'));
 });
 
 test('가격 0도 기여도 상품으로 정상 구매하며 클라이언트 가격을 전송하지 않는다', async () => {

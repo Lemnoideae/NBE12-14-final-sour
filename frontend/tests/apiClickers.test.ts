@@ -128,7 +128,7 @@ test('상세 스탯 API 순서, 접힘 기여도, 레벨표 토글과 강화 후
   await waitFor(() => assert.equal(game().contribution, 80));
   const campus = screen.getByRole('region', { name: '캠퍼스' });
   const altar = screen.getByRole('region', { name: '내 클리커 & 기여도' });
-  const effect = screen.getByRole('region', { name: '활성 효과 상세' });
+  const effect = screen.getByRole('region', { name: '적용 중인 아이템' });
   const roadmap = within(campus).getByRole('button', { name: '성장 로드맵 보기' });
   assert.equal(roadmap.getAttribute('aria-expanded'), 'false');
   assert.equal(within(campus).queryAllByRole('group', { name: /^캠퍼스 Lv\./ }).length, 0);
@@ -157,6 +157,15 @@ test('상세 스탯 API 순서, 접힘 기여도, 레벨표 토글과 강화 후
   assert.equal(altar.textContent?.match(/보유 기여도 80점/g)?.length, 1);
   assert.ok(screen.getByText('필요 50점'));
   const button = screen.getByRole('button', { name: '클리커 강화하기' });
+  assert.equal(button.getAttribute('aria-disabled'), 'false');
+  assertAbsent(within(altar).queryByText(/서버 레벨표 기준/));
+  const helpId = button.getAttribute('aria-describedby');
+  assert.ok(helpId);
+  const help = document.getElementById(helpId);
+  assert.ok(help);
+  assert.equal(help.getAttribute('role'), 'status');
+  assert.equal(help.textContent, '');
+  assert.ok(help.classList.contains('empty:sr-only'));
   const tableToggle = screen.getByRole('button', { name: '클리커 레벨표 보기' });
   assert.equal(button.nextElementSibling === tableToggle, true);
   assert.equal(tableToggle.getAttribute('aria-expanded'), 'false');
@@ -169,6 +178,9 @@ test('상세 스탯 API 순서, 접힘 기여도, 레벨표 토글과 강화 후
   fireEvent.click(button); await waitForUpgradeSync(12, 30);
   assert.equal(f.upgrades().length, 1);
   assert.equal(line.textContent, '보유 기여도 30점');
+  assert.equal(button.getAttribute('aria-disabled'), 'true');
+  assert.equal(help.textContent, '업그레이드에 필요한 기여도가 부족합니다.');
+  assert.equal(help.matches(':empty'), false);
 });
 
 test('레벨표는 장식 스프라이트와 범위 밖 대체 아이콘을 보이며 행 제목은 레벨만 읽는다', async () => {
@@ -176,7 +188,9 @@ test('레벨표는 장식 스프라이트와 범위 밖 대체 아이콘을 보�
   mount({ stats: true, desktop: true, profile: { ...ME, clicker: { level: 1, clickPower: 1, nextLevelRequiredScore: 50 } }, levels: async () => ok(levels) });
   await ready();
   fireEvent.click(screen.getByRole('button', { name: '클리커 레벨표 보기' }));
-  const table = screen.getByRole('table', { name: '서버 클리커 레벨표 · 해당 레벨 도달 비용' });
+  const table = screen.getByRole('table', { name: '클리커 레벨표' });
+  assert.ok(table.querySelector('caption')?.classList.contains('sr-only'));
+  assertAbsent(screen.queryByText(/서버 클리커 레벨표/));
   const scroller = screen.getByRole('region', { name: '클리커 레벨표 스크롤' });
   assert.ok(scroller.classList.contains('overflow-auto'));
   assert.ok(scroller.classList.contains('max-h-52'));
