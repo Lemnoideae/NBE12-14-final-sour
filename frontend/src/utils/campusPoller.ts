@@ -2,6 +2,8 @@ import type { CampusSnapshot, CampusSnapshotPart } from '../api/campus';
 
 const TICK_MS = 1000;
 const DETAIL_MS = 5000;
+/** Carry detail on an activity request; if activity stays fresh, fetch detail alone after 6s. */
+const DETAIL_FALLBACK_MS = DETAIL_MS + TICK_MS;
 /** Interval callbacks can arrive a few milliseconds before the wall-clock boundary. */
 const TICK_JITTER_MS = 5;
 const MAX_BACKOFF_MS = 10_000;
@@ -30,8 +32,10 @@ export function createCampusPoller(options: CampusPollerOptions) {
     if (!running || options.isHidden() || inflight || now < nextAttempt) return;
     const parts: CampusSnapshotPart[] = first ? ['activity', 'detail', 'effect'] : [];
     if (!first) {
-      if (!options.isFresh()) parts.push('activity');
-      if (now - detailAt >= DETAIL_MS - TICK_JITTER_MS) parts.push('detail');
+      const activityNeeded = !options.isFresh();
+      const elapsed = now - detailAt;
+      if (activityNeeded) parts.push('activity');
+      if (elapsed >= (activityNeeded ? DETAIL_MS : DETAIL_FALLBACK_MS) - TICK_JITTER_MS) parts.push('detail');
     }
     if (!parts.length) return;
     const controller = new AbortController();

@@ -30,6 +30,7 @@ test('첫 조회와 1초 활동, 5초 상세, 신선한 활동 건너뛰기', as
   assert.deepEqual(h.calls, [['activity', 'detail', 'effect']]);
   await h.tick(); assert.deepEqual(h.calls[1], ['activity']);
   h.setFresh(true); await h.tick(); await h.tick(); await h.tick(); assert.equal(h.calls.length, 2);
+  await h.tick(); assert.equal(h.calls.length, 2);
   await h.tick(); assert.deepEqual(h.calls[2], ['detail']);
   h.setFresh(false); await h.tick(5000); assert.deepEqual(h.calls[3], ['activity', 'detail']);
   h.poller.stop();
@@ -41,7 +42,7 @@ test('상세 응답이 수십 ms 늦어도 요청 시작 tick에서 5초마다 �
   const detailsAt: number[] = [];
   const pending: Array<() => void> = [];
   const poller = createCampusPoller({
-    now: () => now, isHidden: () => false, isFresh: () => true,
+    now: () => now, isHidden: () => false, isFresh: () => false,
     interval: (callback) => { tick = callback; return () => {}; },
     request: (parts) => {
       if (parts.includes('detail')) detailsAt.push(now);
@@ -61,9 +62,33 @@ test('상세 응답이 수십 ms 늦어도 요청 시작 tick에서 5초마다 �
 
 test('다섯 번째 tick이 1ms 일찍 와도 상세를 다음 초로 미루지 않는다', async () => {
   const h = harness();
-  h.poller.start(); await h.flush(); h.setFresh(true);
+  h.poller.start(); await h.flush(); h.setFresh(false);
   await h.tick(4999);
-  assert.deepEqual(h.calls[1], ['detail']);
+  assert.deepEqual(h.calls[1], ['activity', 'detail']);
+  h.poller.stop();
+});
+
+test('활동이 2초마다 필요하면 5초에 대기하고 6초 활동 요청에 상세를 얹는다', async () => {
+  const h = harness(); h.poller.start(); await h.flush();
+  for (let second = 1; second <= 12; second++) {
+    h.setFresh(second % 2 === 1);
+    await h.tick();
+  }
+  assert.deepEqual(h.calls, [
+    ['activity', 'detail', 'effect'], ['activity'], ['activity'], ['activity', 'detail'],
+    ['activity'], ['activity'], ['activity', 'detail'],
+  ]);
+  h.poller.stop();
+});
+
+test('활동이 계속 신선하면 상세를 6초마다 단독 요청한다', async () => {
+  const h = harness(); h.poller.start(); await h.flush(); h.setFresh(true);
+  for (let second = 1; second <= 12; second++) {
+    await h.tick();
+    if (second === 5) assert.equal(h.calls.length, 1);
+    if (second === 6) assert.deepEqual(h.calls[1], ['detail']);
+  }
+  assert.deepEqual(h.calls, [['activity', 'detail', 'effect'], ['detail'], ['detail']]);
   h.poller.stop();
 });
 
