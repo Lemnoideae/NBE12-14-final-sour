@@ -197,8 +197,76 @@ const openAllianceTab = async (name: string) => {
   if (tab.getAttribute('aria-selected') !== 'true') fireEvent.click(tab);
   return screen.getByRole('tabpanel', { name });
 };
-const openApplicationDecision = async () => within(await openAllianceTab('가입 신청')).findByRole('form', { name: '가입 신청 처리' });
-const openMatchRequest = async () => within(await openAllianceTab('대결')).findByRole('form', { name: '대결 신청' });
+const openApplicationDecision = async () => {
+  const form = await within(await openAllianceTab('가입 신청')).findByRole('form', { name: '가입 신청 처리' });
+  const toggle = within(form).getByRole('button', { name: '번호로 찾기' });
+  if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
+  return form;
+};
+const openMatchRequest = async () => {
+  const form = await within(await openAllianceTab('대결')).findByRole('form', { name: '대결 신청' });
+  const toggle = within(form).getByRole('button', { name: '번호로 찾기' });
+  if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
+  return form;
+};
+test('번호 찾기는 네 화면에서 목록 뒤에 닫혀 있고 열면 입력할 수 있다', async () => {
+  mount({ mine: () => ok(alliance(7)) });
+  const check = (scope: HTMLElement, heading: string, label: string) => {
+    const list = within(scope).getByRole('heading', { name: heading });
+    const toggle = within(scope).getByRole('button', { name: '번호로 찾기' });
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+    assertAbsent(within(scope).queryByRole('textbox', { name: label }));
+    assert.ok(list.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING);
+    fireEvent.click(toggle);
+    within(scope).getByRole('textbox', { name: label });
+  };
+  check(await openAllianceTab('연합 찾기'), '연합 목록', '연합 ID');
+  const apps = await openAllianceTab('가입 신청');
+  check(within(apps).getByRole('form', { name: '가입 신청 처리' }), '받은 가입 신청', '신청 번호');
+  await openAllianceTab('대결');
+  fireEvent.click(within(screen.getByRole('tablist', { name: '대결 메뉴' })).getByRole('tab', { name: '새 신청' }));
+  check(screen.getByRole('form', { name: '대결 신청' }), '상대 연합 목록', '상대 연합 ID');
+  fireEvent.click(within(screen.getByRole('tablist', { name: '대결 메뉴' })).getByRole('tab', { name: '신청 현황' }));
+  check(screen.getByRole('tabpanel', { name: '신청 현황' }), '보낸 대결 신청', '대결 번호로 찾기');
+});
+
+test('상대 선택과 직접 입력은 마지막 조작이 우선하고 빈 신청은 펼쳐 초점을 옮긴다', async () => {
+  const f = mount({ mine: () => ok(alliance(7)), list(url) {
+    if (url.pathname === '/api/v1/alliances') return ok({ items: [{ ...alliance(8, { name: '상대' }), memberCount: 2 }], nextCursor: null });
+  } });
+  await openAllianceTab('대결');
+  fireEvent.click(within(screen.getByRole('tablist', { name: '대결 메뉴' })).getByRole('tab', { name: '새 신청' }));
+  let form = screen.getByRole('form', { name: '대결 신청' });
+  fireEvent.click(within(form).getByRole('button', { name: '대결 신청하기' }));
+  const input = within(form).getByRole('textbox', { name: '상대 연합 ID' });
+  assertSameNode(document.activeElement, input);
+  within(form).getByRole('alert');
+  fireEvent.click(await within(form).findByRole('button', { name: '상대 선택' }));
+  within(form).getByText('선택한 상대 연합: 상대 #8');
+  fireEvent.change(input, { target: { value: '9' } });
+  within(form).getByText('선택한 상대 연합: #9 (번호로 입력)');
+  fireEvent.click(within(form).getByRole('button', { name: '대결 신청하기' }));
+  await waitFor(() => assert.equal((f.calls.find((call) => call.route === 'POST /api/v1/alliances/7/matches')?.body as { opponentAllianceId: number }).opponentAllianceId, 9));
+  fireEvent.click(within(screen.getByRole('tablist', { name: '대결 메뉴' })).getByRole('tab', { name: '새 신청' }));
+  form = screen.getByRole('form', { name: '대결 신청' });
+  fireEvent.click(within(form).getByRole('button', { name: '번호로 찾기' }));
+  fireEvent.change(within(form).getByRole('textbox', { name: '상대 연합 ID' }), { target: { value: '9' } });
+  fireEvent.click(await within(form).findByRole('button', { name: '상대 선택' }));
+  fireEvent.click(within(form).getByRole('button', { name: '대결 신청하기' }));
+  await waitFor(() => assert.deepEqual(f.calls.filter((call) => call.route === 'POST /api/v1/alliances/7/matches').map((call) => (call.body as { opponentAllianceId: number }).opponentAllianceId), [9, 8]));
+});
+
+test('연합 찾기는 목록 다음에 닫힌 번호 찾기를 보여 준다', async () => {
+  mount();
+  const panel = await openAllianceTab('연합 찾기');
+  const list = await within(panel).findByRole('heading', { name: '연합 목록' });
+  const toggle = within(panel).getByRole('button', { name: '번호로 찾기' });
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assertAbsent(within(panel).queryByRole('textbox', { name: '연합 ID' }));
+  assert.ok(list.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING);
+  fireEvent.click(toggle);
+  within(panel).getByRole('textbox', { name: '연합 ID' });
+});
 const createForm = () => screen.getByRole('form', { name: '연합 만들기' });
 const fillName = (value: string) => fireEvent.change(within(createForm()).getByLabelText('연합 이름'), { target: { value } });
 const openCreateConfirmation = () => fireEvent.click(within(createForm()).getByRole('button', { name: '연합 만들기' }));
@@ -597,7 +665,9 @@ test('만료 시각에 15초 주기를 기다리지 않고 서버 소속을 다�
 test('연합 ID로 찾으면 그 연합을 보이고 기억하지는 않는다. 잘못된 ID는 보내지 않는다', async () => {
   const f = mount({ detail: (id) => id === 404 ? fail(404, 'ALLY_NOT_FOUND', '연합을 찾을 수 없습니다.') : ok(alliance(id)) });
   await screen.findByRole('form', { name: '연합 만들기' });
-  const lookup = within(await openAllianceTab('연합 찾기')).getByRole('form', { name: '연합 ID로 찾기' });
+  const panel = await openAllianceTab('연합 찾기');
+  fireEvent.click(within(panel).getByRole('button', { name: '번호로 찾기' }));
+  const lookup = within(panel).getByRole('form', { name: '연합 ID로 찾기' });
   const input = within(lookup).getByLabelText('연합 ID');
   fireEvent.change(input, { target: { value: '0' } });
   fireEvent.click(within(lookup).getByRole('button', { name: '찾기' }));
@@ -744,7 +814,10 @@ test('같은 프레임에서 계정을 바꿔도 이전 계정의 소속과 관�
 });
 
 const lookup = async (id: number) => {
-  const form = within(await openAllianceTab('연합 찾기')).getByRole('form', { name: '연합 ID로 찾기' });
+  const panel = await openAllianceTab('연합 찾기');
+  const toggle = within(panel).getByRole('button', { name: '번호로 찾기' });
+  if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
+  const form = within(panel).getByRole('form', { name: '연합 ID로 찾기' });
   fireEvent.change(within(form).getByLabelText('연합 ID'), { target: { value: String(id) } });
   fireEvent.click(within(form).getByRole('button', { name: '찾기' }));
   const detail = await screen.findByRole('article', { name: `연합 #${id}` });
@@ -1281,7 +1354,9 @@ test('받은 신청 목록은 번호 없이 승인되고 권한 오류가 나면
       alliance: { id: 7, name: '우리 연합' }, university: { id: YONSEI, name: '연세대학교', logoUrl: null },
       status: 'PENDING', createdAt: '2026-11-19T10:00:00+09:00' }], nextCursor: null });
   } });
-  await openApplicationDecision();
+  const panel = await openAllianceTab('가입 신청');
+  const decisionForm = within(panel).getByRole('form', { name: '가입 신청 처리' });
+  assert.equal(within(decisionForm).getByRole('button', { name: '번호로 찾기' }).getAttribute('aria-expanded'), 'false');
   fireEvent.click(await screen.findByRole('button', { name: '연세대학교 가입 신청 승인' }));
   confirmAction('가입 승인');
   const inbox = screen.getByRole('region', { name: '받은 가입 신청' });

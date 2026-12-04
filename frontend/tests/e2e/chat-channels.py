@@ -160,6 +160,7 @@ def verify(page, url, desktop, screenshot):
         switch(chat, union)
     activate(chat.get_by_role('button', name=SEARCH, exact=True))
     expect(destination.get_by_role('heading', name='연합 찾기', exact=True)).to_be_focused()
+    activate(destination.get_by_role('button', name='번호로 찾기', exact=True))
     destination.get_by_role('textbox', name='연합 ID', exact=True).fill('25')
     activate(destination.get_by_role('button', name='찾기', exact=True))
     expect(destination.get_by_role('button', name='이 연합에 가입 신청')).to_be_visible()
