@@ -2,6 +2,8 @@ import type { SchoolId } from '../data/schoolIds.ts';
 import React, { useId, useRef, useState } from 'react';
 import { Search, ChevronDown } from 'lucide-react';
 import { API_MODE } from '../api/mode';
+import { ALLIANCE_INVITATIONS_ENABLED } from '../api/alliances';
+import { SchoolActionDropdown } from './SchoolActionMenu';
 import { Screen1NationalMap } from './Screen1NationalMap';
 import { Screen2RegionMap } from './Screen2RegionMap';
 import { BottomNavFooter, type NavTab } from './BottomNav';
@@ -50,7 +52,11 @@ interface MapScreenPhoneProps {
   initialRegion?: MapRegion;
   collapsibleChrome?: boolean;
   visitBlocked?: string;
+  onGoToLogin?: () => void;
+  allianceActionsEnabled?: boolean;
 }
+
+type MapDropdownState = { schoolId: SchoolId; anchorEl: HTMLElement; placement: 'top' | 'bottom'; source: 'bar' | 'map' };
 
 /**
  * Map phone shared by the single map and the comparison demo.
@@ -65,6 +71,8 @@ export const MapScreenPhone: React.FC<MapScreenPhoneProps> = ({
   initialRegion = '전체',
   collapsibleChrome = false,
   visitBlocked,
+  onGoToLogin,
+  allianceActionsEnabled = ALLIANCE_INVITATIONS_ENABLED,
 }) => {
   // Mock rows or the server's ranks on the school directory, by mode (SCRUM-162).
   const map = useMapSchools();
@@ -73,6 +81,8 @@ export const MapScreenPhone: React.FC<MapScreenPhoneProps> = ({
   const [revealMarker, setRevealMarker] = useState(0);
   const [chromeHidden, setChromeHidden] = useState(false);
   const [listExpanded, setListExpanded] = useState(false);
+  const [dropdown, setDropdown] = useState<MapDropdownState | null>(null);
+  const menuId = useId();
   const searchId = useId();
   const listId = useId();
   const canCollapse = collapsibleChrome && !panel;
@@ -98,11 +108,19 @@ export const MapScreenPhone: React.FC<MapScreenPhoneProps> = ({
     update({ selectedSchoolId: schoolId });
     if (!panel && !serviceLayout) onSelectSchool?.(schoolId);
   };
-  const selectMarker = (schoolId: SchoolId) => {
+  const selectMarker = (schoolId: SchoolId, anchorEl?: HTMLElement) => {
+    if (!panel && !serviceLayout) { select(schoolId); return; }
+    if (selectedSchoolId === schoolId && anchorEl) {
+      setDropdown(previous => previous?.source === 'map' && previous.schoolId === schoolId && previous.anchorEl === anchorEl
+        ? null : { schoolId, anchorEl, placement: 'bottom', source: 'map' });
+      return;
+    }
+    setDropdown(null);
     select(schoolId);
-    if (panel || serviceLayout) setRevealMarker(value => value + 1);
+    setRevealMarker(value => value + 1);
   };
   const selectRow = (schoolId: SchoolId) => {
+    setDropdown(null);
     if (!serviceLayout) {
       update({ selectedSchoolId: schoolId === selectedSchoolId ? undefined : schoolId });
       return;
@@ -115,6 +133,7 @@ export const MapScreenPhone: React.FC<MapScreenPhoneProps> = ({
     listToggleRef.current?.focus();
   };
   const changeRegion = (next: MapRegion, fromPicker = false) => {
+    setDropdown(null);
     if (next !== region) regionChangedAt.current = performance.now();
     if (serviceLayout) {
       const expanded = fromPicker && childMapRegions(next).length > 0;
@@ -127,15 +146,9 @@ export const MapScreenPhone: React.FC<MapScreenPhoneProps> = ({
     if (region === '전체' || performance.now() - regionChangedAt.current < RETURN_TO_NATIONAL_GUARD_MS) return;
     changeRegion(serviceLayout ? parentMapRegion(region) : '전체');
   };
-  // Service maps select first; explicit visit or double click visits unless blocked.
   const blocked = panel?.visitBlocked ?? visitBlocked;
   const visit = panel?.onVisit ?? onSelectSchool ?? (() => {});
-  const visitMarker = panel || serviceLayout ? (schoolId: SchoolId) => {
-    if (blocked) return;
-    soundManager.playBuySound();
-    visit(schoolId);
-  } : undefined;
-  const changeQuery = (next: string) => { if (serviceLayout) setListExpanded(next.trim().length > 0); update({ query: next }); };
+  const changeQuery = (next: string) => { setDropdown(null); if (serviceLayout) setListExpanded(next.trim().length > 0); update({ query: next }); };
   const selectedSchool = schools.find(school => school.id === selectedSchoolId);
 
   if (map.status !== 'ready') {
@@ -158,17 +171,26 @@ export const MapScreenPhone: React.FC<MapScreenPhoneProps> = ({
   // Only the service list is alphabetical. The map and TOP 3 retain rank order.
   const listRows = serviceLayout ? [...listed].sort((a, b) => a.name.localeCompare(b.name, 'ko') || a.id - b.id) : listed;
   const selectionNotice = excluded ? '선택 학교가 검색 결과에 없습니다.' : '';
-  const sceneProps = { embedded, regionSchools, selectedSchoolId, onSelectSchool: selectMarker, onVisitSchool: visitMarker };
+  const listOpen = listExpanded && !(canCollapse && chromeHidden);
+  const barSchool = serviceLayout ? selectedSchool : panel ? listed.find(school => school.id === selectedSchoolId) : undefined;
+  const dropdownSchool = dropdown && !listOpen ? (dropdown.source === 'bar' ? barSchool : selectedSchool) : undefined;
+  const activeDropdown = dropdown && dropdownSchool && dropdown.schoolId === dropdownSchool.id ? dropdown : null;
+  const toggleBarMenu = (anchorEl: HTMLElement) => {
+    if (!barSchool) return;
+    setDropdown(previous => previous?.source === 'bar' && previous.schoolId === barSchool.id
+      ? null : { schoolId: barSchool.id, anchorEl, placement: 'top', source: 'bar' });
+  };
+  const sceneProps = { embedded, regionSchools, selectedSchoolId, onSelectSchool: selectMarker,
+    openMenuSchoolId: activeDropdown?.source === 'map' ? activeDropdown.schoolId : undefined, menuId };
   const search = <MapSearchHeader region={region} query={query} placeholder={getSearchPlaceholder(region)}
     onRegionChange={next => changeRegion(next, true)} onQueryChange={changeQuery}
     regionPicker={serviceLayout ? { toggleRef, expanded: regionsExpanded, onToggle: () => update({ regionsExpanded: !regionsExpanded }) } : undefined}
     searchStatus={formatWorkspaceSearchStatus(embedded && !serviceLayout, query, listed.length)}
     selectionNotice={panel ? selectionNotice : undefined} />;
-  const listOpen = listExpanded && !(canCollapse && chromeHidden);
   const serviceList = <div className="game-map-service-list" data-hidden={canCollapse && chromeHidden}>
     <div id={listId} inert={canCollapse && chromeHidden}>
       <button ref={listToggleRef} type="button" className="game-map-list-toggle" aria-expanded={listOpen} aria-controls={`${listId}-rows`}
-        onClick={() => { soundManager.playTabSound(); setListExpanded(open => !open); }}>
+        onClick={() => { soundManager.playTabSound(); setDropdown(null); setListExpanded(open => !open); }}>
         {listOpen ? '학교 목록 접기' : '학교 목록 펼치기'} · {listed.length}개교
         {listOpen ? <ChevronDown size={16} /> : <ChevronDown size={16} className="rotate-180" />}
       </button>
@@ -189,15 +211,15 @@ export const MapScreenPhone: React.FC<MapScreenPhoneProps> = ({
   // Keep the old scene-specific shell on comparisons; keep controls mounted in the service.
   const frameKey = serviceLayout ? 'service' : String(region === '충청');
   const footer = serviceLayout ? <>
-    <div className="game-map-service-action"><WorkspaceMapActionBar school={selectedSchool}
-      regional={region !== '전체'} subregions={childMapRegions(region).length > 0} parentRegion={parentMapRegion(region)} onVisit={visit} blocked={blocked} onClearSelection={selectedSchool ? () => update({ selectedSchoolId: undefined }) : undefined} /></div>
+    <div className="game-map-service-action"><WorkspaceMapActionBar school={barSchool} menuOpen={activeDropdown?.source === 'bar'} menuId={menuId} onToggleMenu={toggleBarMenu}
+      regional={region !== '전체'} subregions={childMapRegions(region).length > 0} parentRegion={parentMapRegion(region)} blocked={blocked} onClearSelection={selectedSchool ? () => { setDropdown(null); update({ selectedSchoolId: undefined }); } : undefined} /></div>
     {!panel && <BottomNavFooter activeTab="map" onChangeTab={onNavigateTab} />}
-  </> : panel ? <WorkspaceMapActionBar school={listed.find(school => school.id === selectedSchoolId)}
-    regional={region !== '전체'} onVisit={panel.onVisit} blocked={panel.visitBlocked} /> : undefined;
+  </> : panel ? <WorkspaceMapActionBar school={barSchool} menuOpen={activeDropdown?.source === 'bar'} menuId={menuId} onToggleMenu={toggleBarMenu}
+    regional={region !== '전체'} blocked={blocked} /> : undefined;
   return <MapFrame key={frameKey} embedded={embedded} search={search} list={list} footer={footer} overlayList={serviceLayout}
     chromeHidden={canCollapse ? chromeHidden : undefined} searchId={canCollapse ? searchId : undefined}>
     <MapSceneViewport region={region} animated={serviceLayout} fit={serviceLayout ? 'service' : panel ? 'panel' : undefined} onEmptyDoubleActivate={returnToParent}
-      onEmptyActivate={canCollapse ? () => setChromeHidden(hidden => !hidden) : undefined} delayEmptyActivate={region !== '전체'}
+      onEmptyActivate={canCollapse && !activeDropdown ? () => setChromeHidden(hidden => !hidden) : undefined} delayEmptyActivate={region !== '전체'}
       listPage={serviceListPage} listPageOpen={serviceLayout && listOpen}
       overlay={canCollapse && chromeHidden && <button type="button" className="game-mobile-map-show" aria-expanded="false"
         aria-controls={`${searchId} ${listId}`} onClick={showChrome}><Search size={16} /> 검색·목록 보기 <ChevronDown size={16} /></button>}>
@@ -206,5 +228,10 @@ export const MapScreenPhone: React.FC<MapScreenPhoneProps> = ({
         : <Screen1NationalMap {...sceneProps} schools={schools} region={region}
             serviceLayout={serviceLayout} onClusterSelect={(next) => { changeRegion(next); toggleRef.current?.focus(); }} />}
     </MapSceneViewport>
+    {activeDropdown && dropdownSchool && <SchoolActionDropdown id={menuId} open anchorEl={activeDropdown.anchorEl}
+      school={{ id: dropdownSchool.id, name: dropdownSchool.name, score: dropdownSchool.score, isMine: dropdownSchool.isMySchool }}
+      source={serviceLayout ? 'api' : 'mock'} preferredPlacement={activeDropdown.placement}
+      onVisitSchool={id => { soundManager.playBuySound(); visit(id as SchoolId); }} onGoToLogin={onGoToLogin}
+      visitBlocked={blocked} allianceActionsEnabled={allianceActionsEnabled} onClose={() => setDropdown(null)} />}
   </MapFrame>;
 };

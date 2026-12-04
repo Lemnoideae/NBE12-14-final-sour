@@ -25,13 +25,13 @@ const pinCenter = (point: Point) => ({
 });
 
 /** Fit visible controls in CSS pixels without changing the image transform or the underlying school points. */
-export function WorkspaceMapPins({ pins, selectedId, onSelect, onVisit, landViewport }: {
+export function WorkspaceMapPins({ pins, selectedId, onSelect, openMenuSchoolId, menuId, landViewport }: {
   pins: readonly WorkspacePin[];
   landViewport?: RegionViewport;
   selectedId?: SchoolId;
-  onSelect: (id: SchoolId) => void;
-  /** Region maps: a double click visits; the clicks before it have already selected the row (plan §5-3). */
-  onVisit?: (id: SchoolId) => void;
+  onSelect: (id: SchoolId, anchorEl?: HTMLElement) => void;
+  openMenuSchoolId?: SchoolId;
+  menuId?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [placed, setPlaced] = useState<ReturnType<typeof placeWorkspaceMapPins>>();
@@ -79,7 +79,7 @@ export function WorkspaceMapPins({ pins, selectedId, onSelect, onVisit, landView
     fit();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(fit);
-    [layer, ...controls, ...labels, ...ranks, ...obstacles].forEach(node => observer.observe(node));
+    for (const node of [layer, ...controls, ...labels, ...ranks, ...obstacles]) observer.observe(node);
     return () => observer.disconnect();
   }, [pins, selectedId, landViewport]);
 
@@ -102,13 +102,13 @@ export function WorkspaceMapPins({ pins, selectedId, onSelect, onVisit, landView
       return <button key={school.id} type="button" data-school-id={school.id} data-top-rank={highlighted ? school.rank : undefined}
           data-own-school={school.isMySchool || undefined} data-no-touch44
           aria-label={`${school.name} 전국 ${school.rank}위`} aria-pressed={selectedId === school.id}
+          aria-expanded={openMenuSchoolId === school.id ? true : undefined} aria-controls={openMenuSchoolId === school.id ? menuId : undefined}
           className="game-map-pin" style={logoPosition}
           onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) { setFocused(school.id); setDismissed(false); } }}
           onBlur={() => setFocused(undefined)}
           onPointerEnter={(event) => { if (event.pointerType === 'mouse') { setHovered(school.id); setDismissed(false); } }}
           onPointerLeave={() => setHovered(undefined)}
-          onClick={() => { soundManager.playTabSound(); onSelect(school.id); }}
-          onDoubleClick={onVisit && (() => onVisit(school.id))}>
+          onClick={event => { soundManager.playTabSound(); onSelect(school.id, event.currentTarget); }}>
           <SchoolBadge school={school} className="game-map-pin-logo" />
           {highlighted && <span className="game-map-pin-medal" aria-hidden="true">{school.rank}</span>}
           {highlighted && <span className="game-map-pin-rank" data-pin-id={school.id} style={platePosition(layout?.rank, layout?.logo)}>

@@ -10,7 +10,7 @@ import { JSDOM } from 'jsdom';
 import type { MyInfo } from '../src/api/users';
 import type { DepartmentRankingPage, UniversityRankingPage, UserRankingPage } from '../src/api/rankings';
 import { installDialogStub } from './helpers/dialogStub';
-import { assertAbsent } from './helpers/domAssert';
+import { assertAbsent, assertSameNode } from './helpers/domAssert';
 
 const assets = registerHooks({ load(url, context, nextLoad) {
   if (/\.(jpg|png|webp|svg)(\?.*)?$/.test(url)) return { format: 'module', source: 'export default "/asset";', shortCircuit: true };
@@ -35,7 +35,8 @@ const { RANK_TREND_TONE, RankingStatusNotice, SIGNED_OUT_RANKING_NOTICE, rankTre
 const { RankingScreenPhone } = await import('../src/components/RankingScreenPhone');
 const { RankingHall } = await import('../src/components/RankingHall');
 const { RankingsView } = await import('../src/components/RankingsView');
-const { RankingSchoolMenu, RankingSchoolTrigger } = await import('../src/components/RankingSchoolMenu');
+const { RankingSchoolTrigger, RankingSchoolAccordionPanel } = await import('../src/components/RankingSchoolMenu');
+const { SchoolActionDropdown } = await import('../src/components/SchoolActionMenu');
 const { RankingScreen1Phone } = await import('../src/components/RankingScreen1Phone');
 const { RankingScreen2Phone } = await import('../src/components/RankingScreen2Phone');
 const { INITIAL_GAME_STATE } = await import('../src/utils/gameModel');
@@ -137,9 +138,10 @@ function mountSchoolMenu({ own, target, signedIn = true, enabled = true, isMine 
   }) as typeof fetch });
   const queryClient = createQueryClient(); clients.push(queryClient);
   if (signedIn) { client.session.signIn('member-a'); queryClient.setQueryData(userKeys.me, ME); }
-  render(React.createElement(ApiProvider, { client, queryClient, children: React.createElement(RankingSchoolMenu, {
-    source: 'api', school: { id: isMine ? 1 : 4, name: '대상 학교', score: 1234, isMine }, allianceActionsEnabled: enabled,
-    onVisitSchool: (id) => visits.push(id), close: () => {},
+  const anchor = document.createElement('button'); document.body.appendChild(anchor);
+  render(React.createElement(ApiProvider, { client, queryClient, children: React.createElement(SchoolActionDropdown, {
+    open: true, anchorEl: anchor, source: 'api', school: { id: isMine ? 1 : 4, name: '대상 학교', score: 1234, isMine }, allianceActionsEnabled: enabled,
+    onVisitSchool: (id: number) => visits.push(id), onClose: () => {},
   }) }));
   return { reads, writes, visits };
 }
@@ -188,7 +190,7 @@ for (const direction of ['invite', 'apply'] as const) {
   test(`학교 메뉴 ${direction}: 학교 조회 후 확인을 거쳐 한 번만 전송한다`, async () => {
     const invite = direction === 'invite';
     const f = mountSchoolMenu({ own: invite ? JOINABLE : null, target: invite ? null : JOINABLE });
-    const menu = screen.getByRole('dialog', { name: '대상 학교' });
+    const menu = screen.getByRole('region', { name: '대상 학교 학교 메뉴' });
     const label = invite ? '연합 초대' : '연합 가입 신청';
     await waitFor(() => assert.equal(within(menu).getByRole<HTMLButtonElement>('button', { name: label }).disabled, false));
     const action = within(menu).getByRole<HTMLButtonElement>('button', { name: label });
@@ -284,7 +286,8 @@ test('목업 PC·모바일 순위에서 시상대·일반 목록·내 학교만 
     for (const index of [0, 1, 2, 3, buttons.length - 1]) {
       const title = buttons[index].getAttribute('aria-label')?.replace(/ 학교 메뉴$/, '');
       fireEvent.click(buttons[index]);
-      const menu = screen.getByRole('dialog', { name: title });
+      const menu = screen.getByRole('region', { name: `${title} 학교 메뉴` });
+      assert.equal(menu.hasAttribute(index === 3 ? 'data-school-action-accordion' : 'data-school-action-dropdown'), true);
       assert.equal(within(menu).getByRole<HTMLButtonElement>('button', { name: '연합 초대' }).disabled, true);
       fireEvent.click(within(menu).getByRole('button', { name: '캠퍼스 방문' }));
     }
@@ -295,6 +298,55 @@ test('목업 PC·모바일 순위에서 시상대·일반 목록·내 학교만 
     assertAbsent(screen.queryByRole('button', { name: /학교 메뉴$/ }));
     cleanup();
   }
+});
+
+test('PC·모바일 단일 아코디언, 드롭다운 상호 배타와 Escape 포커스', () => {
+  for (const variant of ['desktop', 'phone'] as const) {
+    const props = { currentSchoolScore: 0, onVisitSchool: () => {} };
+    render(React.createElement(MockGameProvider, null,
+      variant === 'desktop' ? React.createElement(RankingsView, { ...props, desktopPanel: true })
+        : React.createElement(RankingScreenPhone, { ...props, onNavigateTab: () => {} })));
+    const buttons = screen.getAllByRole('button', { name: /학교 메뉴$/ });
+    const [podium, fourth, fifth] = [buttons[0], buttons[3], buttons[4]];
+    fireEvent.click(fourth); assert.equal(fourth.getAttribute('aria-expanded'), 'true');
+    assert.equal(document.querySelectorAll('[data-school-action-accordion]').length, 1);
+    fireEvent.click(fifth); assert.equal(fourth.getAttribute('aria-expanded'), 'false'); assert.equal(fifth.getAttribute('aria-expanded'), 'true');
+    fireEvent.click(fifth); assertAbsent(document.querySelector('[data-school-action-accordion]'));
+    fireEvent.click(podium); assert.equal(document.querySelectorAll('[data-school-action-dropdown]').length, 1);
+    fireEvent.click(fourth); assertAbsent(document.querySelector('[data-school-action-dropdown]'));
+    assert.equal(document.querySelectorAll('[data-school-action-accordion]').length, 1);
+    fireEvent.click(podium); assertAbsent(document.querySelector('[data-school-action-accordion]'));
+    fireEvent.click(fourth);
+    const panel = document.querySelector('[data-school-action-accordion]')!;
+    fireEvent.keyDown(panel, { key: 'Escape' }); assertAbsent(document.querySelector('[data-school-action-accordion]'));
+    assertSameNode(document.activeElement, fourth);
+    cleanup();
+  }
+});
+
+test('닫힌 순위 아코디언은 연합을 조회하지 않고 펼친 학교만 조회한다', async () => {
+  const reads: string[] = [];
+  const client = createApiClient({ fetch: (async input => {
+    const path = new URL(String(input), 'http://localhost').pathname;
+    if (path.endsWith('/alliance')) { reads.push(path); return ok(null); }
+    if (path.endsWith('/users/me')) return ok(ME);
+    throw new Error(`Unexpected path: ${path}`);
+  }) as typeof fetch });
+  const queryClient = createQueryClient(); clients.push(queryClient);
+  client.session.signIn('member-a'); queryClient.setQueryData(userKeys.me, ME);
+  function Probe() {
+    const [open, setOpen] = React.useState(false);
+    return React.createElement(React.Fragment, null,
+      React.createElement('button', { onClick: () => setOpen(!open) }, '사등대 학교 메뉴'),
+      open && React.createElement(RankingSchoolAccordionPanel, { id: 'panel', school: { id: 30, name: '사등대', score: 600, isMine: false },
+        source: 'api', onVisitSchool: () => {}, allianceActionsEnabled: true, onClose: () => setOpen(false) }));
+  }
+  render(React.createElement(ApiProvider, { client, queryClient, children: React.createElement(Probe) }));
+  const fourth = screen.getByRole('button', { name: '사등대 학교 메뉴' });
+  assert.equal(reads.length, 0);
+  fireEvent.click(fourth);
+  await waitFor(() => assert.deepEqual([...reads].sort(), ['/api/v1/universities/1/alliance', '/api/v1/universities/30/alliance']));
+  assert.equal(reads.some(path => path.includes('/31/')), false);
 });
 
 test('명예의 전당은 실제 순위로 그룹화하고 현재 명패의 ID를 갱신 후에도 유지한다', () => {
@@ -413,17 +465,17 @@ test('학교나 사용자가 바뀌면 이전 조회 범위의 추가 페이지�
 test('학교 메뉴의 점수는 연 시점에 고정되고 다시 열면 새 점수를 표시한다', () => {
   const row = toApiRows('school', SCHOOL_PAGES, ME)[0];
   function SnapshotProbe({ score }: { score: number }) {
-    const [selected, setSelected] = React.useState<import('../src/components/RankingSchoolMenu').RankingSchool | null>(null);
+    const [selected, setSelected] = React.useState<{ school: import('../src/components/RankingSchoolMenu').RankingSchool; anchor: HTMLElement } | null>(null);
     return React.createElement(React.Fragment, null,
-      React.createElement(RankingSchoolTrigger, { row: { ...row, score }, open: setSelected, className: '', children: row.name }),
-      selected && React.createElement(RankingSchoolMenu, { school: selected, source: 'mock', close: () => setSelected(null) }));
+      React.createElement(RankingSchoolTrigger, { row: { ...row, score }, open: (school, anchor) => setSelected({ school, anchor }), className: '', children: row.name }),
+      selected && React.createElement(SchoolActionDropdown, { open: true, anchorEl: selected.anchor, school: selected.school, source: 'mock', onClose: () => setSelected(null) }));
   }
   const view = render(React.createElement(SnapshotProbe, { score: 0 }));
   fireEvent.click(screen.getByRole('button', { name: '서버1등대 학교 메뉴' }));
   screen.getByText('0점');
   view.rerender(React.createElement(SnapshotProbe, { score: 1234567 }));
   screen.getByText('0점');
-  fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+  fireEvent.keyDown(document, { key: 'Escape' });
   fireEvent.click(screen.getByRole('button', { name: '서버1등대 학교 메뉴' }));
   screen.getByText('1,234,567점');
 });

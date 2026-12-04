@@ -682,16 +682,37 @@
 .game-school-summary { overflow-wrap: anywhere; }
 .game-school-summary > p { color: #65401f; }
 .game-school-summary h2 { font-weight: 900; }
-.ranking-school-heading { display: grid; justify-items: center; gap: .25rem; text-align: center; }
-.ranking-school-heading h1 { min-inline-size: 0; overflow-wrap: anywhere; font-size: var(--desktop-title, 1.125rem); font-weight: 900; line-height: 1.25; }
-.ranking-school-heading p { display: flex; align-items: baseline; gap: .375rem; font-size: .75rem; }
-.ranking-school-heading strong { font-size: .875rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* Centred column; every action but 닫기 shares one width so the stack lines up */
-.ranking-school-actions { display: flex; flex-direction: column; align-items: center; gap: .5rem; text-align: center; }
-.ranking-school-actions > .ranking-school-action:not(.ranking-school-close) { inline-size: min(100%, 11rem); justify-content: center; }
-.ranking-school-action { display: inline-flex; align-items: center; gap: .5rem; }
-.ranking-school-action svg { flex: none; inline-size: 1em; block-size: 1em; }
-.ranking-school-action:disabled { color: #444; border-color: #777; background: #e0e0e0; box-shadow: none; opacity: 1; cursor: not-allowed; }
+.ranking-accordion-row { display: flex; flex-direction: column; min-inline-size: 0; }
+.ranking-accordion-trigger { display: flex; align-items: center; justify-content: space-between; gap: .5rem; inline-size: 100%; min-block-size: 44px; padding: .375rem; background: transparent; border: 0; text-align: left; cursor: pointer; }
+.ranking-accordion-trigger:focus-visible { outline: 2px solid #261608; outline-offset: -2px; }
+.ranking-accordion-chevron { flex: none; inline-size: .875rem; block-size: .875rem; color: #5c3a1a; transition: transform 140ms ease; }
+.ranking-accordion-trigger[aria-expanded='true'] .ranking-accordion-chevron { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .ranking-accordion-chevron { transition: none; } }
+.ranking-accordion-body { padding: 0 .375rem .375rem; min-inline-size: 0; }
+.school-action-panel { background-color: #fdf5df; color: #261608; border: 3px solid #261608; box-shadow: inset 0 0 0 2px #ffffff, 3px 3px 0px #261608; padding: .625rem; }
+.school-action-dropdown { box-sizing: border-box; }
+@media (prefers-reduced-motion: no-preference) {
+  .school-action-dropdown { animation: school-action-enter 120ms ease-out; }
+}
+@keyframes school-action-enter { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+.school-action-accordion { background-color: #fdf5df; color: #261608; border: 2px solid #261608; border-block-start-style: dashed; padding: .5rem; }
+.school-action-header { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; padding-block-end: .375rem; margin-block-end: .5rem; border-block-end: 2px solid rgba(38, 22, 8, .18); }
+.school-action-header strong { overflow-wrap: anywhere; font-weight: 900; font-size: .8125rem; }
+.school-action-header span { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: .75rem; font-weight: 700; }
+.school-action-items { display: flex; flex-direction: column; gap: .375rem; }
+.school-action-item { display: flex; align-items: center; justify-content: flex-start; gap: .5rem; inline-size: 100%; min-block-size: 44px; padding: .5rem .625rem; font-size: .75rem; font-weight: 700; line-height: 1.25; text-align: left; background-color: #faecc7; color: #261608; border: 2px solid #261608; box-shadow: 2px 2px 0px #261608; cursor: pointer; }
+.school-action-item:hover:not(:disabled) { background-color: #fef08a; }
+.school-action-item:active:not(:disabled) { transform: translate(1px, 1px); box-shadow: 1px 1px 0px #261608; }
+.school-action-item:focus-visible { outline: 2px solid #261608; outline-offset: 2px; }
+.school-action-item:disabled { background-color: #e0e0e0; color: #444444; border-color: #777777; box-shadow: none; opacity: 1; cursor: not-allowed; }
+.school-action-item svg { flex: none; inline-size: 1rem; block-size: 1rem; }
+.school-action-confirm { display: flex; flex-direction: column; gap: .5rem; background-color: #fffbeb; border: 2px solid #261608; padding: .5rem; font-size: .75rem; line-height: 1.35; }
+.school-action-confirm-actions { display: flex; flex-wrap: wrap; gap: .375rem; }
+.school-action-confirm-actions .school-action-item { flex: 1 1 auto; inline-size: auto; }
+.school-action-confirm-submit:not(:disabled) { background-color: #facc15; color: #261608; }
+.school-action-confirm-submit:hover:not(:disabled) { background-color: #fde047; }
+.school-action-note { margin: 0; font-size: .6875rem; line-height: 1.35; color: #49331d; }
+.school-action-error { margin: 0; font-size: .6875rem; line-height: 1.35; color: #991b1b; font-weight: 700; }
 .game-school-summary dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .125rem .5rem; margin-block-start: .25rem; }
 .game-school-summary dd { text-align: end; font-weight: 700; }
 .game-panel-tabs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr) minmax(0, 1.2fr); gap: .375rem; padding: .25rem; }
@@ -779,7 +800,7 @@
 @container map-actions (min-width: 28rem) {
   .game-map-action-instructions { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: .5rem; }
 }
-.game-map-action-selection { display: flex; align-items: center; gap: .25rem; min-inline-size: 0; }
+.game-map-action-selection { display: flex; align-items: center; gap: .5rem; min-inline-size: 0; }
 .game-map-action-school { flex: 1; min-inline-size: 0; }
 .game-map-action-school strong, .game-map-action-school small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .game-map-action-school strong { font-size: var(--desktop-text, .9375rem); }
@@ -788,7 +809,6 @@
 .game-map-action-school.is-blocked strong { flex: 1; min-inline-size: 0; }
 .game-map-action-school.is-blocked small { flex: 0 1 auto; max-inline-size: 60%; }
 .game-map-action-bar .game-map-row-visit { margin: 0; }
-.game-map-action-selection :is(.game-map-row-visit, .game-map-clear-selection) { margin-inline-start: .25rem; }
 .game-map-action-bar p { margin: 0; }
 .game-workspace-action, .game-profile-trigger {
   min-block-size: 44px;
@@ -1526,22 +1546,11 @@
 .game-map-list-page { block-size: 100%; inline-size: 100%; min-block-size: 0; background: #fdf5df; }
 .game-map-list-page[hidden] { display: none; }
 .game-map-list-page .game-map-list { block-size: 100%; max-block-size: none; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
-.game-map-clear-selection {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  block-size: 44px;
-  aspect-ratio: 7 / 8;
-  padding: 0;
-  border: 1px solid #261608;
-  font-size: 1.375em;
-  line-height: 1;
-  font-weight: 700;
-  background: #faecc7;
-  cursor: pointer;
-}
-[data-desktop-game] .game-map-clear-selection { block-size: max(44px, 2.75rem); }
+.game-map-action-bar .game-map-menu-trigger, .game-map-clear-selection { min-inline-size: 44px; min-block-size: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border: 2px solid #261608; font-weight: 700; color: #261608; background: #faecc7; box-shadow: inset 0 0 0 1px #ffffff, 2px 2px 0px #261608; cursor: pointer; }
+.game-map-clear-selection { font-size: 1.375em; line-height: 1; }
+[data-desktop-game] .game-map-action-bar .game-map-menu-trigger, [data-desktop-game] .game-map-clear-selection { min-inline-size: max(44px, 2.75rem); min-block-size: max(44px, 2.75rem); }
+.game-map-action-bar .game-map-menu-trigger:hover, .game-map-clear-selection:hover { background: #fef08a; }
+.game-map-action-bar .game-map-menu-trigger[aria-expanded='true'] { background: #fde9aa; }
 .game-map-service-action > .game-map-action-bar { min-block-size: 4.5rem; display: flex; flex-direction: column; justify-content: center; }
 
 /* Leave space above the national region bubble for its decorative medals. */

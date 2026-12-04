@@ -38,7 +38,7 @@ export function GameCompetitionPanel({ tab, onTabChange, mapContext, onMapContex
       {(active, openAndFocus) => {
         switch (active) {
           case 'map': return <MockLoadGate name="학교 지도" variant="panel">
-            <MapScreenPhone context={mapContext} onContextChange={onMapContextChange} panel={{ onVisit, visitBlocked }} />
+            <MapScreenPhone context={mapContext} onContextChange={onMapContextChange} panel={{ onVisit, visitBlocked }} onGoToLogin={onGoToLogin} />
           </MockLoadGate>;
           case 'rankings': return <MockLoadGate name="순위" variant="panel">
             <RankingsView currentSchoolScore={schoolScore} school={rankingSchool} desktopPanel onVisitSchool={onVisit}

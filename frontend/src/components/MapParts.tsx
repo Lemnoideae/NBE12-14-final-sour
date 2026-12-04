@@ -57,9 +57,9 @@ export function MapLayer({ children }: { children: React.ReactNode }) {
 export interface MapSceneProps {
   regionSchools: readonly SchoolView[];
   selectedSchoolId?: SchoolId;
-  onSelectSchool: (schoolId: SchoolId) => void;
-  /** Panel region maps: double-clicking a school marker visits it (plan §5-3). */
-  onVisitSchool?: (schoolId: SchoolId) => void;
+  onSelectSchool: (schoolId: SchoolId, anchorEl?: HTMLElement) => void;
+  openMenuSchoolId?: SchoolId;
+  menuId?: string;
   embedded: boolean;
 }
 

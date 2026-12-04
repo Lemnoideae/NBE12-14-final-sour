@@ -18,7 +18,7 @@ const SUB_REGION_LABELS = [
 
 /** Dedicated 충청 screen, kept from the original mockup (decision D2). */
 export const Screen2RegionMap: React.FC<MapSceneProps> = ({
-  regionSchools, selectedSchoolId, onSelectSchool, onVisitSchool, embedded: workspace,
+  regionSchools, selectedSchoolId, onSelectSchool, openMenuSchoolId, menuId, embedded: workspace,
 }) => {
   const highlighted = new Set(regionSchools.filter(school => school.isTop3 && CHUNGCHEONG_PLACEMENTS[school.id]).slice(0, 3).map(school => school.id));
   const pins = workspace ? regionSchools.flatMap(school => {
@@ -68,7 +68,7 @@ export const Screen2RegionMap: React.FC<MapSceneProps> = ({
         </div>
         </MapLayer>
         {workspace && <WorkspaceMapPins pins={pins} selectedId={selectedSchoolId} onSelect={onSelectSchool}
-          onVisit={onVisitSchool} />}
+          openMenuSchoolId={openMenuSchoolId} menuId={menuId} />}
       </>
   );
 };

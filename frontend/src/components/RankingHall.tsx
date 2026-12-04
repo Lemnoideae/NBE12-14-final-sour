@@ -3,7 +3,7 @@ import { Building2, ChevronLeft, ChevronRight, Crown, GraduationCap, Pause, Play
 import type { RankingBoard, RankingBoardRow, RankingTab } from '../hooks/useRankingBoard';
 import { useReducedMotion } from './CampusAmbience';
 import { RankingRowImage } from './RankingParts';
-import { RankingSchoolTrigger, type RankingSchool } from './RankingSchoolMenu';
+import { RankingSchoolTrigger, type RankingSchoolTriggerHandler } from './RankingSchoolMenu';
 
 type Rank = 1 | 2 | 3;
 const RANKS = [1, 2, 3] as const;
@@ -11,7 +11,6 @@ const ROTATE_MS = 3_000;
 const SYMBOL = { school: Building2, dept: GraduationCap, personal: UserRound };
 const CONTROL = 'game-hall-control pixel-plaque plaque-parchment';
 const ICON_CONTROL = `${CONTROL} game-hall-control-icon`;
-type OpenSchool = (school: RankingSchool) => void;
 
 function PlaqueContent({ row, tab }: { row: RankingBoardRow; tab: RankingTab }) {
   const Icon = SYMBOL[tab];
@@ -25,8 +24,8 @@ function PlaqueContent({ row, tab }: { row: RankingBoardRow; tab: RankingTab }) 
   </>;
 }
 
-function HallRank({ rank, tab, rows, reduced, menuOpen, openSchool }: {
-  rank: Rank; tab: RankingTab; rows: RankingBoardRow[]; reduced: boolean; menuOpen: boolean; openSchool?: OpenSchool;
+function HallRank({ rank, tab, rows, reduced, menuOpen, openSchool, activeSchoolId, controlsId }: {
+  rank: Rank; tab: RankingTab; rows: RankingBoardRow[]; reduced: boolean; menuOpen: boolean; openSchool?: RankingSchoolTriggerHandler; activeSchoolId?: number | null; controlsId?: string;
 }) {
   const [selected, setSelected] = useState(rows[0].key);
   const index = Math.max(0, rows.findIndex(row => row.key === selected));
@@ -67,7 +66,7 @@ function HallRank({ rank, tab, rows, reduced, menuOpen, openSchool }: {
       {tied && <span> · {index + 1}/{rows.length}</span>}
     </div>
     <div className="game-hall-plaque">
-      <RankingSchoolTrigger row={current} open={openSchool} className="game-hall-entry">
+      <RankingSchoolTrigger row={current} open={openSchool} expanded={openSchool !== undefined && activeSchoolId === current.schoolId} controlsId={controlsId} className="game-hall-entry">
         <span key={current.key} className="game-hall-content" data-hall-current data-fading={fading || undefined}
           onAnimationEnd={fading ? () => setOutgoing(undefined) : undefined}>
           <PlaqueContent row={current} tab={tab} />
@@ -88,8 +87,8 @@ function HallRank({ rank, tab, rows, reduced, menuOpen, openSchool }: {
   </li>;
 }
 
-export function RankingHall({ hall, tab, menuOpen, openSchool }: {
-  hall: NonNullable<RankingBoard['hall']>; tab: RankingTab; menuOpen: boolean; openSchool?: OpenSchool;
+export function RankingHall({ hall, tab, menuOpen, openSchool, activeSchoolId, controlsId }: {
+  hall: NonNullable<RankingBoard['hall']>; tab: RankingTab; menuOpen: boolean; openSchool?: RankingSchoolTriggerHandler; activeSchoolId?: number | null; controlsId?: string;
 }) {
   const reduced = useReducedMotion();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -99,7 +98,7 @@ export function RankingHall({ hall, tab, menuOpen, openSchool }: {
   return <section className="game-ranking-podium game-hall rpg-box-wood" aria-label="명예의 전당">
     <h2 ref={heading} tabIndex={-1} className="game-hall-title">명예의 전당</h2>
     <ol className="game-hall-ranks" role="list">
-      {groups.map(({ rank, rows }) => <HallRank key={rank} rank={rank} rows={rows} tab={tab} reduced={reduced} menuOpen={menuOpen} openSchool={openSchool} />)}
+      {groups.map(({ rank, rows }) => <HallRank key={rank} rank={rank} rows={rows} tab={tab} reduced={reduced} menuOpen={menuOpen} openSchool={openSchool} activeSchoolId={activeSchoolId} controlsId={controlsId} />)}
     </ol>
     {hall.incomplete ? <div className="game-hall-feedback">
       <p role="status">공동 순위를 모두 불러오지 못했어요.</p>

@@ -28,7 +28,9 @@ export function MapTopThreeDots({ schools }: { schools: readonly SchoolView[] })
 }
 
 /** The fixed TOP 3 legend. A row does what the old ribbon or pin did (phone: select and visit, panel: select its row). */
-export function MapTopThreeCard({ schools, onSelect }: { schools: readonly SchoolView[]; onSelect: (id: SchoolId) => void }) {
+export function MapTopThreeCard({ schools, onSelect, openMenuSchoolId, menuId }: {
+  schools: readonly SchoolView[]; onSelect: (id: SchoolId, anchorEl?: HTMLElement) => void; openMenuSchoolId?: SchoolId; menuId?: string;
+}) {
   if (schools.length === 0) return null;
   return <div role="group" aria-label="전국 TOP 3" data-testid="map-top3-card"
     className="absolute top-2 right-2 z-40 rpg-box bg-[#fdf5df]/95 border-2 border-[#261608] shadow-[2px_2px_0px_#261608] px-1.5 py-1 font-pixel text-[#261608]">
@@ -37,8 +39,9 @@ export function MapTopThreeCard({ schools, onSelect }: { schools: readonly Schoo
       {schools.map((school) => (
         <li key={school.id}>
           <button type="button" data-school-id={school.id} data-top-rank={school.rank} data-no-touch44
-            aria-label={`${school.name} 전국 ${school.rank}위`}
-            onClick={() => { soundManager.playTabSound(); onSelect(school.id); }}
+            aria-label={`${school.name} 전국 ${school.rank}위`} aria-expanded={openMenuSchoolId === school.id ? true : undefined}
+            aria-controls={openMenuSchoolId === school.id ? menuId : undefined}
+            onClick={event => { soundManager.playTabSound(); onSelect(school.id, event.currentTarget); }}
             className="min-h-6 w-full flex items-center gap-1 text-left cursor-pointer whitespace-nowrap hover:underline focus-visible:outline-2 focus-visible:outline-[#facc15]">
             <span aria-hidden="true" className="w-3.5 h-3.5 shrink-0 rounded-full border-2 border-[#261608] grid place-items-center text-[8px] font-black leading-none"
               style={{ backgroundColor: medalBg(school.rank) }}>{school.rank}</span>

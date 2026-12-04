@@ -63,7 +63,7 @@ def verify(browser, url, width, height):
             ranking = page.get_by_role('complementary', name='전국 경쟁 패널')
             ranking.get_by_role('tab', name='순위', exact=True).click()
         opener = ranking.get_by_role('button', name='대상대학교 학교 메뉴', exact=True).first
-        dialog = page.get_by_role('dialog', name='대상대학교')
+        dialog = page.get_by_role('region', name='대상대학교 학교 메뉴')
         expect(opener).to_be_visible()
         assert not checks
         if phone:
@@ -71,22 +71,23 @@ def verify(browser, url, width, height):
         else:
             opener.focus()
             page.keyboard.press('Enter')
-        expect(dialog.get_by_role('button', name='닫기')).to_be_focused()
+        expect(opener).to_have_attribute('aria-expanded', 'true')
         page.keyboard.press('Escape')
         expect(dialog).to_be_hidden()
         expect(opener).to_be_focused()
         activate(opener)
         expect(dialog.get_by_text('1,000점', exact=True)).to_be_visible()
-        expect(dialog.locator('button svg[aria-hidden="true"]')).to_have_count(4)
-        if not phone:
-            title_size = dialog.locator('h1').evaluate('e => getComputedStyle(e).fontSize')
-            school_size = page.locator('.game-school-summary h2').evaluate('e => getComputedStyle(e).fontSize')
-            assert title_size == school_size, (title_size, school_size)
+        expect(dialog.locator('button svg[aria-hidden="true"]')).to_have_count(3)
+        expect(dialog.locator('.school-action-header strong')).to_have_text('대상대학교')
+        box = dialog.bounding_box()
+        assert box and box['x'] >= 0 and box['y'] >= 0 and box['x'] + box['width'] <= width and box['y'] + box['height'] <= height, box
 
         label = '연합 가입 신청' if phone else '연합 초대'
         action = dialog.get_by_role('button', name=label, exact=True)
         expect(action).to_be_enabled()
-        expect(dialog.get_by_role('button', name='연합 초대' if phone else '연합 가입 신청', exact=True)).to_be_disabled()
+        disabled = dialog.get_by_role('button', name='연합 초대' if phone else '연합 가입 신청', exact=True)
+        expect(disabled).to_be_disabled()
+        assert disabled.evaluate('e => getComputedStyle(e).backgroundColor') == 'rgb(224, 224, 224)'
         activate(action)
         expect(dialog.get_by_role('button', name='취소')).to_be_focused()
         activate(dialog.get_by_role('button', name='취소'))
@@ -102,14 +103,24 @@ def verify(browser, url, width, height):
         expect(dialog.get_by_role('status')).to_have_text('연합 가입 신청을 보냈어요.' if phone else '연합 초대를 보냈어요.')
         assert requests == [('/alliances/25/applications', None) if phone else ('/alliances/25/invitations', {'universityId': 5})]
         assert set(checks) == {'/universities/5/alliance', '/universities/8/alliance'}
-        activate(dialog.get_by_role('button', name='닫기'))
+        page.keyboard.press('Escape')
         if not phone:
             activate(ranking.get_by_role('button', name='대상대학교 학교 메뉴', exact=True).first)
-            expect(dialog.get_by_text('997점', exact=True)).to_be_visible()
-            activate(dialog.get_by_role('button', name='닫기'))
-        activate(ranking.get_by_role('button', name='방문대학교 학교 메뉴', exact=True))
+            # Reordering moved this school to the fourth-place accordion.
+            expect(page.get_by_role('region', name='대상대학교 학교 메뉴')).to_be_visible()
+            expect(ranking.get_by_role('button', name='대상대학교 학교 메뉴', exact=True)).to_contain_text('997')
+            page.keyboard.press('Escape')
+            with page.expect_response(lambda response: '/rankings/universities?' in response.url and 'page=0' in response.url):
+                reordered = False
+        fourth = ranking.locator('button.ranking-accordion-trigger[aria-label="방문대학교 학교 메뉴"]')
+        fifth = ranking.locator('button.ranking-accordion-trigger[aria-label="한양대학교 학교 메뉴"]')
+        activate(fourth)
+        expect(fourth).to_have_attribute('aria-expanded', 'true')
+        activate(fifth)
+        expect(fourth).to_have_attribute('aria-expanded', 'false')
+        activate(fourth)
         with page.expect_response(lambda response: urlsplit(response.url).path == '/api/v1/universities/3'):
-            activate(page.get_by_role('dialog', name='방문대학교').get_by_role('button', name='캠퍼스 방문'))
+            activate(page.get_by_role('region', name='방문대학교 학교 메뉴').get_by_role('button', name='캠퍼스 방문'))
         assert visits == ['/universities/3']
         print(f'PASS {width}×{height}: {label}, keyboard/touch, cancel, campus visit')
     finally:

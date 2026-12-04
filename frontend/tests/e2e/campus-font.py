@@ -73,7 +73,8 @@ def open_visit(page, desktop):
     else:
         page.get_by_role('textbox', name='학교 검색').first.fill('서울대학교')
         page.get_by_role('list', name='학교 목록').get_by_text('서울대학교', exact=True).first.click()
-        page.get_by_role('button', name='선택한 학교 서울대학교 방문').click()
+        page.get_by_role('button', name='선택한 학교 서울대학교 메뉴').click()
+        page.get_by_role('region', name='서울대학교 학교 메뉴').get_by_role('button', name='캠퍼스 방문').click()
         expect(page.get_by_test_id('visit-tag').first).to_be_visible()
 
 
