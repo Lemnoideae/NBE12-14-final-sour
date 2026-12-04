@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useApiClient, useAuthSession } from '../api/ApiProvider';
-import { getActiveItemEffect, itemKeys, purchaseItem, useItemCatalog, type EffectSnapshot, type ItemPurchaseResponse, type ShopItem } from '../api/items';
+import { getActiveItemEffect, itemKeys, purchaseItem, useItemCatalog, type ActiveItemEffect, type EffectSnapshot, type ItemPurchaseResponse, type ShopItem } from '../api/items';
 import { errorMessage, isApiError } from '../api/errors';
 import { selectByMode } from '../api/mode';
 import { userKeys, useMyInfo, type MyInfo } from '../api/users';
@@ -29,6 +29,7 @@ export interface ItemShopView {
   catalogNotice: string | null;
   reloadCatalog: () => void;
   effect: EffectSnapshot | undefined;
+  seedEffect?: (effect: ActiveItemEffect | null, receivedAt: number) => void;
   effectNotice: string | null;
   effectChecking: boolean;
   reloadEffect: () => void;
@@ -62,6 +63,8 @@ export function useApiItemShopController(gate: ClickUpgradeGate): ItemShopView {
   const catalog = useItemCatalog();
   const queryClient = useQueryClient();
   const [generation, setGeneration] = useState(0);
+  const generationRef = useRef(generation);
+  generationRef.current = generation;
   const [panelCount, setPanelCount] = useState(0);
   const [pauseCount, setPauseCount] = useState(0);
   const [manualCheck, setManualCheck] = useState<{ userId: number; generation: number; token: object } | null>(null);
@@ -114,10 +117,16 @@ export function useApiItemShopController(gate: ClickUpgradeGate): ItemShopView {
       cancel(); setPhase('idle'); setError(null); setStatus(null); setReceipt(null);
       void queryClient.cancelQueries({ queryKey: itemKeys.active(userId) });
       for (const query of queryClient.getQueryCache().findAll({ queryKey: itemKeys.active(userId) })) query.reset();
-      setGeneration((value) => value + 1);
+      generationRef.current += 1;
+      setGeneration(generationRef.current);
     });
     return () => { unsubscribe(); cancel(); void queryClient.cancelQueries({ queryKey: itemKeys.active(userId) }); };
   }, [client, queryClient, userId]);
+  const seedEffect = useCallback((effect: ActiveItemEffect | null, receivedAt: number) => {
+    if (userId === undefined || generationRef.current !== generation || phaseRef.current !== 'idle'
+      || client.session.getState().status !== 'signed-in' || queryClient.getQueryData<MyInfo>(userKeys.me)?.id !== userId) return;
+    queryClient.setQueryData<EffectSnapshot>(itemKeys.active(userId, generation), (current) => current ?? { effect, receivedAt });
+  }, [client, generation, queryClient, userId]);
   const changePhase = (value: Phase) => { phaseRef.current = value; setPhase(value); };
   const active = (work: Attempt) => attempt.current === work && !work.abort.signal.aborted
     && client.session.getState().status === 'signed-in' && queryClient.getQueryData<MyInfo>(userKeys.me)?.id === work.userId;
@@ -226,7 +235,7 @@ export function useApiItemShopController(gate: ClickUpgradeGate): ItemShopView {
   };
   return {
     items: catalog.data ?? [], catalogNotice, reloadCatalog: () => { void catalog.refetch(); },
-    effect: signedIn ? effects.data : undefined, effectNotice, effectChecking,
+    effect: signedIn ? effects.data : undefined, seedEffect, effectNotice, effectChecking,
     registerEffectPanel, pauseEffectRefresh, effectRefreshPaused: pauseCount > 0,
     effectFetching: effects.isFetching, effectNextRefreshAt: nextRefreshAt,
     reloadEffect: () => {
