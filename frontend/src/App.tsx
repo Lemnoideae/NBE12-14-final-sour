@@ -3,7 +3,7 @@ import type { SchoolId } from './data/schoolIds';
 import { TopHUD } from './components/TopHUD';
 import { CompactCampusHud } from './components/CompactCampusHud';
 import { useCampusWideControls } from './hooks/useCampusWideControls';
-import { Maximize2 } from 'lucide-react';
+import { CampusWideButton } from './components/CampusStage';
 import { CampusView } from './components/CampusView';
 import { CampusLibraryContext, LibraryEffectContext } from './components/LibraryBonusContext';
 import { useCampusTopDepartment } from './hooks/useCampusTopDepartment';
@@ -46,6 +46,7 @@ import { TwoPhoneRankingComparison } from './components/TwoPhoneRankingCompariso
 import { OurSchoolGuestbookBottomSheet } from './components/OurSchoolGuestbookBottomSheet';
 import { ApiGuestbookBottomSheet } from './components/ApiGuestbookBottomSheet';
 import { ChatPreviewBar } from './components/ChatPreviewBar';
+import { ApiCampusChatPreview } from './components/ApiCampusChatPreview';
 import { ChatBottomSheet } from './components/ChatBottomSheet';
 import { BottomSheetDialog } from './components/BottomSheetDialog';
 import { BotCheckDialog } from './components/BotCheckDialog';
@@ -174,13 +175,13 @@ function AppContent() {
   const [activeTab, setActiveTab] = useState<Exclude<NavTab, 'shop' | 'map'>>('campus');
   const centerTab = wideCampus ? 'campus' : activeTab;
   const visitingCampus = viewMode === 'visiting';
-  const { applied: campusWideApplied, hasRoom: campusHasRoom, measurementPaused: campusMeasurementPaused,
+  const { applied: campusWideApplied, animating: campusAnimating, hasRoom: campusHasRoom, measurementPaused: campusMeasurementPaused,
     expandButton, restoreButton, onGrowthRoomChange, changeWide: changeCampusWide } = useCampusWideControls(
     !wideCampus && ((viewMode === 'gameplay' && centerTab === 'campus') || visitingCampus), visitingCampus,
   );
   const controls = `campus-profile campus-hud campus-bubble${visitingCampus ? '' : ' campus-chat'}`;
-  const campusExpandAction = !wideCampus && !campusWideApplied && campusHasRoom
-    ? <button ref={expandButton} type="button" aria-expanded="true" aria-controls={controls} onClick={() => changeCampusWide(true)} className="absolute right-0 top-1/2 -translate-y-1/2 z-30 min-w-11 min-h-11 flex items-center justify-center gap-1 font-pixel text-xs font-bold bg-[#fdf5df] border-2 border-[#261608]"><Maximize2 size={16} aria-hidden="true" />넓게 보기</button>
+  const campusExpandAction = !wideCampus && (campusWideApplied || campusHasRoom)
+    ? <CampusWideButton ref={campusWideApplied ? restoreButton : expandButton} applied={campusWideApplied} controls={controls} aboveVisitNav={visitingCampus && API_MODE === 'api'} onChange={() => changeCampusWide(!campusWideApplied)} />
     : undefined;
   const setLibraryActive = campusClicks.library?.setActive;
   useLayoutEffect(() => {
@@ -649,7 +650,7 @@ function AppContent() {
     <LibraryEffectContext.Provider value={campusClicks.library?.display ?? null}>
     <UniversityActivityContext.Provider value={activitySource}>
     <AllianceNavProvider value={allianceNav}>
-      <div data-desktop-game={wideCampus ? '' : undefined} className={`w-full flex flex-col items-center justify-start select-none text-[#261608] ${backdrop}`}>
+      <div data-desktop-game={wideCampus ? '' : undefined} data-campus-animate={campusAnimating} className={`w-full flex flex-col items-center justify-start select-none text-[#261608] ${backdrop}`}>
         <div id="campus-profile" className="campus-collapse w-full" data-hidden={campusWideApplied}><div inert={campusWideApplied} className="min-h-0">
         <GameProfileBar mode={API_MODE} serviceChrome={serviceChrome} nickname={playerInfo.nickname} onCampus={goToMySchool} onNavigate={setViewMode}
           tools={MOCK_TOOLS && <button type="button" aria-haspopup="dialog" className="game-workspace-action shrink-0"
@@ -773,9 +774,6 @@ function AppContent() {
                 attacks={campusAttacks}
                 wideApplied={campusWideApplied}
                 wideEnabled={!wideCampus}
-                wideControls={controls}
-                wideRestoreRef={restoreButton}
-                onWideRestore={() => changeCampusWide(false)}
                 wideExpandAction={campusExpandAction}
                 measurementPaused={campusMeasurementPaused}
                 onGrowthRoomChange={onGrowthRoomChange}
@@ -962,7 +960,7 @@ function AppContent() {
                   onOpenMap={() => openGameTab('map')}
                 />
                 </div></div>
-                {campusWideApplied && <CompactCampusHud schoolName={demoSchoolName} schoolId={mySchool.id} schoolInitial={demoSchoolNameId === 'default' ? mySchool.firstSyllable : demoSchoolName.charAt(0)} badgeColor={mySchool.badgeColor} score={schoolScore} rank={rank} controls={controls} buttonRef={restoreButton} onRestore={() => changeCampusWide(false)} />}
+                {campusWideApplied && <CompactCampusHud schoolName={demoSchoolName} schoolId={mySchool.id} schoolInitial={demoSchoolNameId === 'default' ? mySchool.firstSyllable : demoSchoolName.charAt(0)} badgeColor={mySchool.badgeColor} score={schoolScore} rank={rank} rankDelta={rankDelta} onOpenRankings={() => openGameTab('rankings')} />}
                 {API_MODE === 'api' && viewMode === 'gameplay' && centerTab === 'campus' &&
                   <CampusMatchScoreBand onOpen={() => openAllianceFromChat('matches')} />}
               </>}
@@ -972,15 +970,11 @@ function AppContent() {
                   canUpgrade={clicker.api?.canUpgrade ?? false}
                   onClick={() => { setIsStatsSheetOpen(true); soundManager.playTabSound(); }}
                 />}
-                {!wideCampus && <div id="campus-chat" className="campus-collapse" data-hidden={campusWideApplied}><div inert={campusWideApplied} className="min-h-0"><ChatPreviewBar
-                  latestSender={API_MODE === 'api' ? '교내 채팅' : '새벽코딩러'}
-                  latestMessage={API_MODE === 'api' ? '열어서 대화하기' : '도서관 앞 클릭 모임 ㄱㄱ'}
-                  unreadCount={API_MODE === 'api' ? 0 : 12}
-                  onClick={() => {
-                    setIsChatSheetOpen(true);
-                    soundManager.playTabSound();
-                  }}
-                /></div></div>}
+                {!wideCampus && <div id="campus-chat" className="campus-collapse" data-hidden={campusWideApplied}><div inert={campusWideApplied} className="min-h-0">
+                  {API_MODE === 'api' ? <ApiCampusChatPreview active={viewMode === 'gameplay' && centerTab === 'campus'} onClick={() => {
+                    setIsChatSheetOpen(true); soundManager.playTabSound();
+                  }} /> : <ChatPreviewBar onClick={() => { setIsChatSheetOpen(true); soundManager.playTabSound(); }} />}
+                </div></div>}
               </>}
               nav={wideCampus ? (
                 <nav aria-label="캠퍼스 메뉴" className="game-center-nav">
@@ -1065,7 +1059,7 @@ function AppContent() {
                     bubbleActionSlot={!wideCampus}
                     measurementPaused={campusMeasurementPaused}
                     onGrowthRoomChange={onGrowthRoomChange}
-                    bubbleAction={campusExpandAction}
+                    frameAction={campusExpandAction}
                     guestbookBadge={API_MODE === 'api' ? null : 'N 5'}
                     onTap={handleCampusTap}
                     clickPower={clickPower}

@@ -2,6 +2,20 @@ import type { AllianceMatch } from '../api/alliances';
 
 type MatchScore = Pick<AllianceMatch, 'allianceAId' | 'allianceBId' | 'aScore' | 'bScore' | 'endedAt'>;
 
+export function matchContributionView(match: AllianceMatch, myAllianceId: number) {
+  const mine = (match.contributions ?? []).filter((entry) => entry.allianceId === myAllianceId);
+  if (!mine.length) return null;
+  const total = mine.reduce((sum, entry) => sum + entry.score, 0);
+  let assigned = 0;
+  return mine.map((entry, index) => {
+    const percent = total === 0 ? null : index === mine.length - 1
+      ? 100 - assigned : Math.round(entry.score / total * 100);
+    if (percent !== null) assigned += percent;
+    return { universityId: entry.universityId, name: entry.universityName ?? `학교 #${entry.universityId}`,
+      score: entry.score, percent };
+  });
+}
+
 /** The persisted score from one participant's side; null when the alliance is not a participant. Independent of time. */
 export function matchScores(match: Omit<MatchScore, 'endedAt'>, myAllianceId: number) {
   const isA = match.allianceAId === myAllianceId;

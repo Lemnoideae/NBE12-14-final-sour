@@ -2,9 +2,10 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type
 import { ArrowLeftRight, ChevronDown, Plus, RefreshCw, School, Search, Send, ShieldAlert, UsersRound } from 'lucide-react';
 import { useApiClient, useAuthSession } from '../api/ApiProvider';
 import { useMyAlliance } from '../api/alliances';
-import { allianceRoom, universityRoom, type ChatRoom } from '../api/chat';
+import { allianceRoom, type ChatRoom } from '../api/chat';
 import type { ChatConnectionFactory } from '../api/chatConnection';
-import { createRoomChat } from '../api/roomChat';
+import { createRoomChat, type RoomChat } from '../api/roomChat';
+import { useSharedUniversityChat } from '../api/sharedRoomChat';
 import { errorMessage } from '../api/errors';
 import { useMyInfo, type MyInfo } from '../api/users';
 import { useChatScroll } from '../hooks/useChatScroll';
@@ -58,8 +59,8 @@ export function ApiChatBottomSheet({ onClose, onGoToLogin, onOpenAlliance, conne
       {me.isError ? <><p role="alert">{errorMessage(me.error)}</p><button type="button" className={button()} onClick={() => void me.refetch()}>내 정보 다시 불러오기</button></> : <p role="status">내 학교 정보를 확인하는 중이에요.</p>}
     </div> : <>
       <div hidden={channel !== 'school'} className="flex flex-col flex-1 min-h-0">
-        <ChatRoomPanel key={`${me.data.id}:${me.data.university.id}`} me={me.data} room={universityRoom(me.data.university.id)}
-          title={me.data.university.name} label="교내 메시지" visible={channel === 'school'} connectionFactory={connectionFactory} />
+        <SchoolChatRoom key={`${me.data.id}:${me.data.university.id}`} me={me.data}
+          visible={channel === 'school'} connectionFactory={connectionFactory} />
       </div>
       {unionOpened && <div hidden={channel !== 'union'} className="flex flex-col flex-1 min-h-0">
         <AllianceChat key={me.data.id} me={me.data} visible={channel === 'union'} connectionFactory={connectionFactory}
@@ -102,12 +103,22 @@ function AllianceChat({ me, visible, connectionFactory, onOpenAlliance }: RoomPr
     label="연합 메시지" showSchool visible={visible} connectionFactory={connectionFactory} />;
 }
 
+function SchoolChatRoom({ me, visible, connectionFactory }: RoomProps) {
+  const client = useApiClient();
+  const chat = useSharedUniversityChat(client, me.id, me.university.id, connectionFactory);
+  return chat ? <RoomPanelView chat={chat} me={me} visible={visible} title={me.university.name} label="교내 메시지" /> : null;
+}
+
 function ChatRoomPanel({ me, room, title, label, visible, connectionFactory, showSchool = false }: RoomProps & { room: ChatRoom; title: string; label: string; showSchool?: boolean }) {
   const client = useApiClient();
   const { kind, id: roomId } = room;
   const chat = useMemo(() => createRoomChat(client, { kind, id: roomId }, connectionFactory), [client, kind, roomId, connectionFactory]);
-  const state = useSyncExternalStore(chat.subscribe, chat.getSnapshot, chat.getSnapshot);
   useEffect(() => { chat.start(); return chat.stop; }, [chat]);
+  return <RoomPanelView chat={chat} me={me} title={title} label={label} visible={visible} showSchool={showSchool} />;
+}
+
+function RoomPanelView({ chat, me, title, label, visible, showSchool = false }: { chat: RoomChat; me: MyInfo; title: string; label: string; visible: boolean; showSchool?: boolean }) {
+  const state = useSyncExternalStore(chat.subscribe, chat.getSnapshot, chat.getSnapshot);
   const [draft, setDraft] = useState('');
   const input = useRef<HTMLTextAreaElement>(null);
   const id = useId();

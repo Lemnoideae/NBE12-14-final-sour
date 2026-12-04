@@ -4,6 +4,7 @@ import com.back.nbe1214finalsour.domain.guestbook.dto.GuestBookListResponse;
 import com.back.nbe1214finalsour.domain.guestbook.dto.GuestBookListRow;
 import com.back.nbe1214finalsour.domain.guestbook.repository.GuestBookRepository;
 import com.back.nbe1214finalsour.domain.university.repository.UniversityRepository;
+import com.back.nbe1214finalsour.domain.user.entity.UserStatus;
 import com.back.nbe1214finalsour.global.exception.BusinessException;
 import com.back.nbe1214finalsour.global.exception.ErrorCode;
 import java.util.HashSet;
@@ -47,7 +48,9 @@ public class GuestBookQueryService {
         List<GuestBookListResponse.Item> items = page.stream()
                 .map(row -> new GuestBookListResponse.Item(
                         row.id(), row.content(), row.likeCount(), finalLikedIds.contains(row.id()),
-                        new GuestBookListResponse.Author(row.authorNickname(), row.authorUniversityName()),
+                        new GuestBookListResponse.Author(
+                                row.authorDeletedAt() != null || row.authorStatus() == UserStatus.WITHDRAWN ? null : row.authorId(),
+                                row.authorNickname(), row.authorUniversityName()),
                         row.createdAt()))
                 .toList();
 

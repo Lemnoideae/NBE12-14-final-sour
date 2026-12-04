@@ -44,7 +44,7 @@ export interface CampusViewProps {
   /** The school's first-ranked department for the signboard (App); without it the board stays blank. */
   sign?: CampusSignInfo | null;
   bubbleHidden?: boolean;
-  bubbleAction?: React.ReactNode;
+  frameAction?: React.ReactNode;
   bubbleActionSlot?: boolean;
   measurementPaused?: boolean;
   onGrowthRoomChange?: (room: boolean) => void;
@@ -67,7 +67,7 @@ export const CampusView: React.FC<CampusViewProps> = ({
   realtimeScheduler,
   sign,
   bubbleHidden = false,
-  bubbleAction,
+  frameAction,
   bubbleActionSlot = false,
   measurementPaused = false,
   onGrowthRoomChange,
@@ -249,7 +249,7 @@ export const CampusView: React.FC<CampusViewProps> = ({
       level={campus.level}
       bubble={bubbleMessage}
       bubbleHidden={bubbleHidden}
-      bubbleAction={bubbleAction}
+      frameAction={frameAction}
       bubbleActionSlot={bubbleActionSlot}
       fill={fill}
       frameRef={containerRef}

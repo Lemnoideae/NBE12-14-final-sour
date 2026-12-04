@@ -33,6 +33,9 @@ def fixture(active, clicks, fail_click=False):
                     'university': {'id': 8, 'totalScore': 1, 'rank': 1, 'logoUrl': ''},
                     'department': {'id': 1, 'totalScore': 1}, 'schoolClicksLastSecond': 1,
                     'libraryBonus': False, 'criticalIndex': [], 'damageRateIndex': []}
+        elif path == '/map/universities':
+            data = [{'rank': 1, 'universityId': 5, 'name': '서울대학교', 'logoUrl': None,
+                     'totalScore': 1000, 'latitude': None, 'longitude': None}]
         elif path == '/alliances/me':
             data = mine if active else None
         elif path == '/alliances/25/matches':
@@ -119,7 +122,7 @@ with sync_playwright() as p:
         samples = []
         for elapsed in range(0, 1001, 50):
             page.wait_for_timeout(elapsed - (samples[-1][0] if samples else 0))
-            samples.append((elapsed, page.evaluate("() => document.activeElement?.getAttribute('aria-controls')?.includes('campus-profile') && document.activeElement?.textContent?.includes('넓게 보기')")))
+            samples.append((elapsed, page.evaluate("() => document.activeElement?.getAttribute('aria-controls')?.includes('campus-profile') && document.activeElement?.getAttribute('aria-label') === '넓게 보기'")))
         print(json.dumps({'motion': motion, 'focus': samples}, ensure_ascii=False), flush=True)
         assert all(value for _, value in samples), samples
         page.close()
@@ -232,7 +235,7 @@ with sync_playwright() as p:
         samples = []
         for elapsed in range(0, 1001, 50):
             page.wait_for_timeout(elapsed - (samples[-1][0] if samples else 0))
-            samples.append((elapsed, page.evaluate("() => document.activeElement?.getAttribute('aria-controls')?.includes('campus-profile') && document.activeElement?.textContent?.includes('넓게 보기')")))
+            samples.append((elapsed, page.evaluate("() => document.activeElement?.getAttribute('aria-controls')?.includes('campus-profile') && document.activeElement?.getAttribute('aria-label') === '넓게 보기'")))
         print(json.dumps({'visit': action_name, 'motion': 'no-preference', 'focus': samples}, ensure_ascii=False), flush=True)
         assert all(value for _, value in samples), samples
         page.close()

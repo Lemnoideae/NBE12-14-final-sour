@@ -1053,11 +1053,15 @@
 .campus-collapse { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; flex: none; }
 .campus-collapse[data-hidden='true'] { grid-template-rows: 0fr; }
 .campus-collapse[data-hidden='true'] > div { overflow: hidden; opacity: 0; translate: 0 -100%; }
+@media (max-width: 340px) and (max-height: 600px) {
+  .game-campus-guestbook-btn { scale: .75; transform-origin: bottom left; }
+}
 .campus-compact-hud { container-type: inline-size; }
+@container (max-width: 370px) { .campus-compact-rank-change { display: none; } }
 @container (max-width: 320px) { .campus-compact-rank { display: none; } }
 @media (prefers-reduced-motion: no-preference) {
-  .campus-collapse { transition: grid-template-rows 250ms ease-in-out; }
-  .campus-collapse > div { transition: opacity 250ms ease-in-out, translate 250ms ease-in-out; }
+  [data-campus-animate='true'] .campus-collapse { transition: grid-template-rows 250ms ease-in-out; }
+  [data-campus-animate='true'] .campus-collapse > div { transition: opacity 250ms ease-in-out, translate 250ms ease-in-out; }
 }
 
 /* Mobile-only chrome collapses without removing the bottom navigation. */

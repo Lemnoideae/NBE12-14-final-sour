@@ -66,7 +66,13 @@ test('접힌 방문 화면에서 버튼은 공격하지 않고 키 누름은 뗄
   fireEvent.click(await within(screen.getByRole('list', { name: '학교 목록' })).findByText('서울대학교'));
   fireEvent.click(await screen.findByRole('button', { name: '선택한 학교 서울대학교 방문' }));
   const attack = await screen.findByRole('button', { name: '서울대학교 캠퍼스 공격' });
-  fireEvent.click(screen.getByRole('button', { name: '넓게 보기' }));
+  const nav = screen.getByTestId('visit-nav-buttons');
+  assert.equal(within(nav).getByRole('button', { name: '지도로 돌아가기' }).textContent, '지도로');
+  assert.equal(within(nav).getByRole('button', { name: '내 학교로 돌아가기' }).textContent, '내 학교로');
+  const expand = screen.getByRole('button', { name: '넓게 보기' });
+  assert.ok(expand.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING);
+  fireEvent.click(expand);
+  assert.ok(screen.getByRole('button', { name: '원래대로' }).compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING);
   assert.ok(!screen.getByTestId('visit-attack-bar').closest('[inert]'));
   assert.ok(!screen.getByTestId('visit-nav-buttons').closest('[inert]'));
   assert.ok(!screen.getByRole('navigation', { name: '주요 메뉴' }).closest('[inert]'));
@@ -88,6 +94,32 @@ test('접힌 방문 화면에서 버튼은 공격하지 않고 키 누름은 뗄
   assert.deepEqual(calls, [1, 2, 1]);
   fireEvent.click(screen.getByRole('button', { name: '원래대로' }));
   assert.deepEqual(calls, [1, 2, 1]);
+});
+
+test('방문 지원 화면의 넓게 보기와 원래대로는 지원 요청을 만들지 않는다', async () => {
+  const actions: string[] = [];
+  const client = createApiClient({ fetch: (async (input) => {
+    const path = new URL(String(input), 'http://localhost').pathname;
+    if (path.endsWith('/attacks') || path.endsWith('/assists')) actions.push(path);
+    if (path.endsWith('/users/me')) return ok(user);
+    if (path.endsWith('/map/universities')) return ok([{ rank: 1, universityId: 5, name: '서울대학교', logoUrl: null, totalScore: 1000, latitude: null, longitude: null }]);
+    if (path.endsWith('/universities/5')) return ok({ id: 5, name: '서울대학교', logoUrl: null, totalScore: 1000, rank: 1, memberCount: 0,
+      topDepartments: [], topContributors: [], isMyUniversity: false, isMyAlly: true, rankChange: null });
+    if (path.endsWith('/alliances/me')) return ok(null);
+    return ok(null);
+  }) as typeof fetch });
+  client.session.signIn('test');
+  queryClient.setQueryData(userKeys.me, user);
+  render(React.createElement(ApiProvider, { client, queryClient, children: React.createElement(App) }));
+  fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '지도' }));
+  const search = await screen.findByRole('textbox', { name: '학교 검색' });
+  fireEvent.change(search, { target: { value: '서울대학교' } });
+  fireEvent.click(await within(screen.getByRole('list', { name: '학교 목록' })).findByText('서울대학교'));
+  fireEvent.click(await screen.findByRole('button', { name: '선택한 학교 서울대학교 방문' }));
+  await screen.findByRole('button', { name: '서울대학교 캠퍼스 지원' });
+  fireEvent.click(screen.getByRole('button', { name: '넓게 보기' }));
+  fireEvent.click(screen.getByRole('button', { name: '원래대로' }));
+  assert.deepEqual(actions, []);
 });
 
 test('방문 공격 버튼에 포커스를 대체한다', async () => {

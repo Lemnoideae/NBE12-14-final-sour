@@ -31,7 +31,7 @@ class GuestBookQueryServiceTest {
     @InjectMocks GuestBookQueryService service;
 
     private GuestBookListRow row(long id) {
-        return new GuestBookListRow(id, "테스트 " + id, 1, "작성자", "작성자대학교",
+        return new GuestBookListRow(id, "테스트 " + id, 1, 5L, com.back.nbe1214finalsour.domain.user.entity.UserStatus.ACTIVE, null, "작성자", "작성자대학교",
                 OffsetDateTime.parse("2026-11-18T10:00:00+09:00"));
     }
 

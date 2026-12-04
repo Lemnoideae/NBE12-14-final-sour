@@ -20,6 +20,7 @@ const { createApiClient } = await import('../src/api/client');
 const { createQueryClient } = await import('../src/api/queryClient');
 const { ApiError } = await import('../src/api/errors');
 const { ApiChatBottomSheet } = await import('../src/components/ApiChatBottomSheet');
+const { ApiCampusChatPreview } = await import('../src/components/ApiCampusChatPreview');
 const clients: ReturnType<typeof createQueryClient>[] = [];
 afterEach(async () => { cleanup(); await flush(); for (const client of clients.splice(0)) client.clear(); });
 after(() => dom.window.close());
@@ -63,6 +64,84 @@ async function mount(options: { signedOut?: boolean; history?: (url: URL) => Res
   }
   return { api, calls, sends, sentTo, callbacks, rooms, destinations, ui, counts: () => ({ stopped, login }) };
 }
+
+test('미리보기와 시트가 교내방을 공유하고 화면·문서 수명에 맞춰 해제한다', async () => {
+  const callbacks: ChatCallbacks[] = []; let stops = 0;
+  const api = createApiClient({ fetch: async (url) => String(url).includes('/users/me') ? success(ME) : success(page([1])) });
+  api.session.signIn('token');
+  const query = createQueryClient(); query.setDefaultOptions({ queries: { retry: false, gcTime: Infinity } }); clients.push(query);
+  const factory: ChatConnectionFactory = (_api, _room, events) => {
+    callbacks.push(events); return { send: () => true, stop: () => { stops++; } };
+  };
+  const HarnessElement = () => {
+    const [open, setOpen] = React.useState(false);
+    const [active, setActive] = React.useState(true);
+    return React.createElement(React.Fragment, null,
+      React.createElement(ApiCampusChatPreview, { active, onClick: () => setOpen(true), connectionFactory: factory }),
+      React.createElement('button', { onClick: () => setActive(!active) }, '캠퍼스 전환'),
+      open && React.createElement(ApiChatBottomSheet, { onOpenAlliance: () => {}, onClose: () => setOpen(false), connectionFactory: factory }));
+  };
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+  try {
+    const ui = render(React.createElement(ApiProvider, { client: api, queryClient: query, children: React.createElement(HarnessElement) }));
+    await waitFor(() => assert.equal(callbacks.length, 1));
+    const bar = () => screen.getByTitle('채팅창 열기');
+    assert.match(bar().textContent ?? '', /교내 채팅:\s*열어서 대화하기/);
+    assert.equal(bar().getAttribute('aria-live'), null);
+    act(() => { callbacks[0].onStatus('connected'); callbacks[0].onReady(); });
+    await waitFor(() => assert.match(bar().textContent ?? '', /학생:\s*메시지 1/));
+    act(() => callbacks[0].onMessage(message(2, { nickname: '다른 학생', content: '첫 줄\n둘째 줄' })));
+    assert.match(bar().textContent ?? '', /다른 학생:\s*첫 줄 둘째 줄/);
+    fireEvent.click(bar());
+    await within(await screen.findByRole('log', { name: '교내 메시지' })).findByText('첫 줄 둘째 줄');
+    assert.equal(callbacks.length, 1);
+    fireEvent.click(screen.getByRole('button', { name: '채팅창 닫기' }));
+    assert.equal(stops, 0);
+    fireEvent.click(screen.getByRole('button', { name: '캠퍼스 전환' }));
+    assert.equal(stops, 1);
+    assert.match(bar().textContent ?? '', /교내 채팅:\s*열어서 대화하기/);
+    fireEvent.click(screen.getByRole('button', { name: '캠퍼스 전환' }));
+    await waitFor(() => assert.equal(callbacks.length, 2));
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    act(() => document.dispatchEvent(new dom.window.Event('visibilitychange')));
+    assert.equal(stops, 2);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    act(() => document.dispatchEvent(new dom.window.Event('visibilitychange')));
+    await waitFor(() => assert.equal(callbacks.length, 3));
+    act(() => { api.session.signOut(); api.session.signIn('new token'); });
+    assert.equal(stops, 3);
+    await waitFor(() => assert.equal(callbacks.length, 4));
+    assert.match(bar().textContent ?? '', /교내 채팅:\s*열어서 대화하기/);
+    act(() => api.session.signOut());
+    assert.equal(stops, 4);
+    ui.unmount();
+  } finally { Reflect.deleteProperty(document, 'visibilityState'); api.session.signOut(); }
+});
+
+test('미리보기는 빈 이력과 이력 오류에 기본 문구를 유지한다', async () => {
+  const callbacks: ChatCallbacks[] = [];
+  let failHistory = false;
+  const api = createApiClient({ fetch: async (url) => {
+    if (String(url).includes('/users/me')) return success(ME);
+    return failHistory ? new Response(JSON.stringify({ code: 'ERROR', message: '이력 실패' }), { status: 500 }) : success(page([]));
+  } });
+  api.session.signIn('token');
+  const query = createQueryClient(); query.setDefaultOptions({ queries: { retry: false, gcTime: Infinity } }); clients.push(query);
+  const factory: ChatConnectionFactory = (_api, _room, events) => {
+    callbacks.push(events); return { send: () => true, stop: () => {} };
+  };
+  const ui = render(React.createElement(ApiProvider, { client: api, queryClient: query,
+    children: React.createElement(ApiCampusChatPreview, { active: true, onClick: () => {}, connectionFactory: factory }) }));
+  await waitFor(() => assert.equal(callbacks.length, 1));
+  act(() => { callbacks[0].onStatus('connected'); callbacks[0].onReady(); });
+  await flush();
+  assert.match(screen.getByTitle('채팅창 열기').textContent ?? '', /교내 채팅:\s*열어서 대화하기/);
+  failHistory = true;
+  act(() => { callbacks[0].onStatus('reconnecting'); callbacks[0].onStatus('connected'); callbacks[0].onReady(); });
+  await flush();
+  assert.match(screen.getByTitle('채팅창 열기').textContent ?? '', /교내 채팅:\s*열어서 대화하기/);
+  ui.unmount(); api.session.signOut();
+});
 
 test('로그인 전에는 REST/소켓을 열지 않고 로그인으로 안내한다', async () => {
   const f = await mount({ signedOut: true });

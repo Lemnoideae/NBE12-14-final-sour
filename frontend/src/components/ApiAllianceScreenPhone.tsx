@@ -10,7 +10,7 @@ import {
 } from '../api/alliances';
 import { errorMessage, fieldErrorMap, isApiError } from '../api/errors';
 import { useFilteredAllianceMatches } from '../api/allianceLists';
-import { matchScoreView } from '../utils/matchScoreView';
+import { matchContributionView, matchScoreView } from '../utils/matchScoreView';
 import { useMyInfo } from '../api/users';
 import { kstDateTimeInput, validateMatchSchedule } from '../api/matchSchedule';
 import { soundManager } from '../utils/sound';
@@ -21,6 +21,7 @@ import { AllianceConfirmation } from './AllianceConfirmation';
 import { AllianceInvitationPanel } from './AllianceInvitationPanel';
 import { GamePanelTabs } from './GamePanelTabs';
 import { LoadNotice } from './LoadNotice';
+import { LookupToggle } from './LookupToggle';
 import { MatchScoreLine, matchScoreLabel } from './MatchScoreLine';
 import { PhoneShell } from './PhoneShell';
 
@@ -275,6 +276,7 @@ function ApplyButton({ userId, allianceId, onSent }: { userId: number; allianceI
 function ApplicationDecisionForm({ userId, allianceId, visible }: { userId: number; allianceId: number; visible: boolean }) {
   const id = useId();
   const [input, setInput] = useState('');
+  const [lookupOpen, setLookupOpen] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<{ applicationId: number; decision: ApplicationDecision; universityName?: string } | null>(null);
   const decide = useDecideApplication(userId);
@@ -310,16 +312,19 @@ function ApplicationDecisionForm({ userId, allianceId, visible }: { userId: numb
       <h3 className="text-sm font-black">가입 신청 처리</h3>
       <AllianceApplicationList userId={userId} allianceId={allianceId} visible={visible} busy={decide.isPending}
         onDecide={(applicationId, decision, universityName) => { setProblem(null); setConfirming({ applicationId, decision, universityName }); }} />
-      <label htmlFor={`${id}-id`} className="font-bold">신청 번호</label>
-      <input id={`${id}-id`} inputMode="numeric" autoComplete="off" value={input} disabled={decide.isPending} aria-invalid={problem !== null}
-        aria-describedby={problem ? `${id}-problem` : undefined}
-        onChange={(event) => { setInput(event.target.value); setProblem(null); setConfirming(null); }} className={INPUT} />
-      {problem && <p id={`${id}-problem`} role="alert" className={ERROR_TEXT}>{problem}</p>}
-      <div className="flex flex-wrap gap-2">
-        <button type="submit" className={`${BUTTON} plaque-yellow`} disabled={decide.isPending}>{decide.isPending && asked?.decision === 'approve' ? '승인하는 중…' : '승인'}</button>
-        <button type="button" className={BUTTON} disabled={decide.isPending} onClick={() => ask('reject')}>
-          {decide.isPending && asked?.decision === 'reject' ? '거절하는 중…' : '거절'}
-        </button>
+      <LookupToggle open={lookupOpen} controls={`${id}-lookup`} onToggle={() => setLookupOpen((open) => !open)} />
+      <div id={`${id}-lookup`} hidden={!lookupOpen} className={lookupOpen ? 'flex flex-col gap-2' : undefined}>
+        <label htmlFor={`${id}-id`} className="font-bold">신청 번호</label>
+        <input id={`${id}-id`} inputMode="numeric" autoComplete="off" value={input} disabled={decide.isPending} aria-invalid={problem !== null}
+          aria-describedby={problem ? `${id}-problem` : undefined}
+          onChange={(event) => { setInput(event.target.value); setProblem(null); setConfirming(null); }} className={INPUT} />
+        {problem && <p id={`${id}-problem`} role="alert" className={ERROR_TEXT}>{problem}</p>}
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" className={`${BUTTON} plaque-yellow`} disabled={decide.isPending}>{decide.isPending && asked?.decision === 'approve' ? '승인하는 중…' : '승인'}</button>
+          <button type="button" className={BUTTON} disabled={decide.isPending} onClick={() => ask('reject')}>
+            {decide.isPending && asked?.decision === 'reject' ? '거절하는 중…' : '거절'}
+          </button>
+        </div>
       </div>
       {confirming && <AllianceConfirmation label={confirming.decision === 'approve' ? '가입 승인' : '가입 거절'}
         onCancel={() => setConfirming(null)} onConfirm={confirm}>
@@ -388,6 +393,7 @@ function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }:
   const forgetLive = (message: string | null) => { memory.forget(userId); setLiveId(null); setLiveNotice(message); };
   const first = activeRow && detail.data;
   const score = first ? matchScoreView(first, alliance.id, now()) : null;
+  const contributions = first ? matchContributionView(first, alliance.id) : null;
   return <section aria-labelledby="alliance-matches" className="flex flex-col gap-2">
     <h2 id="alliance-matches" ref={headingRef} tabIndex={-1} className="text-sm font-black">연합 대결</h2>
     <section aria-label="대결 현황" className={`${BOX} text-xs`}>
@@ -397,6 +403,11 @@ function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }:
         <button type="button" className="w-full min-w-0 text-left" aria-label={matchScoreLabel(score, alliance.name, activeRow.opponent.name)} onClick={() => showLive(activeRow.id)}>
           <MatchScoreLine view={score} mine={alliance.name} opponent={activeRow.opponent.name} />
         </button>
+        {contributions && <p data-testid="match-contributions" className="min-w-0 break-words text-center text-[10px] text-[#261608]">
+          {contributions.map(({ universityId, name, score, percent }) =>
+            <span key={universityId}>{name} {score.toLocaleString('ko-KR')}점{percent === null ? '' : ` (${percent}%)`}</span>)
+            .reduce<ReactNode[]>((items, item, index) => index ? [...items, ' · ', item] : [item], [])}
+        </p>}
       </> : scheduledRow ? <button type="button" className="text-left font-bold" onClick={() => showLive(scheduledRow.id)}>
         {scheduledRow.opponent.name} 대결 시작까지 {scheduledRow.scheduledStartAt ? timeLeft(scheduledRow.scheduledStartAt, now()) ?? '확인 중' : '확인 중'}</button>
         : incomingPage?.items.length ? <button type="button" className="text-left font-bold" onClick={() => choose('requests')}>
@@ -422,10 +433,7 @@ function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }:
             onClick={() => { setCanceledVisited(true); setCanceledOpen((open) => !open); }}>
             <span aria-hidden="true">{canceledOpen ? '▾' : '▸'} </span>끝난 신청(취소·거절·만료)
           </button>
-          <button type="button" className={BUTTON} aria-expanded={lookupOpen} aria-controls={`${disclosureId}-lookup`}
-            onClick={() => setLookupOpen((open) => !open)}>
-            <span aria-hidden="true">{lookupOpen ? '▾' : '▸'} </span>번호로 찾기
-          </button>
+          <LookupToggle open={lookupOpen} controls={`${disclosureId}-lookup`} onToggle={() => setLookupOpen((open) => !open)} />
         </div>
         <div id={`${disclosureId}-canceled`} hidden={!canceledOpen}>
           {canceledVisited && <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'CANCELED' }} title="끝난 신청" selected={requestId} onSelect={setRequestId} />}
@@ -469,6 +477,9 @@ function MatchRequestForm({ userId, allianceId, expiredAt, onRequested, now }: {
 }) {
   const id = useId();
   const [opponent, setOpponent] = useState('');
+  const [opponentName, setOpponentName] = useState<string | null>(null);
+  const [lookupOpen, setLookupOpen] = useState(false);
+  const [focusOpponent, setFocusOpponent] = useState(false);
   const [hours, setHours] = useState<number>(MATCH_LIMITS.defaultHours);
   const [mode, setMode] = useState<'immediate' | 'scheduled'>('immediate');
   const [startInput, setStartInput] = useState('');
@@ -481,13 +492,17 @@ function MatchRequestForm({ userId, allianceId, expiredAt, onRequested, now }: {
     (request.error.code === MATCH_ERROR_CODES.invalidSchedule || Boolean(fieldErrorMap(request.error).scheduledStartAt));
   // Focus only after React has re-enabled the input following the failed request.
   useEffect(() => { if (serverScheduleError) scheduleRef.current?.focus(); }, [serverScheduleError]);
+  useEffect(() => {
+    if (focusOpponent && lookupOpen) { opponentRef.current?.focus(); setFocusOpponent(false); }
+  }, [focusOpponent, lookupOpen]);
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (request.isPending) return;
     const parsed = parseAllianceId(opponent);
     if ('problem' in parsed || parsed.allianceId === allianceId) {
       setProblem('problem' in parsed ? parsed.problem.replace('연합 ID', '상대 연합 ID') : '우리 연합과는 대결할 수 없어요.');
-      opponentRef.current?.focus();
+      setLookupOpen(true);
+      setFocusOpponent(true);
       return;
     }
     setProblem(null);
@@ -496,7 +511,7 @@ function MatchRequestForm({ userId, allianceId, expiredAt, onRequested, now }: {
     if ('problem' in schedule) { setScheduleProblem(schedule.problem); scheduleRef.current?.focus(); return; }
     setScheduleProblem(null);
     request.mutate({ opponentAllianceId: parsed.allianceId, durationHours: hours, ...schedule }, {
-      onSuccess: (match) => { setOpponent(''); setStartInput(''); onRequested(match); },
+      onSuccess: (match) => { setOpponent(''); setOpponentName(null); setStartInput(''); onRequested(match); },
     });
   };
   return (
@@ -506,12 +521,21 @@ function MatchRequestForm({ userId, allianceId, expiredAt, onRequested, now }: {
         두 연합 모두 학교 {ALLIANCE_MAX_SCHOOLS}곳이 차 있어야 해요. 두 연합 중 먼저 만료되는 연합이 끝나기 전에 대결이 끝나야 해요.
       </p>
       <AllianceDirectory userId={userId} mode="opponents" ownId={allianceId} disabled={request.isPending}
-        onSelect={(item) => { setOpponent(String(item.id)); setProblem(null); request.reset(); }} />
-      <label htmlFor={`${id}-opponent`} className="font-bold">상대 연합 ID</label>
-      <input ref={opponentRef} id={`${id}-opponent`} name="opponentAllianceId" inputMode="numeric" autoComplete="off" value={opponent} disabled={request.isPending}
-        aria-invalid={problem !== null} aria-describedby={problem ? `${id}-problem` : undefined}
-        onChange={(event) => { setOpponent(event.target.value); setProblem(null); }} className={INPUT} />
-      {problem && <p id={`${id}-problem`} role="alert" className={ERROR_TEXT}>{problem}</p>}
+        onSelect={(item) => { setOpponent(String(item.id)); setOpponentName(item.name); setProblem(null); request.reset(); }} />
+      <p aria-live="polite">{(() => {
+        const parsed = parseAllianceId(opponent);
+        return 'problem' in parsed ? '아직 고른 상대 연합이 없어요.'
+          : opponentName ? `선택한 상대 연합: ${opponentName} #${parsed.allianceId}`
+            : `선택한 상대 연합: #${parsed.allianceId} (번호로 입력)`;
+      })()}</p>
+      <div className="pb-1"><LookupToggle open={lookupOpen} controls={`${id}-lookup`} onToggle={() => setLookupOpen((open) => !open)} /></div>
+      <div id={`${id}-lookup`} hidden={!lookupOpen} className={lookupOpen ? 'flex flex-col gap-2' : undefined}>
+        <label htmlFor={`${id}-opponent`} className="font-bold">상대 연합 ID</label>
+        <input ref={opponentRef} id={`${id}-opponent`} name="opponentAllianceId" inputMode="numeric" autoComplete="off" value={opponent} disabled={request.isPending}
+          aria-invalid={problem !== null} aria-describedby={problem ? `${id}-problem` : undefined}
+          onChange={(event) => { setOpponent(event.target.value); setOpponentName(null); setProblem(null); }} className={INPUT} />
+        {problem && <p id={`${id}-problem`} role="alert" className={ERROR_TEXT}>{problem}</p>}
+      </div>
       <fieldset disabled={request.isPending} className="contents">
         <DurationPicker label="대결 시간" value={hours} min={MATCH_LIMITS.minHours} max={MATCH_LIMITS.maxHours}
           presets={MATCH_DURATION_PRESETS} onChange={(value) => { setHours(value); setScheduleProblem(null); request.reset(); }} />
@@ -588,6 +612,7 @@ function MatchCard({ userId, matchId, alliance, visible, now, history = false, o
   now: () => number; history?: boolean; onMissing: () => void; onForget: () => void;
 }) {
   const allianceId = alliance.id;
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useAllianceMatch(userId, matchId, visible);
   const missing = isApiError(query.error) && query.error.code === MATCH_ERROR_CODES.notFound;
   // Runs once when the 404 arrives; the parent passes a new callback on every render, so it is not a dependency.
@@ -605,7 +630,7 @@ function MatchCard({ userId, matchId, alliance, visible, now, history = false, o
           </div>
         ) : match && <>
           <div className="flex items-start justify-between gap-2">
-            <h3 className="text-sm font-black">대결 #{match.id}</h3>
+            <h3 ref={headingRef} tabIndex={-1} className="text-sm font-black">대결 #{match.id}</h3>
             <span data-testid="match-status" className="shrink-0 border-2 border-[#261608] px-1.5 py-0.5 text-[11px] font-bold bg-white">
               {MATCH_STATUS_LABEL[match.status]}
             </span>
@@ -638,11 +663,11 @@ function MatchCard({ userId, matchId, alliance, visible, now, history = false, o
           {match.status === 'SCHEDULED' && <p>예약을 수락했어요. 시작 여부는 서버가 결정하며 15초마다 다시 확인해요. 수락한 예약은 취소할 수 없어요.</p>}
           {match.status === 'CANCELED' && <p>신청 취소, 거절, 수락 마감 경과 또는 예약 시작 조건 불충족으로 끝난 대결이에요.</p>}
           {side === null && <p>우리 연합(#{allianceId})의 대결이 아니에요. 보기만 할 수 있어요.</p>}
-          {!history && match.status === 'REQUESTED' && side && <MatchActions key={match.id} userId={userId} match={match} side={side} />}
+          {!history && match.status === 'REQUESTED' && side && <MatchActions key={match.id} userId={userId} match={match} side={side} fallbackRef={headingRef} />}
         </>}
-      <div className="flex flex-wrap gap-2">
+      <div className={`grid ${missing ? 'grid-cols-1' : 'grid-cols-2'} gap-2`}>
         {!missing && (
-          <button type="button" className={`${BUTTON} flex items-center gap-1`} disabled={query.isFetching} onClick={() => void query.refetch()}>
+          <button type="button" className={`${BUTTON} flex items-center justify-center gap-1`} disabled={query.isFetching} onClick={() => void query.refetch()}>
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {query.isFetching && !query.isPending ? '새로고침 중…' : '새로고침'}
           </button>
         )}
@@ -652,39 +677,31 @@ function MatchCard({ userId, matchId, alliance, visible, now, history = false, o
   );
 }
 
-function MatchActions({ userId, match, side }: { userId: number; match: AllianceMatch; side: 'A' | 'B' }) {
+function MatchActions({ userId, match, side, fallbackRef }: { userId: number; match: AllianceMatch; side: 'A' | 'B'; fallbackRef: React.RefObject<HTMLHeadingElement | null> }) {
   const [confirming, setConfirming] = useState<{ decision: MatchDecision; label: string } | null>(null);
   const decide = useDecideMatch(userId);
+  useEffect(() => { if (decide.isPending) fallbackRef.current?.focus(); }, [decide.isPending, fallbackRef]);
   const choices: Array<{ decision: MatchDecision; label: string; question: string }> = side === 'B'
     ? [{ decision: 'accept', label: '수락', question: match.scheduledStartAt
-        ? `대결 #${match.id}을(를) 수락할까요? ${kst(match.scheduledStartAt)}에 시작하도록 예약돼요. 수락한 예약은 취소할 수 없어요.`
-        : `대결 #${match.id}을(를) 수락할까요? 수락하면 바로 시작되고 되돌릴 수 없어요.` },
-      { decision: 'cancel', label: '거절', question: `대결 #${match.id} 신청을 거절할까요? 되돌릴 수 없어요.` }]
-    : [{ decision: 'cancel', label: '신청 취소', question: `대결 #${match.id} 신청을 취소할까요? 되돌릴 수 없어요.` }];
+        ? `대결 #${match.id}을(를) 수락하면 ${kst(match.scheduledStartAt)}에 시작하도록 예약돼요. 수락한 예약은 취소할 수 없어요.`
+        : `대결 #${match.id}을(를) 수락하면 바로 시작돼요.` },
+      { decision: 'cancel', label: '거절', question: `대결 #${match.id} 신청을 거절해요.` }]
+    : [{ decision: 'cancel', label: '신청 취소', question: `대결 #${match.id} 신청을 취소해요.` }];
   const asking = confirming && choices.find((choice) => choice.label === confirming.label);
   return (
-    <div className="flex flex-col gap-1.5">
-      {asking ? (
-        <div role="group" aria-label="대결 처리 확인" className="flex flex-col gap-1.5 border-2 border-[#261608] bg-white p-2">
-          <p className="font-bold">{asking.question}</p>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={`${BUTTON} plaque-yellow`} onClick={() => {
-              decide.mutate({ matchId: match.id, decision: asking.decision });
-              setConfirming(null);
-            }}>{asking.label}하기</button>
-            <button type="button" className={BUTTON} onClick={() => setConfirming(null)}>돌아가기</button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          {choices.map((choice) => (
-            <button key={choice.label} type="button" className={`${BUTTON} ${choice.decision === 'accept' ? 'plaque-yellow' : ''}`}
-              disabled={decide.isPending} onClick={() => setConfirming(choice)}>
-              {decide.isPending && decide.variables?.decision === choice.decision ? '처리하는 중…' : choice.label}
-            </button>
-          ))}
-        </div>
-      )}
+    <div className="flex flex-col gap-1.5 pb-1">
+      <div className={`grid ${choices.length === 1 ? 'grid-cols-1' : 'grid-cols-2'} gap-2`}>
+        {choices.map((choice) => (
+          <button key={choice.label} type="button" className={`${BUTTON} ${choice.decision === 'accept' ? 'plaque-yellow' : ''}`}
+            disabled={decide.isPending} onClick={() => setConfirming(choice)}>
+            {decide.isPending && decide.variables?.decision === choice.decision ? '처리하는 중…' : choice.label}
+          </button>
+        ))}
+      </div>
+      {asking && <AllianceConfirmation label={`대결 ${asking.label}`} onCancel={() => setConfirming(null)} onConfirm={() => {
+        decide.mutate({ matchId: match.id, decision: asking.decision });
+        setConfirming(null);
+      }}><p>{asking.question}</p></AllianceConfirmation>}
       {decide.error && !decide.isPending && (
         <p role="alert" data-testid="match-decision-error" className={ERROR_TEXT}>{matchErrorText(decide.error, '대결을 처리하지 못했어요.', match.id)}</p>
       )}
@@ -770,6 +787,7 @@ function AllianceSearch({ headingRef, userId, now, mine, onSent }: {
   const [input, setInput] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [allianceId, setAllianceId] = useState<number | null>(null);
+  const [lookupOpen, setLookupOpen] = useState(false);
   const result = useRef<HTMLHeadingElement>(null);
   const lookup = (nextId: number) => {
     setProblem(null);
@@ -785,15 +803,6 @@ function AllianceSearch({ headingRef, userId, now, mine, onSent }: {
   };
   return <>
     <h2 ref={headingRef} tabIndex={-1} className="text-sm font-black">연합 찾기</h2>
-    <form noValidate onSubmit={submit} aria-labelledby={`${id}-title`} className={`${BOX} text-xs`}>
-      <h3 id={`${id}-title`} className="text-sm font-black">연합 ID로 찾기</h3>
-      <label htmlFor={`${id}-id`} className="font-bold">연합 ID</label>
-      <input id={`${id}-id`} inputMode="numeric" autoComplete="off" value={input} aria-invalid={problem !== null}
-        aria-describedby={problem ? `${id}-problem` : undefined}
-        onChange={(event) => { setInput(event.target.value); setProblem(null); }} className={INPUT} />
-      {problem && <p id={`${id}-problem`} role="alert" className={ERROR_TEXT}>{problem}</p>}
-      <button type="submit" className={`${BUTTON} self-start`}>찾기</button>
-    </form>
     {allianceId !== null && <>
       <h3 ref={result} tabIndex={-1} className="text-sm font-black">연합 #{allianceId} 상세</h3>
       <AllianceDetail key={allianceId} userId={userId} allianceId={allianceId} now={now} actions={
@@ -802,6 +811,20 @@ function AllianceSearch({ headingRef, userId, now, mine, onSent }: {
       } />
     </>}
     <AllianceDirectory userId={userId} mode="recruiting" onSelect={(alliance) => lookup(alliance.id)} />
+    <LookupToggle open={lookupOpen} controls={`${id}-lookup`} onToggle={() => setLookupOpen((open) => !open)} />
+    <div id={`${id}-lookup`} hidden={!lookupOpen}>
+      <form noValidate onSubmit={submit} aria-labelledby={`${id}-title`} className={`${BOX} text-xs`}>
+        <h3 id={`${id}-title`} className="text-sm font-black">연합 ID로 찾기</h3>
+        <label htmlFor={`${id}-id`} className="font-bold">연합 ID</label>
+        <div className="flex items-start gap-2">
+          <input id={`${id}-id`} inputMode="numeric" autoComplete="off" value={input} aria-invalid={problem !== null}
+            aria-describedby={problem ? `${id}-problem` : undefined}
+            onChange={(event) => { setInput(event.target.value); setProblem(null); }} className={`${INPUT} min-w-0 flex-1`} />
+          <button type="submit" className={`${BUTTON} shrink-0`}>찾기</button>
+        </div>
+        {problem && <p id={`${id}-problem`} role="alert" className={ERROR_TEXT}>{problem}</p>}
+      </form>
+    </div>
   </>;
 }
 

@@ -17,7 +17,8 @@ for (const [key, value] of Object.entries({ window: dom.window, document: dom.wi
   IS_REACT_ACT_ENVIRONMENT: true })) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 dom.window.HTMLElement.prototype.scrollIntoView = function () {};
 installDialogStub(dom.window);
-const { render, screen, fireEvent, cleanup, within, act } = await import('@testing-library/react');
+const { render, renderHook, screen, fireEvent, cleanup, within, act } = await import('@testing-library/react');
+const { useCampusWideControls } = await import('../src/hooks/useCampusWideControls');
 const { default: App } = await import('../src/App');
 const { MockGameProvider, useMockGame } = await import('../src/hooks/useMockGame');
 const { CompactCampusHud } = await import('../src/components/CompactCampusHud');
@@ -29,6 +30,71 @@ function Probe() { game = useMockGame(); return null; }
 function mount() { return render(React.createElement(MockGameProvider, null, React.createElement(React.Fragment, null, React.createElement(App), React.createElement(Probe)))); }
 afterEach(() => { cleanup(); dom.window.localStorage.clear(); });
 after(() => { assets.deregister(); dom.window.close(); });
+
+test('버튼으로만 전환을 켜고 시간 경과 또는 화면 이동과 언마운트에 정리한다', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const initial = renderHook(() => useCampusWideControls(true, false));
+  assert.equal(initial.result.current.animating, false);
+  initial.unmount();
+  dom.window.localStorage.setItem('campus-wide-view', 'true');
+  const view = renderHook(({ enabled }) => useCampusWideControls(enabled, false), { initialProps: { enabled: true } });
+  assert.equal(view.result.current.animating, false);
+  act(() => view.result.current.changeWide(false));
+  assert.equal(view.result.current.animating, true);
+  act(() => t.mock.timers.tick(300));
+  assert.equal(view.result.current.animating, false);
+  act(() => view.result.current.changeWide(true));
+  view.rerender({ enabled: false });
+  assert.equal(view.result.current.animating, false);
+  view.rerender({ enabled: true });
+  assert.equal(view.result.current.animating, false);
+  act(() => view.result.current.changeWide(false));
+  const clear = t.mock.method(globalThis, 'clearTimeout');
+  view.unmount();
+  assert.ok(clear.mock.callCount() > 0);
+});
+
+test('접힘 래퍼의 전환은 버튼 조작에서만 활성화된다', () => {
+  const view = mount();
+  const check = (expected: boolean) => {
+    const wrappers = [...document.querySelectorAll('.campus-collapse')];
+    assert.ok(wrappers.length >= 4);
+    for (const wrapper of wrappers) {
+      const ancestor = wrapper.closest('[data-campus-animate="true"]');
+      if (expected) assert.ok(ancestor); else assertAbsent(ancestor);
+    }
+  };
+  check(false);
+  fireEvent.click(screen.getByRole('button', { name: '넓게 보기' }));
+  check(true);
+  view.unmount();
+  mount();
+  check(false);
+  fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '순위' }));
+  assertAbsent(document.getElementById('campus-profile')?.closest('[data-campus-animate="true"]') ?? null);
+  fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '캠퍼스' }));
+  check(false);
+});
+
+test('넓게 보기와 원래대로는 캠퍼스 프레임 안의 같은 노란 버튼 자리다', () => {
+  mount();
+  const expand = screen.getByRole('button', { name: '넓게 보기' });
+  assert.ok(expand.closest('[data-campus-stage]'));
+  assert.equal(expand.textContent, '');
+  assert.equal(expand.getAttribute('title'), '넓게 보기');
+  assert.ok(expand.classList.contains('plaque-yellow'));
+  assert.equal(expand.getAttribute('aria-expanded'), 'true');
+  assert.ok(expand.getAttribute('aria-controls')?.includes('campus-profile'));
+  fireEvent.click(expand);
+  const restore = screen.getByRole('button', { name: '원래대로' });
+  assert.ok(restore.closest('[data-campus-stage]'));
+  assert.equal(restore.textContent, '');
+  assert.equal(restore.getAttribute('title'), '원래대로');
+  assert.ok(restore.classList.contains('plaque-yellow'));
+  assert.equal(restore.getAttribute('aria-expanded'), 'false');
+  assert.ok(restore.getAttribute('aria-controls')?.includes('campus-profile'));
+  assertAbsent(screen.queryByRole('button', { name: '넓게 보기' }));
+});
 
 test('접기·복원은 포커스와 접근성 상태를 바꾸고 캠퍼스 점수를 올리지 않는다', () => {
   mount();
@@ -166,13 +232,14 @@ test('말풍선 줄 높이는 버튼 유무에 관계없이 같다', () => {
   globalThis.ResizeObserver = Observer as unknown as typeof ResizeObserver;
   try {
     mount();
-    const row = screen.getByRole('button', { name: '넓게 보기' }).parentElement;
+    const row = document.getElementById('campus-bubble')?.firstElementChild?.firstElementChild;
     assert.ok(row);
-    assert.ok(row.classList.contains('min-h-11'));
+    assert.ok(row.classList.contains('min-h-7'));
+    assert.ok(!row.classList.contains('pr-24'));
     height = 390;
     act(() => notify?.());
     assertAbsent(screen.queryByRole('button', { name: '넓게 보기' }));
-    assert.ok(row.classList.contains('min-h-11'));
+    assert.ok(row.classList.contains('min-h-7'));
   } finally { globalThis.ResizeObserver = original; }
 });
 
@@ -182,7 +249,12 @@ test('내 캠퍼스에서 접은 선택은 방문에서도 적용되고 방문 �
   fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '지도' }));
   fireEvent.click(screen.getByRole('button', { name: '부산대학교 방문' }));
   assert.equal(document.getElementById('campus-profile')?.dataset.hidden, 'true');
-  assert.ok(screen.getByRole('button', { name: '원래대로' }));
+  const restore = screen.getByRole('button', { name: '원래대로' });
+  assert.ok(restore.closest('[data-visit-frame]'));
+  assert.ok(restore.classList.contains('plaque-yellow'));
+  assert.equal(restore.getAttribute('aria-expanded'), 'false');
+  assert.ok(restore.getAttribute('aria-controls')?.includes('campus-bubble'));
+  assertAbsent(screen.queryByRole('button', { name: '넓게 보기' }));
   for (const id of ['campus-profile', 'campus-hud', 'campus-bubble']) {
     const area = document.getElementById(id);
     assert.equal(area?.dataset.hidden, 'true');
@@ -199,7 +271,13 @@ test('내 캠퍼스에서 접은 선택은 방문에서도 적용되고 방문 �
   }
   fireEvent.click(screen.getByRole('button', { name: '원래대로' }));
   assert.equal(document.getElementById('campus-hud')?.dataset.hidden, 'false');
-  fireEvent.click(screen.getByRole('button', { name: '넓게 보기' }));
+  const expand = screen.getByRole('button', { name: '넓게 보기' });
+  assert.ok(expand.closest('[data-visit-frame]'));
+  assert.ok(expand.classList.contains('plaque-yellow'));
+  assert.equal(expand.getAttribute('aria-expanded'), 'true');
+  assert.ok(expand.getAttribute('aria-controls')?.includes('campus-bubble'));
+  assertAbsent(screen.queryByRole('button', { name: '원래대로' }));
+  fireEvent.click(expand);
   fireEvent.click(screen.getByRole('button', { name: '내 학교로 돌아가기' }));
   assert.ok(screen.getByRole('button', { name: '원래대로' }));
   fireEvent.click(screen.getByRole('button', { name: '원래대로' }));
@@ -210,8 +288,11 @@ test('방문 접힘 중 다른 탭으로 이동하면 상단 바를 다시 표�
   mount();
   fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '지도' }));
   fireEvent.click(screen.getByRole('button', { name: '부산대학교 방문' }));
+  for (const wrapper of document.querySelectorAll('.campus-collapse')) assertAbsent(wrapper.closest('[data-campus-animate="true"]'));
   fireEvent.click(screen.getByRole('button', { name: '넓게 보기' }));
+  for (const wrapper of document.querySelectorAll('.campus-collapse')) assert.ok(wrapper.closest('[data-campus-animate="true"]'));
   fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '순위' }));
+  assertAbsent(document.getElementById('campus-profile')?.closest('[data-campus-animate="true"]') ?? null);
   assert.equal(document.getElementById('campus-profile')?.dataset.hidden, 'false');
   assertAbsent(screen.queryByRole('button', { name: '원래대로' }));
 });
@@ -245,11 +326,20 @@ test('방문에서 여유가 사라지면 포커스가 관전 프레임으로 �
 });
 
 test('한 줄 HUD는 점수 포맷과 순위 없음을 표시한다', () => {
-  const props = { schoolName: '한양대학교', schoolInitial: '한', schoolId: SCHOOL_ID.hanyang, badgeColor: '#fff', score: 1234567, rank: 5, controls: 'hud', onRestore() {} };
+  let navigations = 0;
+  const props = { schoolName: '한양대학교', schoolInitial: '한', schoolId: SCHOOL_ID.hanyang, badgeColor: '#fff', score: 1234567, rank: 5, rankDelta: '▲2', onOpenRankings() { navigations++; } };
   const tree = (rank: number | null) => React.createElement(SharedImageProvider, null, React.createElement(CompactCampusHud, { ...props, rank }));
   const view = render(tree(5));
-  assert.ok(screen.getByText('1,234,567점'));
-  assert.ok(screen.getByText('전국 5위'));
+  const score = view.container.querySelector('.game-campus-score');
+  assert.ok(score);
+  assert.equal(score.textContent, '1,234,567점');
+  assert.ok(score.classList.contains('font-press-start'));
+  const rankButton = screen.getByRole('button', { name: /전국 5위/ });
+  assert.ok(rankButton.classList.contains('plaque-yellow'));
+  assert.ok(screen.getByTestId('rank-change'));
+  assertAbsent(screen.queryByRole('button', { name: '원래대로' }));
+  fireEvent.click(rankButton);
+  assert.equal(navigations, 1);
   view.rerender(tree(null));
   assert.ok(screen.getByText('순위 없음'));
 });

@@ -18,7 +18,7 @@ const MESSAGES: Record<LocationStatus, string> = {
 export function LibraryBonusControl({ control }: { control: LibraryClickControl }) {
   const id = useId();
   return <section aria-labelledby={id} className="rpg-box p-3 bg-[#fdf5df] border-2 border-[#261608] font-pixel text-[#261608] space-y-2">
-    <h2 id={id} className="font-black text-sm">도서관 보너스</h2>
+    <h2 id={id} className="font-black text-sm"><span className="inline-block w-5 text-center mr-1" aria-hidden="true">📚</span>도서관 보너스</h2>
     <button type="button" role="switch" aria-checked={control.enabled} onClick={() => control.setEnabled(!control.enabled)}
       className="pixel-plaque plaque-parchment min-h-11 px-3 text-xs font-bold cursor-pointer">
       도서관 보너스 사용 <span aria-hidden="true">{control.enabled ? '켜짐' : '꺼짐'}</span>

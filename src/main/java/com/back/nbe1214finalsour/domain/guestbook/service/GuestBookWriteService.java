@@ -71,7 +71,7 @@ public class GuestBookWriteService {
         GuestBook saved = guestBookRepository.saveAndFlush(
                 GuestBook.create(authorUserId, targetUniversityId, masked));
         return new GuestBookListResponse.Item(saved.getId(), saved.getContent(), saved.getLikeCount(),
-                false, new GuestBookListResponse.Author(author.getNickname(), authorUniversity.getName()),
+                false, new GuestBookListResponse.Author(author.getId(), author.getNickname(), authorUniversity.getName()),
                 saved.getCreatedAt());
     }
 

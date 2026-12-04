@@ -7,6 +7,8 @@ import com.back.nbe1214finalsour.domain.alliance.entity.AllianceMatchStatus;
 import com.back.nbe1214finalsour.domain.alliance.entity.AllianceStatus;
 import com.back.nbe1214finalsour.domain.alliance.entity.AllianceUniversityStatus;
 import com.back.nbe1214finalsour.domain.alliance.repository.AllianceListReader;
+import com.back.nbe1214finalsour.domain.university.entity.University;
+import com.back.nbe1214finalsour.domain.university.repository.UniversityRepository;
 import com.back.nbe1214finalsour.global.exception.BusinessException;
 import com.back.nbe1214finalsour.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -28,6 +32,7 @@ public class AllianceListService {
     private final AllianceQueryService alliances;
     private final AllianceMatchService matches;
     private final Clock clock;
+    private final UniversityRepository universities;
 
     public Page<Summary> directory(@Nullable Long school, Scope scope, @Nullable AllianceStatus status,
                                    boolean recruiting, @Nullable Long cursor, int size) {
@@ -73,7 +78,12 @@ public class AllianceListService {
                 && !reader.canRead(match.getAllianceBId(), school, now, historical)) {
             throw new BusinessException(ErrorCode.ALLY_NOT_MEMBER);
         }
-        return new AllianceMatchResponse(match);
+        Long a1 = match.getAUniversity1Id(), a2 = match.getAUniversity2Id();
+        Long b1 = match.getBUniversity1Id(), b2 = match.getBUniversity2Id();
+        Map<Long, String> names = a1 == null || a2 == null || b1 == null || b2 == null ? Map.of()
+                : universities.findAllById(List.of(a1, a2, b1, b2)).stream()
+                        .collect(Collectors.toMap(University::getId, University::getName));
+        return new AllianceMatchResponse(match, names);
     }
 
     private void requireAccess(long allianceId, @Nullable Long school, boolean historical) {

@@ -50,9 +50,6 @@ interface VisitingScreen1PhoneProps {
   attacks?: CampusAttacks | null;
   wideApplied?: boolean;
   wideEnabled?: boolean;
-  wideControls?: string;
-  wideRestoreRef?: React.Ref<HTMLButtonElement>;
-  onWideRestore?: () => void;
   wideExpandAction?: React.ReactNode;
   measurementPaused?: boolean;
   onGrowthRoomChange?: (room: boolean) => void;
@@ -86,9 +83,6 @@ export function VisitCampusScreen({
   attacks = null,
   wideApplied = false,
   wideEnabled = false,
-  wideControls = '',
-  wideRestoreRef,
-  onWideRestore = () => {},
   wideExpandAction,
   measurementPaused = false,
   onGrowthRoomChange,
@@ -204,7 +198,7 @@ export function VisitCampusScreen({
           onToggleSound={toggleSound}
           onOpenRankings={() => onNavigateTab('rankings')}
         /></div></div>
-        {wideApplied && <CompactCampusHud mode="visit" schoolName={school.name} schoolInitial={school.firstSyllable} schoolId={school.id} badgeColor={school.badgeColor} score={school.score} rank={school.rank} controls={wideControls} buttonRef={wideRestoreRef} onRestore={onWideRestore} />}
+        {wideApplied && <CompactCampusHud mode="visit" schoolName={school.name} schoolInitial={school.firstSyllable} schoolId={school.id} badgeColor={school.badgeColor} score={school.score} rank={school.rank} rankDelta={school.rankChange} onOpenRankings={() => onNavigateTab('rankings')} />}
       </>}
       previewBar={attackMode && attacks
         ? <VisitAttackBar attacks={attacks} schoolId={school.id} onBackToMySchool={onBackToMySchool} kind={actionKind} compact={serviceVisit} />
@@ -246,7 +240,7 @@ export function VisitCampusScreen({
         frameRef={frameRef}
         bubbleHidden={wideApplied}
         bubbleActionSlot={wideEnabled}
-        bubbleAction={wideExpandAction}
+        frameAction={wideExpandAction}
         bubble={attackMode ? <span>{CAMPUS_ACTION_LABEL[actionKind]} 모드 · 서버 응답으로 점수 반영</span> : <LiveClicksEmpty />}
         bubbleDot="#0284c7"
         sceneLabelPrefix={school.name}
@@ -304,10 +298,10 @@ export function VisitCampusScreen({
 
         <GuestbookBoardButton ariaLabel={`${school.name} 방명록 보기`} onOpen={onOpenGuestbook} />
         {serviceVisit ? (
-          <div data-testid="visit-nav-buttons" className="absolute bottom-3 right-3 z-25 flex gap-1">
+          <div data-testid="visit-nav-buttons" className="absolute bottom-2 right-2.5 z-25 flex gap-1">
             <button type="button" aria-label="지도로 돌아가기" onClick={(event) => { event.stopPropagation(); onBackToMap(); }}
               className="pixel-plaque plaque-green min-h-11 px-2 font-pixel text-[13px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap">
-              <Map className="w-4 h-4 shrink-0" aria-hidden="true" />지도로 돌아가기
+              <Map className="w-4 h-4 shrink-0" aria-hidden="true" />{embedded ? '지도로 돌아가기' : '지도로'}
             </button>
             <button type="button" aria-label="내 학교로 돌아가기" onClick={(event) => { event.stopPropagation(); onBackToMySchool(); }}
               className="pixel-plaque plaque-red min-h-11 px-2 font-pixel text-[13px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap">
@@ -315,6 +309,7 @@ export function VisitCampusScreen({
             </button>
           </div>
         ) : <CampusSignButton
+          aboveWideButton={wideEnabled && !!wideExpandAction}
           testId="visit-info-button"
           icon={<Trophy className="w-3 h-3" aria-hidden="true" />}
           title="학교 정보"

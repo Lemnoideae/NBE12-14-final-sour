@@ -61,7 +61,7 @@ class GuestBookControllerTest {
         var auth = UsernamePasswordAuthenticationToken.authenticated(principal, null,
                 List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_USER")));
         var item = new GuestBookListResponse.Item(10L, "응원", 1, true,
-                new GuestBookListResponse.Author("테스트유저", "작성자대학교"),
+                new GuestBookListResponse.Author(5L, "테스트유저", "작성자대학교"),
                 OffsetDateTime.parse("2026-11-18T10:00:00+09:00"));
         given(queryService.getGuestBooks(12L, 20L, 1, 5L))
                 .willReturn(new GuestBookListResponse(List.of(item), null, false));
@@ -82,7 +82,7 @@ class GuestBookControllerTest {
         var auth = UsernamePasswordAuthenticationToken.authenticated(principal, null,
                 List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_USER")));
         var item = new GuestBookListResponse.Item(10L, "응원", 0, false,
-                new GuestBookListResponse.Author("테스트유저", "작성자대학교"),
+                new GuestBookListResponse.Author(5L, "테스트유저", "작성자대학교"),
                 OffsetDateTime.parse("2026-11-19T10:00:00+09:00"));
         given(writeService.create(12L, 5L, "응원")).willReturn(item);
 

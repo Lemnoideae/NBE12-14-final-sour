@@ -79,6 +79,7 @@ class GuestBookIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].id").value(newestId))
                 .andExpect(jsonPath("$.data.items[1].id").value(middleId))
                 .andExpect(jsonPath("$.data.items[2].id").value(oldestId))
+                .andExpect(jsonPath("$.data.items[0].author.userId").value(author.getId()))
                 .andExpect(jsonPath("$.data.items[0].author.nickname").value("방명록작성자"))
                 .andExpect(jsonPath("$.data.items[0].author.universityName").value("방명록작성자대학교"))
                 .andExpect(jsonPath("$.data.items[0].likedByMe").value(false))
@@ -104,6 +105,28 @@ class GuestBookIntegrationTest {
                 .andExpect(jsonPath("$.data.items.length()").value(1))
                 .andExpect(jsonPath("$.data.items[0].id").value(oldestId))
                 .andExpect(jsonPath("$.data.hasNext").value(false));
+    }
+
+    @Test
+    void authorIdOnBothPagesIsNullAfterWithdrawal() throws Exception {
+        mockMvc.perform(get("/api/v1/universities/{id}/guestbooks", targetUniversityId).param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].author.userId").value(author.getId()));
+        mockMvc.perform(get("/api/v1/universities/{id}/guestbooks", targetUniversityId)
+                        .param("size", "2").param("cursor", middleId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].author.userId").value(author.getId()));
+        author.withdraw(OffsetDateTime.now());
+        userRepository.saveAndFlush(author);
+        for (String cursor : new String[] {"", middleId.toString()}) {
+            var request = get("/api/v1/universities/{id}/guestbooks", targetUniversityId).param("size", "2");
+            if (!cursor.isEmpty()) request.param("cursor", cursor);
+            String body = mockMvc.perform(request).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.items[0].author.nickname").value("방명록작성자"))
+                    .andReturn().getResponse().getContentAsString();
+            java.util.Map<String, Object> authorData = com.jayway.jsonpath.JsonPath.read(body, "$.data.items[0].author");
+            assertThat(authorData).containsEntry("userId", null);
+        }
     }
 
     @Test

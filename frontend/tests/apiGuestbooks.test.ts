@@ -5,7 +5,7 @@ import { createApiClient } from '../src/api/client';
 import { createGuestbook, getGuestbooks, setGuestbookLike, guestbookKeys, mergeGuestbookPages, validateGuestbookContent, type GuestbookItem } from '../src/api/guestbooks';
 
 const item = (id: number): GuestbookItem => ({ id, content: `응원 ${id}`, likeCount: 2, likedByMe: false,
-  author: { nickname: '방문학생', universityName: '한양대학교' }, createdAt: '2026-11-19T05:00:00+09:00' });
+  author: { userId: 30, nickname: '방문학생', universityName: '한양대학교' }, createdAt: '2026-11-19T05:00:00+09:00' });
 const page = (items: GuestbookItem[]) => ({ items, nextCursor: null, hasNext: false });
 const ok = (data: unknown, status = 200) => new Response(JSON.stringify({ code: 'SUCCESS', message: '성공', data }), { status });
 

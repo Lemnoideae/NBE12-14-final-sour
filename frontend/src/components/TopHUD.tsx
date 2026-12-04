@@ -5,7 +5,7 @@ import { useSoundSettings } from '../hooks/useSoundSettings';
 import { isAudible } from '../utils/audioSettings';
 import { SoundSettingsPopover } from './SoundSettingsPopover';
 import { ArrowLeft, Info, Volume2, VolumeX } from 'lucide-react';
-import { RANK_TREND_TONE, rankTrend } from './RankingParts';
+import { CampusRankButton, CampusScoreBox } from './CampusScoreRank';
 import { soundManager } from '../utils/sound';
 import { SharedImage } from './SharedImage.tsx';
 import type { SchoolView } from '../data/schoolDirectory.ts';
@@ -138,7 +138,6 @@ export const TopHUD: React.FC<TopHUDProps> = ({
   const id = useId();
   const position = useAnchoredPopover(open, buttonRef, popoverRef, setOpen);
   const enabled = sound ? isAudible(sound.settings.bgm) || isAudible(sound.settings.sfx) : soundEnabled ?? localSound;
-  const formattedScore = schoolScore.toLocaleString('ko-KR');
   const visiting = mode === 'visit';
   const showProgress = showCampusProgress && !visiting;
   // Reserve enough room for every score in this stage. The final stage has no upper cap.
@@ -284,41 +283,13 @@ export const TopHUD: React.FC<TopHUDProps> = ({
           <span className="game-campus-score-label text-[11px] text-[#8b5327] font-bold font-pixel shrink-0">
             학교 점수
           </span>
-          <div data-testid={visiting ? 'visit-score' : undefined} title={showProgress ? `${formattedScore}점` : undefined} className={`game-campus-score font-press-start text-xs sm:text-sm text-[#261608] font-black tracking-tight ${showProgress ? "whitespace-nowrap shrink-0" : "truncate"} bg-[#fef08a] border-2 border-[#261608] px-1.5 py-0.5 shadow-[1px_1px_0px_#261608]`}>
-            {showProgress ? (
-              <>
-                <span className="campus-score-value">{formattedScore}<span className="text-[10px] font-pixel font-bold ml-1 text-[#8b5327]">점</span></span>
-                {/* Measure the widest digit pattern in the actual font, without duplicating accessible text. */}
-                {Array.from('0123456789', (digit) => (
-                  <span key={digit} aria-hidden="true" className="campus-score-reserve" data-score-sample={reserveFormat.replace(/\d/g, digit)} />
-                ))}
-              </>
-            ) : (
-              <>{formattedScore}<span className="text-[10px] font-pixel font-bold ml-1 text-[#8b5327]">점</span></>
-            )}
-          </div>
+          <CampusScoreBox score={schoolScore} visiting={visiting} showProgress={showProgress} reserveFormat={reserveFormat} />
         </div>
 
         {showProgress && <CampusProgressBar score={schoolScore} />}
 
         {/* Rank Badge: "전국 7위 ▲2" */}
-        <button
-          type="button"
-          onClick={onOpenRankings}
-          className="pixel-plaque plaque-yellow px-2 py-1 flex items-center gap-1 text-xs font-pixel font-bold cursor-pointer shrink-0"
-          title="전국 대학 순위 보기"
-        >
-          <span>전국 <span data-testid={visiting ? 'visit-rank' : undefined}>{rank === null ? '순위 없음' : `${rank}위`}</span></span>
-          {rankDelta !== null && (
-            <span
-              data-testid="rank-change"
-              data-trend={rankTrend(rankDelta)}
-              className={`text-[10px] font-mono border border-[#261608] px-1 py-0.2 font-black shadow-[1px_1px_0px_#261608] ${RANK_TREND_TONE[rankTrend(rankDelta)]}`}
-            >
-              {rankDelta}
-            </span>
-          )}
-        </button>
+        <CampusRankButton rank={rank} rankDelta={rankDelta} visiting={visiting} onOpenRankings={onOpenRankings} />
       </div>
     </header>
   );

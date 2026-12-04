@@ -92,6 +92,7 @@ class MyInfoIntegrationTest {
     void tearDown() {
         redis.delete(RedisKey.RANK_USER.of(universityId));
         redis.opsForHash().delete(RedisKey.SCORE_USER_ATTACK.of(), user.getId().toString());
+        redis.delete(RedisKey.USER_CLICKER.of(user.getId()));
         jdbcTemplate.update("DELETE FROM users WHERE university_id = ?", universityId);
         jdbcTemplate.update("DELETE FROM department WHERE university_id = ?", universityId);
         jdbcTemplate.update("DELETE FROM university WHERE id = ?", universityId);
@@ -185,6 +186,72 @@ class MyInfoIntegrationTest {
         mockMvc.perform(get("/api/v1/users/me"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
+    }
+
+    @Test
+    void publicProfileHasExactSafeShapeAndUsesDbOrRedisScores() throws Exception {
+        String body = mockMvc.perform(get("/api/v1/users/{id}/profile", user.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenOf(user.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(user.getId()))
+                .andExpect(jsonPath("$.data.nickname").value("내정보왕"))
+                .andExpect(jsonPath("$.data.profileImageUrl").value("https://cdn.test/users/profile.png"))
+                .andExpect(jsonPath("$.data.university.id").value(universityId))
+                .andExpect(jsonPath("$.data.university.name").value("내정보테스트대"))
+                .andExpect(jsonPath("$.data.university.logoUrl").value("https://cdn.test/u/logo.png"))
+                .andExpect(jsonPath("$.data.department.id").value(departmentId))
+                .andExpect(jsonPath("$.data.department.name").value("컴퓨터공학과"))
+                .andExpect(jsonPath("$.data.clicker.level").value(1))
+                .andExpect(jsonPath("$.data.clicker.clickPower").value(10))
+                .andExpect(jsonPath("$.data.totalContribScore").value(500))
+                .andExpect(jsonPath("$.data.totalAttackScore").value(7))
+                .andReturn().getResponse().getContentAsString();
+        Map<String, Object> data = JsonPath.read(body, "$.data");
+        assertThat(data.keySet()).containsExactlyInAnyOrder("id", "nickname", "profileImageUrl", "university", "department", "clicker", "totalContribScore", "totalAttackScore");
+        Map<String, Object> university = JsonPath.read(body, "$.data.university");
+        Map<String, Object> department = JsonPath.read(body, "$.data.department");
+        Map<String, Object> clicker = JsonPath.read(body, "$.data.clicker");
+        assertThat(university.keySet()).containsExactlyInAnyOrder("id", "name", "logoUrl");
+        assertThat(department.keySet()).containsExactlyInAnyOrder("id", "name");
+        assertThat(clicker.keySet()).containsExactlyInAnyOrder("level", "clickPower");
+        redis.opsForZSet().add(RedisKey.RANK_USER.of(universityId), user.getId().toString(), 12840);
+        redis.opsForHash().put(RedisKey.SCORE_USER_ATTACK.of(), user.getId().toString(), "3");
+        redis.opsForValue().set(RedisKey.USER_CLICKER.of(user.getId()), "2");
+        int levelTwoPower = jdbcTemplate.queryForObject("SELECT click_power FROM clicker WHERE id = 2", Integer.class);
+        mockMvc.perform(get("/api/v1/users/{id}/profile", user.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenOf(user.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalContribScore").value(12840))
+                .andExpect(jsonPath("$.data.totalAttackScore").value(3))
+                .andExpect(jsonPath("$.data.clicker.level").value(2))
+                .andExpect(jsonPath("$.data.clicker.clickPower").value(levelTwoPower));
+        String otherEmail = "other@scrum69-test.ac.kr";
+        User other = userRepository.saveAndFlush(User.create(universityId, departmentId, "다른열람자", otherEmail,
+                emailHasher.hash(otherEmail), "{noop}unused", OffsetDateTime.now()));
+        mockMvc.perform(get("/api/v1/users/{id}/profile", user.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenOf(other.getId())))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(user.getId()));
+    }
+
+    @Test
+    void publicProfileEnforcesAuthIdsAndWithdrawalButAllowsSuspendedAndBanned() throws Exception {
+        mockMvc.perform(get("/api/v1/users/{id}/profile", user.getId()))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
+        String token = "Bearer " + tokenOf(user.getId());
+        for (String id : List.of("0", "-1", "abc")) {
+            mockMvc.perform(get("/api/v1/users/{id}/profile", id).header(HttpHeaders.AUTHORIZATION, token))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"));
+        }
+        mockMvc.perform(get("/api/v1/users/{id}/profile", Long.MAX_VALUE).header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+        for (String state : List.of("SUSPENDED", "BANNED")) {
+            jdbcTemplate.update("UPDATE users SET status = ? WHERE id = ?", state, user.getId());
+            mockMvc.perform(get("/api/v1/users/{id}/profile", user.getId()).header(HttpHeaders.AUTHORIZATION, token))
+                    .andExpect(status().isOk());
+        }
+        jdbcTemplate.update("UPDATE users SET status = 'WITHDRAWN', deleted_at = now() WHERE id = ?", user.getId());
+        mockMvc.perform(get("/api/v1/users/{id}/profile", user.getId()).header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
     }
 
     private String tokenOf(long userId) {

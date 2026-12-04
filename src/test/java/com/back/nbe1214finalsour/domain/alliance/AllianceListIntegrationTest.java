@@ -288,6 +288,63 @@ class AllianceListIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].approvalBlockReason").value("ALREADY_PROCESSED"));
     }
 
+    @Test
+    void requestedMatchHasNoContributions() throws Exception {
+        User a = member();
+        User b = member();
+        long aId = create(a, "contribution A");
+        long bId = create(b, "contribution B");
+        join(a, member(), aId);
+        join(b, member(), bId);
+        long id = matches.requestMatch(a.getId(), aId, bId, 6).getId();
+        read(a, "/matches/" + id).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.contributions").isArray())
+                .andExpect(jsonPath("$.data.contributions").isEmpty());
+    }
+
+    @Test
+    void trackedDetailReturnsNamedContributionsAndLegacyRowsRemainEmpty() throws Exception {
+        User a = member();
+        User a2 = member();
+        User b = member();
+        User b2 = member();
+        long aId = create(a, "tracked A");
+        long bId = create(b, "tracked B");
+        join(a, a2, aId);
+        join(b, b2, bId);
+        long id = matches.requestMatch(a.getId(), aId, bId, 6).getId();
+        matches.acceptMatch(b.getId(), id);
+        em.flush();
+        String key = RedisKey.MATCH_SCORE.of(id);
+        try {
+            redis.opsForHash().putAll(key, Map.of("A", "12", "B", "15", "trackingVersion", "1",
+                    "aUniversity1Contribution", "4", "aUniversity2Contribution", "8",
+                    "bUniversity1Contribution", "5", "bUniversity2Contribution", "10"));
+            read(a, "/matches/" + id).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.aScore").value(12))
+                    .andExpect(jsonPath("$.data.bScore").value(15))
+                    .andExpect(jsonPath("$.data.contributions.length()").value(4))
+                    .andExpect(jsonPath("$.data.contributions[0].allianceId").value(aId))
+                    .andExpect(jsonPath("$.data.contributions[0].universityId").value(a.getUniversityId()))
+                    .andExpect(jsonPath("$.data.contributions[0].universityName").value(jdbc.queryForObject("SELECT name FROM university WHERE id=?", String.class, a.getUniversityId())))
+                    .andExpect(jsonPath("$.data.contributions[0].score").value(4))
+                    .andExpect(jsonPath("$.data.contributions[1].universityId").value(a2.getUniversityId()))
+                    .andExpect(jsonPath("$.data.contributions[1].score").value(8))
+                    .andExpect(jsonPath("$.data.contributions[2].allianceId").value(bId))
+                    .andExpect(jsonPath("$.data.contributions[2].universityId").value(b.getUniversityId()))
+                    .andExpect(jsonPath("$.data.contributions[2].score").value(5))
+                    .andExpect(jsonPath("$.data.contributions[3].universityId").value(b2.getUniversityId()))
+                    .andExpect(jsonPath("$.data.contributions[3].score").value(10));
+            redis.delete(key);
+            jdbc.update("UPDATE alliance_match SET a_university_1_contribution=NULL WHERE id=?", id);
+            em.clear();
+            read(a, "/matches/" + id).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.contributions").isEmpty());
+        } finally {
+            redis.delete(key);
+        }
+    }
+
     private String token(User user) {
         return "Bearer " + jwt.createAccessToken(new AuthUser(user.getId(), user.getUniversityId(), null, Role.USER), null);
     }
