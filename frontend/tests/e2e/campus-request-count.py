@@ -120,9 +120,9 @@ def run(args):
         details = [e['time_s'] for e in events if e['phase'] in ('startup', 'campus')
                    and e['path'] == '/campus/me' and 'detail' in e['include'].split(',')]
         gaps = [b - a for a, b in zip(details, details[1:], strict=False)]
-        # The tick is 1s and the 5s clock starts at receipt, not request: a sub-tick response delay may add a tick.
-        assert len(details) >= max(2, int(args.seconds / 7)), (details, gaps)
-        assert all(4.8 <= gap <= 6.8 for gap in gaps), f'상세 간격은 5초 경과 뒤 다음 1초 tick: {gaps}'
+        # Measure request starts: allow browser scheduling jitter around the 5-second tick, not an extra tick.
+        assert len(details) >= max(2, int(args.seconds / 6)), (details, gaps)
+        assert all(4.8 <= gap <= 5.6 for gap in gaps), f'상세 요청 tick 간격은 약 5초여야 합니다: {gaps}'
 
 
 if __name__ == '__main__':

@@ -6,7 +6,7 @@
 - WAS CPU는 **21.7% → 18.7%(1회차), 20.0% → 18.2%(2회차)로 평균 약 11.5% 줄었어요**. 순서를 바꾼 두 회차 모두 After가 낮았어요.
 - 요청 수만큼 CPU가 줄지는 않았어요. 통합 요청 1건이 하는 일이 많아서 요청 1건당 CPU는 약 4~9% 늘었어요. 줄어든 몫은 요청마다 드는 고정 비용이에요.
 - HTTP 실패와 5xx는 0건, 통합 응답의 부분 실패도 0건이었어요. 사용자 쪽(k6) 지연은 기존 요청과 비슷하거나 조금 낮았어요.
-- 별도 로컬 브라우저 고정 응답 측정에서는 캠퍼스 60초 전체 API 요청이 **79 → 67건(-15.2%)**이었어요. 운영 서버 측정과는 다른 조건이에요.
+- 별도 로컬 브라우저 고정 응답 측정에서는 캠퍼스 60초 전체 API 요청이 **79 → 74건(-6.3%)**이었어요. 운영 서버 측정과는 다른 조건이에요.
 
 ## 테스트 조건
 
@@ -142,12 +142,12 @@ After의 상세 포함 응답에는 활동도 함께 들어가요. 각 지표는
 
 | 항목 | 내용 |
 |---|---|
-| 대상 | 로컬 Vite API 모드, Before `upstream/dev` `f13f26b9`, After 프론트 `658c1010`. 실제 서버가 아닌 Playwright `page.route` 고정 응답이에요 |
+| 대상 | 로컬 Vite API 모드, Before `upstream/dev` `f13f26b9`, After 프론트 `dae89f51`. 실제 서버가 아닌 Playwright `page.route` 고정 응답이에요 |
 | 브라우저 | Chromium 157, 데스크톱 1440×900. 클릭 없이 캠퍼스를 본 뒤 프로필의 **내 정보** 화면으로 이동했어요 |
 | 구간 | 로드에서 첫 응답 묶음까지와 캠퍼스 60초·화면 전환·내 정보 60초를 나눴어요. 각 60초에는 해당 구간에 시작한 요청만 세요 |
 | 응답 | 내 정보, 1위 학과가 있는 상세, 활동, 효과 없음 `null`, `include`에 맞춘 통합 응답 등을 고정했어요. 활동의 `second`만 현재 시각에 맞춰 갱신해요 |
 | 격리 | 모든 API는 브라우저 라우트가 응답해요. 외부 글꼴 요청은 라우트에서 차단했고 서비스 워커와 웹소켓도 막았어요. 운영·원격 서버로 요청하지 않았어요 |
-| 재현 | Before·After 각각 두 번 실행했어요. 첫 로딩과 두 60초 구간의 엔드포인트별 수는 재실행에서도 같았어요. 전환 중에는 Before 효과 조회가 1건 차이 났어요 |
+| 재현 | Before를 두 번 측정한 뒤 상세 주기 수정 후 After를 두 번 측정했어요. After 캠퍼스 효과 조회는 경계에서 1건 차이 났고, 나머지 60초 구간의 엔드포인트별 수는 같았어요 |
 
 ### 60초 요청 수
 
@@ -157,15 +157,16 @@ After의 상세 포함 응답에는 활동도 함께 들어가요. 각 지표는
 |---|---:|---:|
 | `GET /universities/{id}/activity` | 30 | 0 |
 | `GET /universities/{id}` | 12 | 0 |
-| `GET /campus/me?include=activity` | 0 | 20 |
-| `GET /campus/me?include=activity,detail` | 0 | 10 |
-| `GET /items/me/active` | 19 | 19 |
+| `GET /campus/me?include=activity` | 0 | 24 |
+| `GET /campus/me?include=activity,detail` | 0 | 6 |
+| `GET /campus/me?include=detail` | 0 | 6 |
+| `GET /items/me/active` | 19 | 20 |
 | `GET /map/universities` | 12 | 12 |
 | `GET /alliances/me` | 4 | 4 |
 | `GET /rankings/universities` | 2 | 2 |
-| **합계** | **79** | **67** |
+| **합계** | **79** | **74** |
 
-전체는 `(67 - 79) / 79 = -15.2%`예요. 이 중 활동·상세와 통합 요청만 비교하면 42 → 30건(-28.6%)이에요. 상세 단독 요청은 After에서 0건이었어요.
+전체는 `(74 - 79) / 79 = -6.3%`예요. 재실행에서는 효과 조회 19건으로 전체 73건(-7.6%)이었어요. 이 중 활동·상세와 통합 요청만 비교하면 42 → 36건(-14.3%)이에요. 기존 상세 API 단독 요청은 After에서 0건이었어요. 통합 요청 중 `detail`만 포함한 6건은 활동이 신선해 생략된 경우예요.
 
 | 내 정보 화면의 API | Before | After |
 |---|---:|---:|
@@ -173,7 +174,7 @@ After의 상세 포함 응답에는 활동도 함께 들어가요. 각 지표는
 | `GET /rankings/universities` | 2 | 2 |
 | **합계** | **14** | **14** |
 
-캠퍼스가 사라진 뒤 상세 5초 폴링이 복귀했고, 변화율은 0%예요. 표에 없는 API의 해당 구간 요청은 0건이에요. 화면 전환 구간은 위 60초 합계에 넣지 않았고 첫 실행에서 양쪽 모두 내 정보 1건과 효과 1건이었어요.
+캠퍼스가 사라진 뒤 상세 5초 폴링이 복귀했고, 변화율은 0%예요. 표에 없는 API의 해당 구간 요청은 0건이에요. 화면 전환은 합계에 넣지 않았어요. 첫 실행에서는 Before 내 정보·효과 각 1건, After 내 정보 1건이었고, After 재실행에는 효과 1건이 추가됐어요.
 
 ### 첫 로딩 요청
 
@@ -191,35 +192,50 @@ After에서도 최초 효과 단독 조회와 초기 상세 단독 조회가 각
 
 ### 기대값과의 차이
 
-- 계획의 단순 예상은 60초에 Before 활동 약 60 + 상세 약 12, After 통합 약 60이었어요. 실제로는 양쪽 활동 관련 요청이 30건이었고, After 상세 포함 통합 요청은 10건이었어요. 처음 두 실행 모두 같았어요.
-- **추론:** 활동 응답을 받은 뒤 1초 동안 허브가 신선하다고 판정하고, 응답 처리에 걸린 시간 때문에 바로 다음 1초 tick은 대개 건너뛰어요. 원 기록에서 연속 활동 요청은 약 2초 간격이에요. 이는 클릭을 하지 않아도 일어나며, 응답 지연과 타이머 경계에 따라 달라질 수 있어요.
-- **확인:** After 상세 포함 통합 요청의 간격은 첫 요청을 포함해 약 5.982~6.002초였어요. **추론:** 상세 수신 후 5초가 지난 다음 1초 tick에서 요청하기 때문에 응답 처리 시간이 있으면 약 6초가 돼요. 스크립트는 계측 오차를 감안해 4.8~6.8초 범위를 벗어난 간격과 상세 단독 요청을 검사해요.
+- 계획의 단순 예상은 60초에 Before 활동 약 60 + 상세 약 12, After 통합 약 60이었어요. 실제로 양쪽 활동 포함 요청은 30건, After 상세 포함 통합 요청은 12건이었어요.
+- **추론:** 활동 응답을 받은 뒤 1초 동안 허브가 신선하다고 판정해 다음 tick을 대개 건너뛰어요. 원 기록에서 활동 포함 요청은 약 2초 간격이에요. 양쪽에 공통인 기존 동작이며 이번 상세 주기 변경과 무관해요. 후속으로 응답 지연과 tick 경계에서의 동작을 확인할 필요가 있어요.
+- 이전 After 측정의 상세 간격 약 6초는 수신 시각을 기준으로 삼아 다음 tick에 밀린 것이었어요. 성공한 상세 요청의 시작 tick을 기준으로 바꾸고 5ms 타이머 오차를 허용한 뒤, 두 재측정 간격은 약 4.977~5.001초였어요. 스크립트는 4.8~5.6초 범위와 기존 상세 API 단독 요청 0건을 검사해요.
+- 효과 조회는 Before 19건, After 20건(재실행 19건)이었어요. 캠퍼스에 열려 있는 패널의 기존 3초 갱신 동작이며 이번 상세 주기 변경과 무관해요. 효과 없음에서도 갱신할 필요가 있는지는 후속 확인이 필요해요.
 - 캠퍼스 외 화면에도 순위 요청이 2건 있어 상세 12건만 나올 것이라는 단순 기대와 달랐어요. 캠퍼스 화면의 효과·지도·연합·순위 요청도 전체 합계에 포함했어요. 이 고정 응답 측정은 서버 CPU나 실제 사용자 지연을 재는 실험이 아니에요.
 - 백그라운드 탭은 측정하지 않았어요. 이 실험은 표시 중인 탭에서 했고, 숨김 상태 규칙은 프론트 단위 테스트에서 따로 다뤄요.
 
 ### 재실행
 
-저장소 루트에서 실행해요. 각 `systemd-run` scope가 Vite와 Chromium을 함께 제한하며 helper가 종료 시 서버를 정리해요. `page.route`는 모든 API에 고정 응답하고 다른 원격 리소스는 차단해요.
+저장소 루트에서 시작해요. 프론트 의존성, Python Playwright와 Chromium을 미리 준비하고 `python3 -c 'import playwright'`로 확인해요. Chromium 경로는 환경에 맞게 바꿔요. `systemd-run --user` 사용이 가능한 Linux에서는 아래처럼 메모리 제한을 적용해요. 다른 환경에서는 같은 환경 변수로 Vite와 스크립트를 직접 실행할 수 있어요. `page.route`는 모든 API에 고정 응답하고 다른 원격 리소스는 차단해요.
+
+터미널 1: Before worktree를 만들고 서버를 실행해요. 이미 같은 경로가 있으면 다른 경로를 골라요.
 
 ```bash
-ROOT="$PWD"
-BEFORE="$(mktemp -d /tmp/campus-before.XXXXXX)"
-git worktree add "$BEFORE" upstream/dev
-ln -s "$ROOT/frontend/node_modules" "$BEFORE/frontend/node_modules"
-HELPER=/home/lemn5584j/.agents/skills/webapp-testing/scripts/with_server.py
-PY="$ROOT/.venv/bin/python"
-COMMON='DISABLE_HMR=true VITE_API_ORIGIN= VITE_API_MODE=api API_PROXY_TARGET=http://127.0.0.1:9'
-systemd-run --user --scope --quiet -p MemoryMax=4G -p MemorySwapMax=0 -p OOMPolicy=kill timeout 240 \
-  "$PY" "$HELPER" --server "cd '$BEFORE/frontend' && $COMMON node ./node_modules/vite/bin/vite.js --port 4321 --strictPort --host 127.0.0.1 --mode api" --port 4321 --timeout 40 -- \
-  "$PY" frontend/tests/e2e/campus-request-count.py http://127.0.0.1:4321/ --variant before --chromium /usr/bin/chromium --out /tmp/campus-requests-before.json
-systemd-run --user --scope --quiet -p MemoryMax=4G -p MemorySwapMax=0 -p OOMPolicy=kill timeout 240 \
-  "$PY" "$HELPER" --server "cd '$ROOT/frontend' && $COMMON node ./node_modules/vite/bin/vite.js --port 4322 --strictPort --host 127.0.0.1 --mode api" --port 4322 --timeout 40 -- \
-  "$PY" frontend/tests/e2e/campus-request-count.py http://127.0.0.1:4322/ --variant after --chromium /usr/bin/chromium --out /tmp/campus-requests-after.json
-unlink "$BEFORE/frontend/node_modules"
-git worktree remove "$BEFORE"
+BEFORE="/tmp/campus-before-$USER"
+git worktree add "$BEFORE" f13f26b9
+ln -s "$PWD/frontend/node_modules" "$BEFORE/frontend/node_modules"
+cd "$BEFORE/frontend"
+systemd-run --user --scope --quiet -p MemoryMax=4G -p MemorySwapMax=0 -p OOMPolicy=kill timeout 900 \
+  env DISABLE_HMR=true VITE_API_ORIGIN= VITE_API_MODE=api API_PROXY_TARGET=http://127.0.0.1:9 \
+  node ./node_modules/vite/bin/vite.js --port 4321 --strictPort --host 127.0.0.1 --mode api
 ```
 
-원 기록은 `/home/lemn5584j/.claude/jobs/22fba4cb/tmp/campus-requests-{before,after}.json`과 `campus-requests-{before,after}-repeat.json`에 요청 시각·경로·구간을 남겼어요. 이 파일들은 커밋하지 않았어요.
+터미널 2: 현재 브랜치의 저장소 루트에서 After 서버를 실행해요.
+
+```bash
+cd frontend
+systemd-run --user --scope --quiet -p MemoryMax=4G -p MemorySwapMax=0 -p OOMPolicy=kill timeout 900 \
+  env DISABLE_HMR=true VITE_API_ORIGIN= VITE_API_MODE=api API_PROXY_TARGET=http://127.0.0.1:9 \
+  node ./node_modules/vite/bin/vite.js --port 4322 --strictPort --host 127.0.0.1 --mode api
+```
+
+터미널 3: 두 서버가 준비되면 저장소 루트에서 측정해요. 필요하면 동일 명령의 출력 파일 이름만 바꿔 재실행해요.
+
+```bash
+systemd-run --user --scope --quiet -p MemoryMax=4G -p MemorySwapMax=0 -p OOMPolicy=kill timeout 240 \
+  python3 frontend/tests/e2e/campus-request-count.py http://127.0.0.1:4321/ \
+  --variant before --chromium /usr/bin/chromium --out /tmp/campus-requests-before.json
+systemd-run --user --scope --quiet -p MemoryMax=4G -p MemorySwapMax=0 -p OOMPolicy=kill timeout 240 \
+  python3 frontend/tests/e2e/campus-request-count.py http://127.0.0.1:4322/ \
+  --variant after --chromium /usr/bin/chromium --out /tmp/campus-requests-after.json
+```
+
+두 서버를 Ctrl+C로 종료한 뒤 저장소 루트에서 `unlink "/tmp/campus-before-$USER/frontend/node_modules"`와 `git worktree remove "/tmp/campus-before-$USER"`를 실행해요. 원 기록 JSON은 커밋하지 않았어요.
 
 ## 측정 중 발견한 문제
 
