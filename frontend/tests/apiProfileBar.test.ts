@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { createRequire, registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { after, test } from 'node:test';
 import React from 'react';
@@ -27,6 +27,7 @@ const { render, cleanup, fireEvent, screen, within, waitFor, act } = await impor
 const { ApiProvider } = await import('../src/api/ApiProvider');
 const { createApiClient } = await import('../src/api/client');
 const { createQueryClient } = await import('../src/api/queryClient');
+const { computeAccessibleName }: { computeAccessibleName: (element: Element) => string } = createRequire(import.meta.url)('dom-accessibility-api');
 const { userKeys } = await import('../src/api/users');
 const { soundManager } = await import('../src/utils/sound');
 const { GameProfileBar, adminMenuVisible } = await import('../src/components/GameProfileBar');
@@ -69,6 +70,46 @@ test('도구 빌드 ADMIN 프로필에서도 관리자 항목이 비밀번호와
       ['내 정보', '문의', '닉네임 변경', '비밀번호 변경', '관리자 메뉴', '회원 탈퇴', '로그아웃']);
     assert.equal(menu.querySelector('hr')?.previousElementSibling?.textContent?.includes('관리자 메뉴'), true);
   } finally { cleanup(); queryClient.clear(); client.session.signOut(); }
+});
+
+test('서비스 프로필은 내 로고를 보여 주고 유효하지 않거나 실패하면 사람 심볼로 되돌린다', async () => {
+  let release!: (response: Response) => void;
+  const pending = new Promise<Response>((resolve) => { release = resolve; });
+  const client = createApiClient({ fetch: (() => pending) as typeof fetch });
+  client.session.signIn('test');
+  const queryClient = createQueryClient();
+  const defaults = queryClient.getDefaultOptions();
+  queryClient.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, gcTime: Infinity } });
+  const props = { mode: 'api' as const, serviceChrome: true, nickname: ME.nickname, onNavigate: () => undefined, onCampus: () => undefined };
+  try {
+    const view = render(React.createElement(ApiProvider, { client, queryClient, children: React.createElement(GameProfileBar, props) }));
+    const trigger = screen.getByText('프로필 ·').closest('summary')!;
+    const assertFallback = () => {
+      assert.ok(trigger.querySelector('svg.lucide-user-round'));
+      assertAbsent(trigger.querySelector('img'));
+      assert.equal(computeAccessibleName(trigger), `프로필 · ${ME.nickname}`);
+    };
+    assertFallback(); // /users/me pending
+    for (const profileImageUrl of [null, 'javascript:alert(1)', 'https://example.test/broken.png']) {
+      act(() => queryClient.setQueryData(userKeys.me, { ...ME, profileImageUrl }));
+      if (profileImageUrl?.startsWith('https:')) {
+        await waitFor(() => assert.ok(trigger.querySelector('img')));
+        const img = trigger.querySelector('img');
+        assert.ok(img);
+        assert.equal(img.getAttribute('src'), profileImageUrl);
+        assert.equal(img.getAttribute('alt'), '');
+        assertAbsent(trigger.querySelector('svg.lucide-user-round'));
+        assert.equal(computeAccessibleName(trigger), `프로필 · ${ME.nickname}`);
+        fireEvent.error(img);
+      }
+      await waitFor(assertFallback);
+    }
+    act(() => queryClient.setQueryData(userKeys.me, { ...ME, profileImageUrl: 'https://example.test/good.png' }));
+    await waitFor(() => assert.equal(trigger.querySelector('img')?.getAttribute('src'), 'https://example.test/good.png'));
+    view.rerender(React.createElement(ApiProvider, { client, queryClient, children: React.createElement(GameProfileBar, { ...props, serviceChrome: false }) }));
+    assertAbsent(trigger.querySelector('img'));
+    assertAbsent(trigger.querySelector('svg.lucide-user-round'));
+  } finally { release(Response.json({ code: 'SUCCESS', data: ME })); cleanup(); queryClient.clear(); client.session.signOut(); }
 });
 
 test('모바일 App에서 설정·화면 전환·가시성에 따라 위치 감시와 방문 칩을 제한한다', async () => {
@@ -180,6 +221,10 @@ test('서비스 상단 바의 브랜드·장식 심볼과 내 정보의 캠퍼�
       assertAbsent(screen.queryByRole('navigation', { name: '주요 메뉴' }));
       if (item === '내 정보') {
         assert.ok(screen.getByRole('region', { name: '내 프로필' }));
+        const libraryHeading = screen.getByRole('heading', { name: '도서관 보너스' });
+        assert.equal(libraryHeading.querySelector('[aria-hidden="true"]')?.textContent, '📚');
+        const payment = screen.getByRole('button', { name: '결제 내역' });
+        assert.equal(payment.querySelector('[aria-hidden="true"]')?.textContent, '🧾');
         assertAbsent(screen.queryByRole('form'));
         assertAbsent(screen.queryByRole('button', { name: '아이템 구매 내역' }));
         assertAbsent(screen.queryByRole('button', { name: '회원 문의 · 내 문의' }));

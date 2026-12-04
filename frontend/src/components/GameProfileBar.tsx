@@ -1,10 +1,11 @@
-import { useRef, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { UserRound } from 'lucide-react';
-import { useApiClient } from '../api/ApiProvider';
+import { useApiClient, useAuthSession } from '../api/ApiProvider';
 import { logout } from '../api/auth';
 import { errorMessage } from '../api/errors';
-import { useIsAdmin } from '../api/users';
+import { useIsAdmin, useMyInfo } from '../api/users';
+import { validImageUrl } from '../utils/sharedImages';
 import { MOCK_TOOLS } from '../utils/mockTools';
 
 type ProfileAction = 'my_info' | 'member_support' | 'nickname' | 'password' | 'admin' | 'withdrawal';
@@ -22,11 +23,23 @@ interface GameProfileBarProps {
   tools?: ReactNode;
 }
 
+function ProfileIcon({ url }: { url: string | null | undefined }) {
+  const [failed, setFailed] = useState(false);
+  return <span className="size-6 shrink-0 flex items-center justify-center" aria-hidden="true">
+    {url && validImageUrl(url) && !failed
+      ? <img src={url} alt="" className="size-6 border-2 border-[#261608] object-cover" onError={() => setFailed(true)} />
+      : <UserRound className="size-4 shrink-0" aria-hidden="true" />}
+  </span>;
+}
+
 function MemberProfile({ nickname, onNavigate, serviceChrome }: Pick<GameProfileBarProps, 'nickname' | 'onNavigate' | 'serviceChrome'>) {
   const details = useRef<HTMLDetailsElement>(null);
   const summary = useRef<HTMLElement>(null);
   const client = useApiClient();
   const isAdmin = useIsAdmin();
+  const me = useMyInfo();
+  const signedIn = useAuthSession().status === 'signed-in';
+  const imageUrl = signedIn && !me.isError ? me.data?.profileImageUrl : null;
   const signOut = useMutation({ mutationFn: () => logout(client) });
   const close = () => {
     if (details.current) details.current.open = false;
@@ -48,7 +61,7 @@ function MemberProfile({ nickname, onNavigate, serviceChrome }: Pick<GameProfile
       }
     }}>
       <summary ref={summary} className="game-profile-trigger">
-        {serviceChrome && <UserRound className="size-4 shrink-0" aria-hidden="true" />}
+        {serviceChrome && <ProfileIcon key={imageUrl ?? ''} url={imageUrl} />}
         <span className="game-profile-label">프로필 ·</span>{' '}
         <span className="game-profile-name">{nickname}</span>
       </summary>

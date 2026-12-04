@@ -12,7 +12,7 @@ export function MyInfoScreenPhone({ library, onOpenPaymentHistory, ...props }: A
   return <AccountScreenShell {...props} title="내 정보" signedOutText="로그인하면 내 정보를 볼 수 있어요">{(info) =>
     <><ProfileCard info={info} />{library && <LibraryBonusControl control={library} />}
       {onOpenPaymentHistory && <button type="button" onClick={onOpenPaymentHistory}
-        className="pixel-plaque plaque-parchment min-h-11 px-3 text-xs font-bold cursor-pointer">결제 내역</button>}</>}</AccountScreenShell>;
+        className="pixel-plaque plaque-parchment min-h-11 px-3 text-xs font-bold cursor-pointer"><span className="inline-block w-5 text-center mr-1" aria-hidden="true">🧾</span>결제 내역</button>}</>}</AccountScreenShell>;
 }
 
 function ProfileCard({ info }: { info: MyInfo }) {
