@@ -10,7 +10,7 @@ import { SCHOOL_LOGO_ASSETS } from '../data/schoolLogos';
 import type { SchoolId } from '../data/schoolIds';
 
 /** Like the 대결 신청 상대 연합 ID field, a bit shorter (text stays 16px so iOS does not zoom in) */
-const SEARCH_INPUT = 'w-full min-h-9 border-2 border-[#261608] bg-white px-2 py-1 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#261608]';
+export const SEARCH_INPUT = 'w-full min-h-9 border-2 border-[#261608] bg-white px-2 py-1 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#261608]';
 const PANEL = 'rpg-box p-3 bg-[#fdf5df] border-2 border-[#261608] flex flex-col gap-2 text-xs';
 const BUTTON = 'pixel-plaque plaque-wood min-h-11 px-3 py-2 text-xs font-bold disabled:opacity-50';
 /** 가입 신청 행 오른쪽의 승인(✓)·거절(✕) 아이콘 버튼 (36px) */
@@ -71,26 +71,28 @@ export function AllianceDirectory({ userId, mode, ownId, disabled, onSelect, ope
   onSelect: (alliance: AllianceSummary) => void;
   /** 대결 신청: the opponent picked so far */
   selectedId?: number | null;
-  /** 대결 신청: drawn inside the list box, right under its heading (the opponent ID field) */
+  /** Drawn inside the list box, right under its heading (the search field) */
   header?: ReactNode;
-  /** 대결 신청: only alliances whose ID starts with this, or whose name or one of whose schools contains it */
+  /** 연합 찾기·대결 신청: only alliances whose ID starts with this, or whose name or one of whose schools contains it */
   search?: string;
   /** 연합 찾기: the card whose detail popover is open, how to close it and what it shows */
   openId?: number | null; onClose?: () => void; detail?: (alliance: AllianceSummary) => ReactNode;
 }) {
   const query = useAllianceDirectory(userId, mode);
-  // 대결 신청 search: school names come from the cards' own school lists (cached), so only alliances behind 더 보기 are fetched
+  // 연합 찾기·대결 신청 search: school names come from the cards' own school lists (cached), so only alliances behind 더 보기 are fetched
   const term = search.trim().toLowerCase();
-  const allianceIds = mode === 'opponents' ? (query.data?.pages.flatMap((page) => page.items.map((item) => item.id)) ?? []) : [];
+  const allianceIds = mode !== 'history' ? (query.data?.pages.flatMap((page) => page.items.map((item) => item.id)) ?? []) : [];
   const schoolNames = useAllianceSchoolNames(userId, allianceIds, term !== '');
   const matches = (item: AllianceSummary) => !term || String(item.id).startsWith(term) || item.name.toLowerCase().includes(term)
     || (schoolNames.get(item.id) ?? []).some((school) => school.toLowerCase().includes(term));
   const name = mode === 'recruiting' ? '연합 목록' : mode === 'opponents' ? '상대 연합 목록' : '이전 소속 연합 목록';
   // 연합 찾기: one card per alliance with its schools, two to a row
-  if (mode === 'recruiting') return <div className={PANEL}>
+  // No box of its own: the list sits straight on the tab
+  if (mode === 'recruiting') return <div className="flex flex-col gap-2 text-xs">
     <h3 className="text-sm font-black">{name}</h3>
+    {header}
     <PageRows name={name} query={query} empty="표시할 연합이 없어요." itemClassName="min-w-0 break-words" listClassName="grid grid-cols-2 gap-2"
-      row={(item) => <AllianceCard userId={userId} alliance={item} disabled={disabled} open={openId === item.id}
+      filter={matches} row={(item) => <AllianceCard userId={userId} alliance={item} disabled={disabled} open={openId === item.id}
         onOpenChange={(next) => { if (next) onSelect(item); else onClose?.(); }}>{detail?.(item)}</AllianceCard>} />
   </div>;
   // 대결 신청: the same cards, with 선택 instead of 상세 보기

@@ -175,7 +175,9 @@ function mount({ create, detail, mine, apply, decide, matchRequest, match, match
         ? [...matches.values()].filter((row) => row.allianceAId === Number(sent[1]) && row.status === 'REQUESTED')
           .map((row) => ({ ...row, opponent: { id: row.allianceBId, name: `연합 ${row.allianceBId}` }, direction: 'OUTGOING', myScore: null, opponentScore: null, result: null }))
         : [];
-      return list?.(url) ?? (url.pathname.endsWith('/universities') ? ok([]) : ok({ items: outgoing, nextCursor: null }));
+      // 연합 찾기 목록: 모집 중인 연합 9와 12
+      const directory = url.pathname === '/api/v1/alliances' ? [9, 12].map((id) => ({ ...alliance(id), memberCount: 1 })) : outgoing;
+      return list?.(url) ?? (url.pathname.endsWith('/universities') ? ok([]) : ok({ items: directory, nextCursor: null }));
     }
     const found = /^GET \/api\/v1\/alliances\/(\d+)$/.exec(call.route);
     if (found) return detail ? detail(Number(found[1])) : ok(created.get(Number(found[1])) ?? alliance(Number(found[1])));
@@ -214,18 +216,11 @@ const pendingApplications = (rows: Array<[number, number, string]>) => (url: URL
 const opponents = (url: URL) => url.pathname === '/api/v1/alliances' ? ok({ items: [{ ...alliance(8), memberCount: 2 }], nextCursor: null }) : undefined;
 const pickOpponent = async (form: HTMLElement, id: number) => fireEvent.click(await within(form).findByRole('button', { name: `연합 ${id} 선택` }));
 const openMatchRequest = async () => within(await openAllianceTab('대결')).findByRole('form', { name: '대결 신청' });
-test('번호 찾기는 연합 찾기에서만 목록 뒤에 닫혀 있고, 가입 신청은 목록 검색칸으로 거른다', async () => {
+test('번호로 찾기 버튼은 어디에도 없고, 목록마다 제목 바로 아래 검색칸으로 거른다', async () => {
   mount({ mine: () => ok(alliance(7)) });
-  const check = (scope: HTMLElement, heading: string, label: string) => {
-    const list = within(scope).getByRole('heading', { name: heading });
-    const toggle = within(scope).getByRole('button', { name: '번호로 찾기' });
-    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
-    assertAbsent(within(scope).queryByRole('textbox', { name: label }));
-    assert.ok(list.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING);
-    fireEvent.click(toggle);
-    within(scope).getByRole('textbox', { name: label });
-  };
-  check(await openAllianceTab('연합 찾기'), '연합 목록', '연합 ID');
+  const search = await openAllianceTab('연합 찾기');
+  assertAbsent(within(search).queryByRole('button', { name: '번호로 찾기' }));
+  within(search).getByRole('searchbox', { name: '연합 검색' });
   // 가입 신청은 번호로 찾기 버튼 없이 받은 가입 신청 제목 바로 아래 검색칸으로 거른다
   const apps = await openAllianceTab('가입 신청');
   assertAbsent(within(apps).queryByRole('button', { name: '번호로 찾기' }));
@@ -320,16 +315,26 @@ test('상대 연합 목록은 4개씩 보이고 더 보기로 4개씩 더 펼친
   assertAbsent(within(form).queryByRole('button', { name: '상대 연합 목록 더 보기' }), '다 보이면 더 보기가 사라진다');
 });
 
-test('연합 찾기는 목록 다음에 닫힌 번호 찾기를 보여 준다', async () => {
-  mount();
+test('연합 찾기는 번호로 찾기 버튼 없이 연합 목록 제목 바로 아래 검색칸으로 카드를 거른다', async () => {
+  mount({ list: (url) => url.pathname === '/api/v1/alliances'
+    ? ok({ items: [alliance(9, { name: '불꽃' }), alliance(12, { name: '바다' }), alliance(19, { name: '하늘' })].map((item) => ({ ...item, memberCount: 1 })), nextCursor: null })
+    : url.pathname === '/api/v1/alliances/12/universities' ? ok([{ id: 3, name: '부산대학교', logoUrl: null }])
+      : url.pathname.endsWith('/universities') ? ok([]) : undefined });
   const panel = await openAllianceTab('연합 찾기');
-  const list = await within(panel).findByRole('heading', { name: '연합 목록' });
-  const toggle = within(panel).getByRole('button', { name: '번호로 찾기' });
-  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
-  assertAbsent(within(panel).queryByRole('textbox', { name: '연합 ID' }));
-  assert.ok(list.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING);
-  fireEvent.click(toggle);
-  within(panel).getByRole('textbox', { name: '연합 ID' });
+  assertAbsent(within(panel).queryByRole('button', { name: '번호로 찾기' }));
+  const heading = await within(panel).findByRole('heading', { name: '연합 목록' });
+  const search = within(panel).getByRole('searchbox', { name: '연합 검색' });
+  assertSameNode(heading.nextElementSibling, search.parentElement, '목록 맨 밑이 아니라 제목 바로 다음');
+  await within(panel).findByRole('button', { name: '하늘 상세 보기' });
+  const cards = () => within(panel).queryAllByRole('button', { name: / 상세 보기$/ }).map((button) => button.getAttribute('aria-label'));
+  const searchFor = async (value: string, expected: string[]) => {
+    fireEvent.change(search, { target: { value } });
+    await waitFor(() => assert.deepEqual(cards(), expected, value));
+  };
+  await searchFor('1', ['바다 상세 보기', '하늘 상세 보기']);
+  await searchFor('불꽃', ['불꽃 상세 보기']);
+  await searchFor('부산', ['바다 상세 보기']);
+  await searchFor('', ['불꽃 상세 보기', '바다 상세 보기', '하늘 상세 보기']);
 });
 const createForm = () => screen.getByRole('form', { name: '연합 만들기' });
 const fillName = (value: string) => fireEvent.change(within(createForm()).getByLabelText('연합 이름'), { target: { value } });
@@ -880,28 +885,6 @@ test('만료 시각에 15초 주기를 기다리지 않고 서버 소속을 다�
   assertAbsent(screen.queryByRole('form', { name: '가입 신청 처리' }));
 });
 
-test('연합 ID로 찾으면 그 연합을 보이고 기억하지는 않는다. 잘못된 ID는 보내지 않는다', async () => {
-  const f = mount({ detail: (id) => id === 404 ? fail(404, 'ALLY_NOT_FOUND', '연합을 찾을 수 없습니다.') : ok(alliance(id)) });
-  await screen.findByRole('form', { name: '연합 만들기' });
-  const panel = await openAllianceTab('연합 찾기');
-  fireEvent.click(within(panel).getByRole('button', { name: '번호로 찾기' }));
-  const lookup = within(panel).getByRole('form', { name: '연합 ID로 찾기' });
-  const input = within(lookup).getByLabelText('연합 ID');
-  fireEvent.change(input, { target: { value: '0' } });
-  fireEvent.click(within(lookup).getByRole('button', { name: '찾기' }));
-  assert.equal(within(lookup).getByRole('alert').textContent, '연합 ID는 1 이상의 정수로 입력해 주세요.');
-  fireEvent.change(input, { target: { value: '9' } });
-  fireEvent.click(within(lookup).getByRole('button', { name: '찾기' }));
-  const detail = await screen.findByRole('article', { name: '연합 #9' });
-  await waitFor(() => assert.equal(within(detail).getByRole('heading', { level: 3 }).textContent, '연합 9'));
-  assertAbsent(within(detail).queryByRole('button', { name: '이 연합 잊기' }), '찾아본 연합은 내 연합이 아니다');
-  assert.equal(f.store.data.size, 0);
-  fireEvent.change(input, { target: { value: '404' } });
-  fireEvent.click(within(lookup).getByRole('button', { name: '찾기' }));
-  await screen.findByText('연합 #404을(를) 찾을 수 없어요.');
-  within(await openAllianceTab('우리 연합')).getByRole('form', { name: '연합 만들기' });
-});
-
 test('브라우저 저장소를 쓸 수 없어도 만든 연합을 보인다', async () => {
   const store = fakeStorage();
   store.storage.getItem = () => { throw new Error('blocked'); };
@@ -1039,13 +1022,11 @@ test('같은 프레임에서 계정을 바꿔도 이전 계정의 소속과 관�
   assertAbsent(screen.queryByRole('article', { name: '연합 #11' }));
 });
 
+/** 연합 찾기: 검색칸에 번호를 넣어 카드를 거른 뒤 상세 보기를 연다 */
 const lookup = async (id: number) => {
   const panel = await openAllianceTab('연합 찾기');
-  const toggle = within(panel).getByRole('button', { name: '번호로 찾기' });
-  if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
-  const form = within(panel).getByRole('form', { name: '연합 ID로 찾기' });
-  fireEvent.change(within(form).getByLabelText('연합 ID'), { target: { value: String(id) } });
-  fireEvent.click(within(form).getByRole('button', { name: '찾기' }));
+  fireEvent.change(within(panel).getByRole('searchbox', { name: '연합 검색' }), { target: { value: String(id) } });
+  fireEvent.click(await within(panel).findByRole('button', { name: `연합 ${id} 상세 보기` }));
   const detail = await screen.findByRole('article', { name: `연합 #${id}` });
   await within(detail).findByRole('heading', { level: 3 });
   return detail;
@@ -1076,7 +1057,7 @@ test('가입 신청은 우리 연합 탭에 카드로 남기지 않고, 외부 �
   assertAbsent(within(found).queryByRole('button', { name: '이 연합에 가입 신청' }), '우리 연합에는 신청 버튼이 없다');
 });
 
-test('가입 신청 응답을 받기 전에 탭을 바꿔도 결과를 남긴다', async () => {
+test('가입 신청 응답을 받기 전에 탭을 바꿔도 상세 팝오버만 닫히고 신청은 한 번 보낸다', async () => {
   let finish!: (response: Response) => void;
   const pending = new Promise<Response>((resolve) => { finish = resolve; });
   const f = mount({ apply: () => pending });
@@ -1084,14 +1065,15 @@ test('가입 신청 응답을 받기 전에 탭을 바꿔도 결과를 남긴다
   try {
     fireEvent.click(within(found).getByRole('button', { name: '이 연합에 가입 신청' }));
     await within(found).findByRole('button', { name: '신청하는 중…' });
-    await openAllianceTab('우리 연합');
-    assertAbsent(screen.queryByRole('article', { name: '연합 #9' }));
+    // 탭을 누르면 팝오버 바깥을 누른 것이라 상세가 닫힌다
+    const tab = within(screen.getByRole('tablist', { name: '연합 메뉴' })).getByRole('tab', { name: '우리 연합' });
+    fireEvent.pointerDown(tab);
+    fireEvent.click(tab);
+    await waitFor(() => assertAbsent(screen.queryByRole('article', { name: '연합 #9' })));
   } finally {
     finish(ok(application(31, 9, 'PENDING'), 201));
   }
-  await openAllianceTab('연합 찾기');
-  await within(found).findByText('가입 신청 #31을(를) 보냈어요.');
-  assert.deepEqual(f.routes('POST /api/v1/alliances/'), ['POST /api/v1/alliances/9/applications']);
+  await waitFor(() => assert.deepEqual(f.routes('POST /api/v1/alliances/'), ['POST /api/v1/alliances/9/applications']));
 });
 
 test('가입 신청 오류는 코드마다 알리고 기억하지 않는다', async () => {

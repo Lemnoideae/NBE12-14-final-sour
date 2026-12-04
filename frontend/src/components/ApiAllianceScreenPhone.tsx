@@ -4,7 +4,7 @@ import { useAuthSession } from '../api/ApiProvider';
 import {
   ALLIANCE_DURATION_PRESETS, ALLIANCE_ERROR_CODES, ALLIANCE_INVITATIONS_ENABLED, ALLIANCE_LIMITS, ALLIANCE_MAX_SCHOOLS, ALLIANCE_STATUS_LABEL,
   createMatchMemory, MATCH_DURATION_PRESETS, MATCH_ERROR_CODES, MATCH_LIMITS, MATCH_STATUS_LABEL,
-  parseAllianceId, useAllianceDetail, useAllianceMatch, useApplyToAlliance, useCreateAlliance,
+  useAllianceDetail, useAllianceMatch, useApplyToAlliance, useCreateAlliance,
   useDecideApplication, useDecideMatch, useMyAlliance, useRequestMatch, useUniversityName, validateAllianceName, type Alliance,
   type AllianceCreateRequest, type AllianceMatch, type ApplicationDecision, type MatchDecision, type MatchMemory,
 } from '../api/alliances';
@@ -16,12 +16,11 @@ import { kstDateTimeInput, validateMatchSchedule } from '../api/matchSchedule';
 import { soundManager } from '../utils/sound';
 import { BottomNavFooter, type NavTab } from './BottomNav';
 import { DurationPicker, formatDurationHours } from './DurationPicker';
-import { AllianceApplicationList, AllianceDirectory, AllianceHistory, AllianceMatchList, AllianceMemberList, AllianceSchoolList } from './AllianceListPanels';
+import { AllianceApplicationList, AllianceDirectory, AllianceHistory, AllianceMatchList, AllianceMemberList, AllianceSchoolList, SEARCH_INPUT } from './AllianceListPanels';
 import { AllianceConfirmation } from './AllianceConfirmation';
 import { AllianceInvitationPanel } from './AllianceInvitationPanel';
 import { GamePanelTabs } from './GamePanelTabs';
 import { LoadNotice } from './LoadNotice';
-import { LookupToggle } from './LookupToggle';
 import { MatchScoreLine, matchScoreLabel } from './MatchScoreLine';
 import { PhoneShell } from './PhoneShell';
 
@@ -467,7 +466,7 @@ function MatchRequestForm({ userId, allianceId, expiredAt, onRequested, now }: {
           <label htmlFor={`${id}-opponent`} className="sr-only">상대 연합 검색</label>
           <input type="search" placeholder="연합 ID · 연합 · 학교" ref={opponentRef} id={`${id}-opponent`} autoComplete="off" value={search} disabled={request.isPending}
             aria-invalid={problem !== null} aria-describedby={problem ? `${id}-problem` : undefined}
-            onChange={(event) => setSearch(event.target.value)} className={INPUT} />
+            onChange={(event) => setSearch(event.target.value)} className={SEARCH_INPUT} />
           {problem && <p id={`${id}-problem`} role="alert" className={ERROR_TEXT}>{problem}</p>}
         </div>} />
       <fieldset disabled={request.isPending} className="contents">
@@ -713,53 +712,25 @@ function AllianceSearch({ headingRef, userId, now, mine }: {
   headingRef: React.Ref<HTMLHeadingElement>; userId: number; now: () => number; mine: Alliance | null | undefined;
 }) {
   const id = useId();
-  const [input, setInput] = useState('');
-  const [problem, setProblem] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
   // 카드의 상세 팝오버에 연 연합
   const [cardId, setCardId] = useState<number | null>(null);
-  // 연합 ID로 찾은 연합: 폼 아래에 바로 보인다
-  const [allianceId, setAllianceId] = useState<number | null>(null);
-  const [lookupOpen, setLookupOpen] = useState(false);
-  const result = useRef<HTMLHeadingElement>(null);
-  const lookup = (nextId: number) => {
-    setProblem(null);
-    if (nextId === allianceId) result.current?.focus();
-    else setAllianceId(nextId);
-  };
-  useEffect(() => { if (allianceId !== null) result.current?.focus(); }, [allianceId]);
-  // A card that says 정원 마감 gets no apply button (an ID lookup lets the server answer instead)
-  const actions = (id: number, full = false) => id === mine?.id ? <p className="text-[11px] font-bold">우리 연합이에요.</p>
+  // A card that says 정원 마감 gets no apply button
+  const actions = (id: number, full: boolean) => id === mine?.id ? <p className="text-[11px] font-bold">우리 연합이에요.</p>
     : mine === null ? full ? <p className="text-[11px] font-bold">정원이 찬 연합이라 가입 신청할 수 없어요.</p>
       : <ApplyButton userId={userId} allianceId={id} /> : null;
-  const submit = (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const parsed = parseAllianceId(input);
-    if ('problem' in parsed) { setProblem(parsed.problem); return; }
-    lookup(parsed.allianceId);
-  };
   return <>
-    <h2 ref={headingRef} tabIndex={-1} className="text-sm font-black">연합 찾기</h2>
+    {/* Hidden title: the tab already says 연합 찾기; it stays as the focus target when moving here */}
+    <h2 ref={headingRef} tabIndex={-1} className="sr-only">연합 찾기</h2>
     <AllianceDirectory userId={userId} mode="recruiting" openId={cardId} onSelect={(alliance) => setCardId(alliance.id)} onClose={() => setCardId(null)}
+      search={search}
       detail={(alliance) => <AllianceDetail userId={userId} allianceId={alliance.id} now={now}
-        actions={actions(alliance.id, alliance.memberCount >= ALLIANCE_MAX_SCHOOLS)} />} />
-    <LookupToggle open={lookupOpen} controls={`${id}-lookup`} onToggle={() => setLookupOpen((open) => !open)} />
-    <div id={`${id}-lookup`} hidden={!lookupOpen}>
-      <form noValidate onSubmit={submit} aria-labelledby={`${id}-title`} className={`${BOX} text-xs`}>
-        <h3 id={`${id}-title`} className="text-sm font-black">연합 ID로 찾기</h3>
-        <label htmlFor={`${id}-id`} className="font-bold">연합 ID</label>
-        <div className="flex items-start gap-2">
-          <input id={`${id}-id`} inputMode="numeric" autoComplete="off" value={input} aria-invalid={problem !== null}
-            aria-describedby={problem ? `${id}-problem` : undefined}
-            onChange={(event) => { setInput(event.target.value); setProblem(null); }} className={`${INPUT} min-w-0 flex-1`} />
-          <button type="submit" className={`${BUTTON} shrink-0`}>찾기</button>
-        </div>
-        {problem && <p id={`${id}-problem`} role="alert" className={ERROR_TEXT}>{problem}</p>}
-      </form>
-      {allianceId !== null && <>
-        <h3 ref={result} tabIndex={-1} className="mt-2 text-sm font-black">연합 #{allianceId} 상세</h3>
-        <AllianceDetail key={allianceId} userId={userId} allianceId={allianceId} now={now} actions={actions(allianceId)} />
-      </>}
-    </div>
+        actions={actions(alliance.id, alliance.memberCount >= ALLIANCE_MAX_SCHOOLS)} />}
+      header={<div className="flex flex-col gap-1">
+        <label htmlFor={`${id}-search`} className="sr-only">연합 검색</label>
+        <input type="search" placeholder="연합 ID · 연합 · 학교" id={`${id}-search`} autoComplete="off" value={search}
+          onChange={(event) => setSearch(event.target.value)} className={SEARCH_INPUT} />
+      </div>} />
   </>;
 }
 
