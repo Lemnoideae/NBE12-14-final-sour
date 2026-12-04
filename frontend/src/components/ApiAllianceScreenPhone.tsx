@@ -876,7 +876,7 @@ function AllianceFields({ alliance, now }: { alliance: Alliance; now: () => numb
       <dt>연합 ID</dt><dd>#{alliance.id}</dd>
       <dt>총점</dt><dd>{alliance.totalScore.toLocaleString()}점</dd>
       <dt>유지 기간</dt><dd>{formatDurationHours(alliance.durationHours)}</dd>
-      <dt>만료 시각</dt><dd>{kst(alliance.expiredAt)}</dd>
+      <dt>만료 시각</dt><dd>{dateFormat.format(new Date(alliance.expiredAt))}</dd>
       <dt>남은 시간</dt><dd>{alliance.status === 'EXPIRED' ? '만료됨' : remainingTime(alliance.expiredAt, now())}</dd>
     </dl>
   </>;

@@ -581,7 +581,7 @@ test('연합을 만들면 다듬은 이름과 기간을 보내고 서버 소속�
   assert.equal(screen.getByTestId('alliance-status').textContent, '활동 중');
   assert.equal(field(detail, '연합 ID'), '#7');
   assert.equal(field(detail, '유지 기간'), '48시간 (2일)');
-  assert.match(field(detail, '만료 시각') ?? '', /2026.*11.*20.*\(KST\)$/);
+  assert.match(field(detail, '만료 시각') ?? '', /2026.*11.*20.*\d$/);
   assert.equal(field(detail, '남은 시간'), '만료까지 24시간 0분');
   screen.getByText('연합을 만들었어요.');
   assert.equal(f.membershipReads(), 2);
