@@ -86,7 +86,7 @@ with sync_playwright() as p:
         match_menu = page.get_by_role('tablist', name='대결 메뉴')
         match_menu.get_by_role('tab', name='새 신청').click()
         scope = page.get_by_role('form', name='대결 신청')
-        expect(scope.get_by_role('searchbox', name='상대 연합 ID', exact=True)).to_be_visible()
+        expect(scope.get_by_role('searchbox', name='상대 연합 검색', exact=True)).to_be_visible()
         pick = scope.get_by_role('button', name='상대연합 선택')
         pick.click()
         expect(pick).to_have_attribute('aria-pressed', 'true')

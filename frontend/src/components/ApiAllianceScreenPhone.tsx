@@ -485,14 +485,14 @@ function MatchRequestForm({ userId, allianceId, expiredAt, onRequested, now }: {
         두 연합 모두 학교 {ALLIANCE_MAX_SCHOOLS}곳이 차 있어야 해요. 두 연합 중 먼저 만료되는 연합이 끝나기 전에 대결이 끝나야 해요.
       </p>
       <AllianceDirectory userId={userId} mode="opponents" ownId={allianceId} disabled={request.isPending}
-        selectedId={opponent?.id ?? null} search={search.trim()}
+        selectedId={opponent?.id ?? null} search={search}
         onSelect={(item) => { setOpponent((picked) => picked?.id === item.id ? null : item); setProblem(null); request.reset(); }}
-        detail={(item) => <AllianceDetail userId={userId} allianceId={item.id} now={now} />}
+        detail={(item) => <AllianceDetail userId={userId} allianceId={item.id} now={now} preview />}
         header={<div className="flex flex-col gap-1">
-          <label htmlFor={`${id}-opponent`} className="sr-only">상대 연합 ID</label>
-          <input type="search" placeholder="상대 연합 ID" ref={opponentRef} id={`${id}-opponent`} inputMode="numeric" autoComplete="off" value={search} disabled={request.isPending}
+          <label htmlFor={`${id}-opponent`} className="sr-only">상대 연합 검색</label>
+          <input type="search" placeholder="연합 ID · 연합 · 학교" ref={opponentRef} id={`${id}-opponent`} autoComplete="off" value={search} disabled={request.isPending}
             aria-invalid={problem !== null} aria-describedby={problem ? `${id}-problem` : undefined}
-            onChange={(event) => setSearch(event.target.value.replace(/\D/g, ''))} className={INPUT} />
+            onChange={(event) => setSearch(event.target.value)} className={INPUT} />
           {problem && <p id={`${id}-problem`} role="alert" className={ERROR_TEXT}>{problem}</p>}
         </div>} />
       <fieldset disabled={request.isPending} className="contents">
@@ -785,8 +785,10 @@ function AllianceSearch({ headingRef, userId, now, mine }: {
   </>;
 }
 
-function AllianceDetail({ userId, allianceId, now, onMissing, actions }: {
+function AllianceDetail({ userId, allianceId, now, onMissing, actions, preview = false }: {
   userId: number; allianceId: number; now: () => number; onMissing?: () => void;
+  /** 대결 신청의 선택 hover preview: no box of its own (the popover is one) and no status (every opponent is full) */
+  preview?: boolean;
   /** Shown once the alliance has loaded. */
   actions?: ReactNode;
 }) {
@@ -800,7 +802,7 @@ function AllianceDetail({ userId, allianceId, now, onMissing, actions }: {
   const recruiting = alliance?.status === 'ACTIVE' && schools.isSuccess ? schools.data.length < ALLIANCE_MAX_SCHOOLS : undefined;
 
   return (
-    <article aria-label={`연합 #${allianceId}`} data-testid="alliance-detail" aria-busy={query.isFetching} className={`${BOX} text-xs`}>
+    <article aria-label={`연합 #${allianceId}`} data-testid="alliance-detail" aria-busy={query.isFetching} className={preview ? 'flex flex-col gap-2 text-xs' : `${BOX} text-xs`}>
       {query.isPending ? <p role="status">연합 #{allianceId} 정보를 불러오는 중…</p>
         : query.isError ? (
           <div role="alert" className="flex flex-col gap-1.5">
@@ -809,7 +811,7 @@ function AllianceDetail({ userId, allianceId, now, onMissing, actions }: {
             {!missing && <button type="button" className={`${BUTTON} self-start`} onClick={() => void query.refetch()}>다시 조회</button>}
           </div>
         ) : alliance && <>
-          <AllianceFields alliance={alliance} now={now} recruiting={recruiting} />
+          <AllianceFields alliance={alliance} now={now} recruiting={recruiting} showStatus={!preview} />
           <AllianceSchoolList userId={userId} allianceId={allianceId} />
           {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
         </>}
@@ -817,8 +819,10 @@ function AllianceDetail({ userId, allianceId, now, onMissing, actions }: {
   );
 }
 
-function AllianceFields({ alliance, now, recruiting, showTotal = true, prominent = false }: {
+function AllianceFields({ alliance, now, recruiting, showTotal = true, prominent = false, showStatus = true }: {
   alliance: Alliance; now: () => number;
+  /** Off in the 대결 신청 preview */
+  showStatus?: boolean;
   /** 우리 연합: a bigger name, since the tab is about this alliance */
   prominent?: boolean;
   /** 우리 연합 shows 총점 on its own above the member schools */
@@ -831,9 +835,9 @@ function AllianceFields({ alliance, now, recruiting, showTotal = true, prominent
   return <>
     <div className="flex items-start justify-between gap-2">
       <h3 className={`${prominent ? 'text-lg' : 'text-sm'} font-black break-words min-w-0`}>{alliance.name}</h3>
-      <span data-testid="alliance-status" className={`shrink-0 border-2 px-1.5 py-0.5 text-[11px] font-bold ${tone}`}>
+      {showStatus && <span data-testid="alliance-status" className={`shrink-0 border-2 px-1.5 py-0.5 text-[11px] font-bold ${tone}`}>
         {recruiting === undefined ? ALLIANCE_STATUS_LABEL[alliance.status] : recruiting ? '모집 중' : '모집 마감'}
-      </span>
+      </span>}
     </div>
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
       <dt>연합 ID</dt><dd>#{alliance.id}</dd>

@@ -50,7 +50,7 @@ export function placePopover(anchor: DOMRect, trigger: DOMRect, panelHeight: num
  * the tabs above. Closes on Escape (returning focus to the trigger), on pointer down outside the anchor and the panel,
  * and when the page scrolls. The rest of the page stays interactive.
  */
-export function PopoverPanel({ open, onClose, anchorRef, triggerRef, id, title, titleAside, children, autoFocus = true, onMouseEnter, onMouseLeave }: {
+export function PopoverPanel({ open, onClose, anchorRef, triggerRef, id, title, titleAside, hideTitle = false, children, autoFocus = true, onMouseEnter, onMouseLeave }: {
   open: boolean; onClose: () => void;
   /** Sets the width, and clicks inside it do not count as outside */
   anchorRef: React.RefObject<HTMLElement | null>;
@@ -59,6 +59,8 @@ export function PopoverPanel({ open, onClose, anchorRef, triggerRef, id, title, 
   id?: string; title: string;
   /** Shown at the right end of the title row (a status badge) */
   titleAside?: ReactNode;
+  /** Keep the title for screen readers only, when the content starts with its own heading */
+  hideTitle?: boolean;
   /** Rendered only while open, so a closed popover fetches nothing. */
   children: ReactNode;
   /** Move focus into the panel when it opens. Off for hover previews, which must not take focus. */
@@ -124,7 +126,7 @@ export function PopoverPanel({ open, onClose, anchorRef, triggerRef, id, title, 
       style={{ ...place, zIndex: 9999 }} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave}
       className="border-2 border-[#261608] bg-[#fffbeb] text-left font-pixel text-xs text-[#261608] shadow-[3px_3px_0px_#261608] focus:outline-none">
       <div className="flex flex-col gap-2 px-3 pt-2 pb-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className={hideTitle ? 'sr-only' : 'flex items-center justify-between gap-2'}>
           <h3 id={titleId} className="text-sm font-black">{title}</h3>
           {open && titleAside}
         </div>

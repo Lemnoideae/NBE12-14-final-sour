@@ -71,12 +71,18 @@ export function AllianceDirectory({ userId, mode, ownId, disabled, onSelect, ope
   selectedId?: number | null;
   /** 대결 신청: drawn inside the list box, right under its heading (the opponent ID field) */
   header?: ReactNode;
-  /** 대결 신청: only alliances whose ID starts with these digits */
+  /** 대결 신청: only alliances whose ID starts with this, or whose name or one of whose schools contains it */
   search?: string;
   /** 연합 찾기: the card whose detail popover is open, how to close it and what it shows */
   openId?: number | null; onClose?: () => void; detail?: (alliance: AllianceSummary) => ReactNode;
 }) {
   const query = useAllianceDirectory(userId, mode);
+  // 대결 신청 search: school names come from the cards' own school lists (cached), so only alliances behind 더 보기 are fetched
+  const term = search.trim().toLowerCase();
+  const allianceIds = mode === 'opponents' ? (query.data?.pages.flatMap((page) => page.items.map((item) => item.id)) ?? []) : [];
+  const schoolNames = useAllianceSchoolNames(userId, allianceIds, term !== '');
+  const matches = (item: AllianceSummary) => !term || String(item.id).startsWith(term) || item.name.toLowerCase().includes(term)
+    || (schoolNames.get(item.id) ?? []).some((school) => school.toLowerCase().includes(term));
   const name = mode === 'recruiting' ? '연합 목록' : mode === 'opponents' ? '상대 연합 목록' : '이전 소속 연합 목록';
   // 연합 찾기: one card per alliance with its schools, two to a row
   if (mode === 'recruiting') return <div className={PANEL}>
@@ -90,7 +96,7 @@ export function AllianceDirectory({ userId, mode, ownId, disabled, onSelect, ope
     <h3 className="text-sm font-black">{name}</h3>
     {header}
     <PageRows name={name} query={query} empty="표시할 연합이 없어요." itemClassName="min-w-0 break-words" listClassName="grid grid-cols-2 gap-2" step={4}
-      filter={(item) => item.id !== ownId && item.memberCount === ALLIANCE_MAX_SCHOOLS && String(item.id).startsWith(search)}
+      filter={(item) => item.id !== ownId && item.memberCount === ALLIANCE_MAX_SCHOOLS && matches(item)}
       row={(item) => <AllianceCardFrame userId={userId} alliance={item} badge={false} selected={selectedId === item.id} action={
         <PickWithPreview alliance={item} picked={selectedId === item.id} disabled={disabled} onPick={() => onSelect(item)}>{detail?.(item)}</PickWithPreview>
       } />} />
@@ -149,7 +155,7 @@ function AllianceCardShell({ userId, allianceId, name, top, selected = false, ac
 }
 
 /** Hover (or keyboard focus) lifts the alliance detail above 선택; leaving closes it after a moment, so the pointer can move onto it. */
-const PREVIEW_CLOSE_MS = 150;
+const PREVIEW_CLOSE_MS = 30;
 
 function PickWithPreview({ alliance, picked, disabled, onPick, children }: {
   alliance: AllianceSummary; picked: boolean; disabled?: boolean; onPick: () => void; children: ReactNode;
@@ -167,7 +173,7 @@ function PickWithPreview({ alliance, picked, disabled, onPick, children }: {
       aria-label={`${alliance.name} 선택`} aria-describedby={peek ? panelId : undefined}
       onFocus={show} onBlur={hide} onClick={onPick}>{picked ? '선택됨' : '선택'}</button>
     {children && <PopoverPanel open={peek} onClose={() => setPeek(false)} anchorRef={wrap} triggerRef={button} id={panelId}
-      title={`연합 #${alliance.id} 상세`} autoFocus={false} onMouseEnter={show} onMouseLeave={hide}>
+      title={`연합 #${alliance.id} 상세`} autoFocus={false} hideTitle onMouseEnter={show} onMouseLeave={hide}>
       {children}
     </PopoverPanel>}
   </div>;

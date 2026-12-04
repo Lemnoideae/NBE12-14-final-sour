@@ -228,19 +228,20 @@ test('번호 찾기는 두 화면에서 목록 뒤에 닫혀 있고 열면 입�
   const form = screen.getByRole('form', { name: '대결 신청' });
   assertAbsent(within(form).queryByRole('button', { name: '번호로 찾기' }));
   const heading = within(form).getByRole('heading', { name: '상대 연합 목록' });
-  const field = within(form).getByRole('searchbox', { name: '상대 연합 ID' });
+  const field = within(form).getByRole('searchbox', { name: '상대 연합 검색' });
   assertSameNode(heading.nextElementSibling, field.parentElement);
 });
 
 test('상대 연합은 카드에서 고르고, 번호 입력은 카드를 거르기만 하며, 빈 신청은 입력칸으로 초점을 옮긴다', async () => {
   const f = mount({ mine: () => ok(alliance(7)), list(url) {
     if (url.pathname === '/api/v1/alliances') return ok({ items: [8, 12, 25].map((id) => ({ ...alliance(id, { name: `상대${id}` }), memberCount: 2 })), nextCursor: null });
+    if (url.pathname === '/api/v1/alliances/25/universities') return ok([{ id: 4, name: 'Pixel 대학교', logoUrl: null }]);
   } });
   await openAllianceTab('대결');
   fireEvent.click(within(screen.getByRole('tablist', { name: '대결 메뉴' })).getByRole('tab', { name: '새 신청' }));
   const form = screen.getByRole('form', { name: '대결 신청' });
   fireEvent.click(within(form).getByRole('button', { name: '대결 신청하기' }));
-  const input = within(form).getByRole('searchbox', { name: '상대 연합 ID' });
+  const input = within(form).getByRole('searchbox', { name: '상대 연합 검색' });
   assertSameNode(document.activeElement, input);
   assert.equal(within(form).getByRole('alert').textContent, '상대 연합 카드에서 선택을 눌러 주세요.');
   // 상대 연합 목록도 연합 찾기처럼 카드로 보이고, 고른 카드는 '선택됨'으로 표시된다
@@ -251,8 +252,13 @@ test('상대 연합은 카드에서 고르고, 번호 입력은 카드를 거르
   // 선택에 마우스를 올리면 연합 상세가 팝오버로 뜨고(초점은 그대로), 벗어나면 닫힌다
   fireEvent.mouseEnter(pick);
   const preview = await screen.findByRole('dialog', { name: '연합 #8 상세' });
-  await within(preview).findByRole('article', { name: '연합 #8' });
+  const previewCard = await within(preview).findByRole('article', { name: '연합 #8' });
   assert.ok(document.activeElement !== preview, '마우스를 올려도 초점은 옮기지 않는다');
+  // 미리보기는 박스 없이 연합 이름부터 보이고, '연합 #8 상세' 제목과 모집 상태는 화면에 없다
+  await within(previewCard).findByRole('heading', { name: '연합 8' });
+  assert.doesNotMatch(previewCard.className, /rpg-box|border-2/);
+  assert.ok(within(preview).getByRole('heading', { name: '연합 #8 상세' }).closest('.sr-only'), '제목은 스크린리더에만 남는다');
+  assertAbsent(within(preview).queryByTestId('alliance-status'));
   fireEvent.mouseLeave(pick);
   await waitFor(() => assertAbsent(screen.queryByRole('dialog', { name: '연합 #8 상세' })));
   fireEvent.click(pick);
@@ -263,14 +269,17 @@ test('상대 연합은 카드에서 고르고, 번호 입력은 카드를 거르
   assert.equal(pick.getAttribute('aria-pressed'), 'false');
   assert.equal(pick.textContent, '선택');
   fireEvent.click(pick);
-  // 번호를 넣으면 그 번호로 시작하는 연합만 남고, 고른 상대는 그대로다
+  // 검색칸은 연합 ID(앞자리)·연합 이름·학교 이름으로 거르고, 고른 상대는 그대로다
   const cards = () => within(form).queryAllByRole('article').map((item) => item.getAttribute('aria-label'));
   assert.deepEqual(cards(), ['상대8', '상대12', '상대25']);
   fireEvent.change(input, { target: { value: '1' } });
   assert.deepEqual(cards(), ['상대12']);
-  fireEvent.change(input, { target: { value: '2a' } });
-  assert.equal((input as HTMLInputElement).value, '2', '숫자만 남긴다');
-  assert.deepEqual(cards(), ['상대25']);
+  fireEvent.change(input, { target: { value: '2' } });
+  assert.deepEqual(cards(), ['상대12', '상대25'], '번호 앞자리(25)나 이름(상대12)에 맞으면 남는다');
+  fireEvent.change(input, { target: { value: '상대1' } });
+  assert.deepEqual(cards(), ['상대12'], '연합 이름에 들어 있으면');
+  fireEvent.change(input, { target: { value: 'pixel' } });
+  assert.deepEqual(cards(), ['상대25'], '소속 학교 이름(대소문자 무시)에 들어 있으면');
   fireEvent.change(input, { target: { value: '9' } });
   within(form).getByText('표시할 연합이 없어요.');
   fireEvent.change(input, { target: { value: '' } });
