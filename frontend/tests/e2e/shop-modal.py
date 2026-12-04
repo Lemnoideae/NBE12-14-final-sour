@@ -28,7 +28,7 @@ def visit(page, desktop):
         panel.get_by_role('tab', name='순위', exact=True).click()
         button = panel.get_by_role('button', name='테스트대학교1 학교 메뉴').first
         button.click()
-        page.get_by_role('dialog', name='테스트대학교1').get_by_role('button', name='캠퍼스로 이동').click()
+        page.get_by_role('dialog', name='테스트대학교1').get_by_role('button', name='캠퍼스 방문').click()
         expect(page.get_by_test_id('visit-tag')).to_be_visible()
     else:
         nav.open_route(page, '방문')

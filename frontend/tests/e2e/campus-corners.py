@@ -106,7 +106,7 @@ def verify(browser, url, width, height):
             page.get_by_role('navigation', name='주요 메뉴').get_by_role('button', name='순위', exact=True).tap()
             ranking = page
         activate(ranking.get_by_role('button', name='KAIST 학교 메뉴').first)
-        activate(page.get_by_role('dialog', name='KAIST').get_by_role('button', name='캠퍼스로 이동'))
+        activate(page.get_by_role('dialog', name='KAIST').get_by_role('button', name='캠퍼스 방문'))
         visit = page.locator(f'{STAGE}:not([data-my-campus])')
         expect(visit).to_be_visible()
         assert visit.evaluate('''stage => {
