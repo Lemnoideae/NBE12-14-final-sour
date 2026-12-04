@@ -4,13 +4,13 @@ import { useApiClient } from './ApiProvider';
 import type { ApiClient } from './client';
 import { ApiError, CLIENT_ERROR_CODES } from './errors';
 
-/** GuestBookListResponse.Item. No author ID/profile image or total count is supplied. */
+/** GuestBookListResponse.Item. A withdrawn author's userId is null. */
 export interface GuestbookItem {
   id: number;
   content: string;
   likeCount: number;
   likedByMe: boolean;
-  author: { nickname: string; universityName: string };
+  author: { userId: number | null; nickname: string; universityName: string };
   createdAt: string;
 }
 export interface GuestbookPage {

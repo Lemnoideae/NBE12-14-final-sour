@@ -28,6 +28,22 @@ export interface MyInfo {
   creditBalance: number;
 }
 
+/** 공개 프로필에는 이메일, 역할, 상태, 크레딧과 다음 레벨 점수가 없다. */
+export interface UserProfile {
+  id: number;
+  nickname: string;
+  profileImageUrl: string | null;
+  university: { id: number; name: string; logoUrl: string | null };
+  department: { id: number; name: string };
+  clicker: { level: number; clickPower: number };
+  totalContribScore: number;
+  totalAttackScore: number;
+}
+
+export function getUserProfile(client: ApiClient, userId: number): Promise<UserProfile> {
+  return client.get<UserProfile>(`/users/${userId}/profile`);
+}
+
 /** Needs a signed-in session; without one the server answers 401 COMMON_UNAUTHORIZED. */
 export function getMyInfo(client: ApiClient): Promise<MyInfo> {
   return client.get<MyInfo>('/users/me');
@@ -36,7 +52,16 @@ export function getMyInfo(client: ApiClient): Promise<MyInfo> {
 export const userKeys = {
   /** Belongs to whoever is signed in, so its data is reset on sign-out (ApiSessionWatcher). */
   me: ['users', 'me'] as const,
+  profile: (userId: number | null) => ['users', 'profile', userId] as const,
 };
+
+/** 열린 모달의 유효한 회원만 조회한다. 공통 재시도 정책은 404를 재시도하지 않는다. */
+export function useUserProfile(userId: number | null) {
+  const client = useApiClient();
+  const signedIn = useAuthSession().status === 'signed-in';
+  return useQuery({ queryKey: userKeys.profile(userId), queryFn: () => getUserProfile(client, userId!),
+    enabled: signedIn && userId !== null && Number.isSafeInteger(userId) && userId > 0 });
+}
 
 /** The profile while signed in. Signed out, the query stays idle and has no data. */
 export function useMyInfo() {

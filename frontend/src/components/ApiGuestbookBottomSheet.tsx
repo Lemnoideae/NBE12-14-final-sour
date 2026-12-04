@@ -4,6 +4,7 @@ import { useAuthSession } from '../api/ApiProvider';
 import { errorMessage, isApiError } from '../api/errors';
 import { mergeGuestbookPages, useCreateGuestbook, useGuestbookPages, useSetGuestbookLike, validateGuestbookContent, type GuestbookItem, type GuestbookLike } from '../api/guestbooks';
 import { useMyInfo, type MyInfo } from '../api/users';
+import { StudentProfileDialog } from './StudentProfileDialog';
 
 interface Props {
   /** Omitted for the signed-in member's own university; never infer that ID from the mock player. */
@@ -82,6 +83,7 @@ function GuestbookContents({ universityId, title, member, onClose, onGoToMap, on
   const [problem, setProblem] = useState('');
   const [uncertain, setUncertain] = useState(false);
   const [created, setCreated] = useState<GuestbookItem>();
+  const [selected, setSelected] = useState<{ userId: number; trigger: HTMLButtonElement } | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const posting = useRef(false);
@@ -113,7 +115,11 @@ function GuestbookContents({ universityId, title, member, onClose, onGoToMap, on
       {list.isSuccess && items.length === 0 && <p>아직 남겨진 방명록이 없습니다.</p>}
       <ol className="flex flex-col gap-3" aria-label="방명록 목록">
         {items.map((item) => <li key={item.id} data-testid="api-guestbook-entry" className="bg-[#fffdf5] border-2 border-[#261608] shadow-[2px_2px_0_#261608] p-2 min-w-0">
-          <p className="break-words"><strong>{item.author.nickname}</strong> <span className="text-[#8b5327]">({item.author.universityName})</span></p>
+          <p className="break-words">{item.author.userId !== null
+            ? <button type="button" aria-label={`${item.author.nickname} 학생 정보 보기`}
+                className="font-bold underline decoration-dotted underline-offset-2 min-h-6 min-w-6 cursor-pointer"
+                onClick={(event) => setSelected({ userId: item.author.userId!, trigger: event.currentTarget })}>{item.author.nickname}</button>
+            : <strong>{item.author.nickname}</strong>} <span className="text-[#8b5327]">({item.author.universityName})</span></p>
           <p data-testid="guestbook-content" className="whitespace-pre-wrap break-words py-2 select-text">{item.content}</p>
           <div className="flex justify-between gap-2 items-center text-[10px]">
             <time dateTime={item.createdAt}>{dateFormat.format(new Date(item.createdAt))}</time>
@@ -149,5 +155,6 @@ function GuestbookContents({ universityId, title, member, onClose, onGoToMap, on
             <button type="submit" className={`${buttonClass} plaque-wood`} disabled={write.isPending || uncertain}>{write.isPending ? '등록 중…' : '방명록 등록'}</button>
           </form>}
     </div>
+    {selected && <StudentProfileDialog userId={selected.userId} trigger={selected.trigger} onClose={() => setSelected(null)} onGoToLogin={onGoToLogin} />}
   </Frame>;
 }

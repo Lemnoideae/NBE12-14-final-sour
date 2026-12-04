@@ -24,7 +24,7 @@ const ME: MyInfo = { id: 30, nickname: '방문학생', email: 'test@hanyang.ac.k
   university: { id: 1, name: '한양대학교', logoUrl: null }, department: { id: 7, name: '소프트웨어학부' },
   clicker: { level: 1, clickPower: 1, nextLevelRequiredScore: 10 }, totalContribScore: 100, totalAttackScore: 0, creditBalance: 0 };
 const item = (id: number, content = `응원 ${id}`): GuestbookItem => ({ id, content, likeCount: 4, likedByMe: true,
-  author: { nickname: '학교손님', universityName: '한국대학교' }, createdAt: '2030-01-01T23:59:00Z' });
+  author: { userId: 31, nickname: '학교손님', universityName: '한국대학교' }, createdAt: '2030-01-01T23:59:00Z' });
 const page = (items: GuestbookItem[] = [], nextCursor: string | null = null): GuestbookPage => ({ items, nextCursor, hasNext: nextCursor !== null });
 const ok = (data: unknown, status = 200) => new Response(JSON.stringify({ code: 'SUCCESS', message: '성공', data }), { status });
 const fail = (status: number, code: string) => new Response(JSON.stringify({ code, message: '서버 방명록 오류', data: null }), { status });
