@@ -467,6 +467,24 @@ test('깨끗한 저장소에서도 서버가 반환한 내 연합을 상세 추�
   await openApplicationDecision();
 });
 
+test('우리 연합은 박스 없이 총점을 소속 학교 위에 두고, 학교마다 로고·이름·얻은 점수를 보인다', async () => {
+  mount({ mine: () => ok(alliance(12, { totalScore: 1500 })), list(url) {
+    if (url.pathname !== '/api/v1/alliances/12/universities') return undefined;
+    return ok([{ id: YONSEI, name: '연세대학교', logoUrl: 'https://cdn.example/yonsei.png', score: 1200 },
+      { id: 4, name: '전남대학교', logoUrl: null }]);
+  } });
+  const detail = await screen.findByRole('article', { name: '연합 #12' });
+  assert.ok(!detail.classList.contains('rpg-box'), '우리 연합은 박스에 넣지 않는다');
+  const members = await within(detail).findByRole('list', { name: '소속 학교' });
+  assert.equal(field(detail, '총점'), '1,500점');
+  const total = [...detail.querySelectorAll('dt')].find((dt) => dt.textContent === '총점')!;
+  assert.ok(total.compareDocumentPosition(members) & Node.DOCUMENT_POSITION_FOLLOWING, '총점은 학교 목록 위');
+  const rows = within(members).getAllByRole('listitem');
+  assert.deepEqual(rows.map((row) => within(row).getByTestId('alliance-member-score').textContent), ['1,200점', '—']);
+  assert.equal(within(rows[0]).getByRole('img', { name: '연세대학교 이미지', hidden: true }).getAttribute('src'), 'https://cdn.example/yonsei.png');
+  assert.ok(within(rows[1]).getByRole('img', { name: '전남대학교 기본 배지', hidden: true }));
+});
+
 test('연합 상단 탭은 한 패널만 표시하고, 키보드로 탭에 포커스만 옮길 때 목록을 조회하지 않는다', async () => {
   const f = mount({ mine: () => ok(alliance(7)) });
   const menu = await screen.findByRole('tablist', { name: '연합 메뉴' });

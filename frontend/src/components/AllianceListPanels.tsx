@@ -114,6 +114,22 @@ function SchoolLogo({ school, className }: { school: { id: number; name: string;
   </span>;
 }
 
+/** 우리 연합: each member school as logo · name · the points it earned for the alliance */
+export function AllianceMemberList({ userId, allianceId }: { userId: number; allianceId: number }) {
+  const query = useAllianceSchools(userId, allianceId);
+  if (query.isPending || query.isError) return <LoadNotice status={query.isError ? 'failed' : 'loading'} name="소속 학교"
+    failureDetail={errorMessage(query.error)} onRetry={() => void query.refetch()} variant="panel" />;
+  return query.data.length ? <ul role="list" className="flex flex-col gap-2" aria-label="소속 학교">
+    {query.data.map((school) => <li key={school.id} className="flex min-w-0 items-center gap-2">
+      <SchoolLogo school={school} className="size-8" />
+      <span className="min-w-0 flex-1 break-words font-bold">{school.name}</span>
+      <span data-testid="alliance-member-score" className="shrink-0 font-bold">
+        {typeof school.score === 'number' ? `${school.score.toLocaleString()}점` : '—'}
+      </span>
+    </li>)}
+  </ul> : <p>현재 소속 학교가 없어요.</p>;
+}
+
 export function AllianceSchoolList({ userId, allianceId }: { userId: number; allianceId: number }) {
   const query = useAllianceSchools(userId, allianceId);
   if (query.isPending || query.isError) return <LoadNotice status={query.isError ? 'failed' : 'loading'} name="소속 학교"
@@ -182,7 +198,8 @@ export function AllianceInvitationList({ userId, visible, allianceId, busy, onDe
   const query = useAllianceInvitations(userId, visible, allianceId);
   const received = allianceId === undefined;
   const name = received ? '받은 연합 초대' : '보낸 연합 초대';
-  return <section aria-label={name} className={PANEL}>
+  // Only in 우리 연합, which is not boxed: a divider instead of a frame
+  return <section aria-label={name} className="flex flex-col gap-2 border-t-2 border-[#261608] pt-2 text-xs">
     <h3 className="text-sm font-black">{name}</h3>
     <PageRows name={name} query={query} empty="연합 초대가 없어요." row={(item) => {
       const target = received ? item.alliance.name : item.university.name;

@@ -5,7 +5,11 @@ import { ApiError, CLIENT_ERROR_CODES } from './errors';
 
 interface AllianceName { id: number; name: string }
 export interface AllianceSummary extends AllianceName { status: AllianceStatus; expiredAt: string; memberCount: number }
-export interface AllianceSchool extends AllianceName { logoUrl: string | null }
+export interface AllianceSchool extends AllianceName {
+  logoUrl: string | null;
+  /** Points this school earned for the alliance (alliance_university.total_score). Only /{id}/universities, once the server sends it. */
+  score?: number;
+}
 export interface ApplicationRow {
   id: number; alliance: AllianceName; university: AllianceSchool; status: AllianceApplicationStatus; createdAt: string;
 }

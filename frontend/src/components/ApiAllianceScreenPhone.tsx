@@ -16,7 +16,7 @@ import { kstDateTimeInput, validateMatchSchedule } from '../api/matchSchedule';
 import { soundManager } from '../utils/sound';
 import { BottomNavFooter, type NavTab } from './BottomNav';
 import { DurationPicker, formatDurationHours } from './DurationPicker';
-import { AllianceApplicationList, AllianceDirectory, AllianceHistory, AllianceMatchList, AllianceSchoolList } from './AllianceListPanels';
+import { AllianceApplicationList, AllianceDirectory, AllianceHistory, AllianceMatchList, AllianceMemberList, AllianceSchoolList } from './AllianceListPanels';
 import { AllianceConfirmation } from './AllianceConfirmation';
 import { AllianceInvitationPanel } from './AllianceInvitationPanel';
 import { GamePanelTabs } from './GamePanelTabs';
@@ -142,19 +142,23 @@ function AllianceHome({ userId, universityName, matches, now, invitationsEnabled
 
   let mineContent: ReactNode;
   if (membership.isPending) {
-    mineContent = <p role="status" className={`${BOX} text-xs`}>우리 연합을 확인하는 중이에요.</p>;
+    mineContent = <p role="status" className="text-xs">우리 연합을 확인하는 중이에요.</p>;
   } else if (membership.isError) {
     mineContent = (
-      <div className={`${BOX} text-xs`}>
+      <div className="flex flex-col gap-1 text-xs">
         <p role="alert" className={ERROR_TEXT}>우리 연합을 확인하지 못했어요. {errorMessage(membership.error)}</p>
         <p>잠시 뒤 자동으로 다시 확인해요.</p>
       </div>
     );
   } else if (mine) {
     mineContent = (
-      <article aria-label={`연합 #${mine.id}`} data-testid="alliance-detail" aria-busy={membership.isFetching} className={`${BOX} text-xs`}>
-        <AllianceFields alliance={mine} now={now} />
-        <AllianceSchoolList userId={userId} allianceId={mine.id} />
+      // Not boxed: the tab is about this one alliance. 총점 sits right above the schools that earned it.
+      <article aria-label={`연합 #${mine.id}`} data-testid="alliance-detail" aria-busy={membership.isFetching} className="flex flex-col gap-2 text-xs">
+        <AllianceFields alliance={mine} now={now} showTotal={false} />
+        <dl className="flex items-baseline justify-between gap-2 border-t-2 border-[#261608] pt-2">
+          <dt className="text-sm font-black">총점</dt><dd className="text-sm font-black">{mine.totalScore.toLocaleString()}점</dd>
+        </dl>
+        <AllianceMemberList userId={userId} allianceId={mine.id} />
       </article>
     );
   } else {
@@ -170,7 +174,7 @@ function AllianceHome({ userId, universityName, matches, now, invitationsEnabled
     switch (panel) {
       case 'overview': return <>
         <h2 ref={overviewHeading} tabIndex={-1} className="text-sm font-black">우리 연합</h2>
-        {notice && <p role="status" className={`${BOX} text-xs`}>{notice}</p>}
+        {notice && <p role="status" className="text-xs font-bold">{notice}</p>}
         {mineContent}
         {invitationsEnabled && <AllianceInvitationPanel userId={userId} allianceId={mine?.id} visible={visible} />}
       </>;
@@ -701,7 +705,7 @@ function CreateAllianceForm({ formRef, userId, universityName, onCreated, onChec
   const length = name.trim().length;
 
   return (
-    <form ref={formRef} tabIndex={-1} noValidate onSubmit={submit} aria-label="연합 만들기" className={`${BOX} text-xs`}>
+    <form ref={formRef} tabIndex={-1} noValidate onSubmit={submit} aria-label="연합 만들기" className="flex flex-col gap-2 text-xs">
       <p>{universityName}이(가) 창립 학교가 되는 연합을 만들어요. 연합에는 학교 2곳까지 들어갈 수 있고, 한 학교는 연합 하나에만 소속돼요.</p>
       <label htmlFor={`${id}-name`} className="font-bold">연합 이름</label>
       <input id={`${id}-name`} value={name} autoComplete="off" disabled={create.isPending} aria-invalid={problem !== null || fields.name !== undefined}
@@ -830,8 +834,10 @@ function AllianceDetail({ userId, allianceId, now, onMissing, actions }: {
   );
 }
 
-function AllianceFields({ alliance, now, recruiting }: {
+function AllianceFields({ alliance, now, recruiting, showTotal = true }: {
   alliance: Alliance; now: () => number;
+  /** 우리 연합 shows 총점 on its own above the member schools */
+  showTotal?: boolean;
   /** Set when browsing: 모집 중 (green) or 모집 마감 (light red) replaces 활동 중 */
   recruiting?: boolean;
 }) {
@@ -846,7 +852,7 @@ function AllianceFields({ alliance, now, recruiting }: {
     </div>
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
       <dt>연합 ID</dt><dd>#{alliance.id}</dd>
-      <dt>총점</dt><dd>{alliance.totalScore.toLocaleString()}점</dd>
+      {showTotal && <><dt>총점</dt><dd>{alliance.totalScore.toLocaleString()}점</dd></>}
       <dt>유지 기간</dt><dd>{formatDurationHours(alliance.durationHours)}</dd>
       <dt>만료 시각</dt><dd>{dateFormat.format(new Date(alliance.expiredAt))}</dd>
       <dt>남은 시간</dt><dd>{alliance.status === 'EXPIRED' ? '만료됨' : remainingTime(alliance.expiredAt, now())}</dd>
