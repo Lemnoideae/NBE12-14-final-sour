@@ -41,7 +41,7 @@ public class AllianceListController implements AllianceListApiDocs {
 
     @Override
     @GetMapping("/{allianceId}/universities")
-    public ApiResponse<List<School>> schools(@PathVariable long allianceId) {
+    public ApiResponse<List<Member>> schools(@PathVariable long allianceId) {
         return ApiResponse.ok(lists.schools(allianceId));
     }
 

@@ -154,7 +154,7 @@ function AllianceHome({ userId, universityName, matches, now, invitationsEnabled
     mineContent = (
       // Not boxed: the tab is about this one alliance. 총점 sits right above the schools that earned it.
       <article aria-label={`연합 #${mine.id}`} data-testid="alliance-detail" aria-busy={membership.isFetching} className="flex flex-col gap-2 text-xs">
-        <AllianceFields alliance={mine} now={now} showTotal={false} />
+        <AllianceFields alliance={mine} now={now} showTotal={false} prominent />
         <dl className="flex items-baseline justify-between gap-2 border-t-2 border-[#261608] pt-2">
           <dt className="text-sm font-black">총점</dt><dd className="text-sm font-black">{mine.totalScore.toLocaleString()}점</dd>
         </dl>
@@ -834,8 +834,10 @@ function AllianceDetail({ userId, allianceId, now, onMissing, actions }: {
   );
 }
 
-function AllianceFields({ alliance, now, recruiting, showTotal = true }: {
+function AllianceFields({ alliance, now, recruiting, showTotal = true, prominent = false }: {
   alliance: Alliance; now: () => number;
+  /** 우리 연합: a bigger name, since the tab is about this alliance */
+  prominent?: boolean;
   /** 우리 연합 shows 총점 on its own above the member schools */
   showTotal?: boolean;
   /** Set when browsing: 모집 중 (green) or 모집 마감 (light red) replaces 활동 중 */
@@ -845,7 +847,7 @@ function AllianceFields({ alliance, now, recruiting, showTotal = true }: {
     : recruiting ? 'border-[#15803d] bg-[#dcfce7] text-[#166534]' : 'border-[#b91c1c] bg-[#fee2e2] text-[#991b1b]';
   return <>
     <div className="flex items-start justify-between gap-2">
-      <h3 className="text-sm font-black break-words min-w-0">{alliance.name}</h3>
+      <h3 className={`${prominent ? 'text-lg' : 'text-sm'} font-black break-words min-w-0`}>{alliance.name}</h3>
       <span data-testid="alliance-status" className={`shrink-0 border-2 px-1.5 py-0.5 text-[11px] font-bold ${tone}`}>
         {recruiting === undefined ? ALLIANCE_STATUS_LABEL[alliance.status] : recruiting ? '모집 중' : '모집 마감'}
       </span>

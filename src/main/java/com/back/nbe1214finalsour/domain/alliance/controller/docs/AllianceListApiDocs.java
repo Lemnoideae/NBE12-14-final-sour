@@ -43,7 +43,7 @@ public interface AllianceListApiDocs {
 
     @Operation(
             summary = "연합 소속 학교 조회",
-            description = "연합에 현재 소속된 학교 목록을 조회한다. 로그인이 필요하다.")
+            description = "연합에 현재 소속된 학교 목록을 조회한다. score는 그 학교가 연합에 보탠 점수다. 로그인이 필요하다.")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
                     description = "성공"),
@@ -54,7 +54,7 @@ public interface AllianceListApiDocs {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
                     description = AllianceErrorDocs.NOT_FOUND)
     })
-    ApiResponse<List<School>> schools(
+    ApiResponse<List<Member>> schools(
             @Positive long allianceId
     );
 

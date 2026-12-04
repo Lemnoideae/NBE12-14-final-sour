@@ -55,16 +55,17 @@ public class AllianceListReader {
         return Page.from(rows, size);
     }
 
-    public List<School> schools(long allianceId, OffsetDateTime now) {
+    public List<Member> schools(long allianceId, OffsetDateTime now) {
         return jdbc.query("""
-                SELECT u.id AS school_id, u.name AS school_name, u.logo_url
+                SELECT u.id AS school_id, u.name AS school_name, u.logo_url, au.total_score
                 FROM alliance a JOIN alliance_university au ON au.alliance_id = a.id
                 JOIN university u ON u.id = au.university_id
                 WHERE a.id = :alliance AND a.deleted_at IS NULL AND %s
                   AND au.status = 'ACCEPTED' AND au.deleted_at IS NULL
                 ORDER BY au.id
                 """.formatted(ACTIVE), new MapSqlParameterSource("alliance", allianceId).addValue("now", now),
-                (rs, _) -> school(rs));
+                (rs, _) -> new Member(rs.getLong("school_id"), rs.getString("school_name"), rs.getString("logo_url"),
+                        rs.getLong("total_score")));
     }
 
     public boolean canRead(long allianceId, @Nullable Long school, OffsetDateTime now, boolean historical) {

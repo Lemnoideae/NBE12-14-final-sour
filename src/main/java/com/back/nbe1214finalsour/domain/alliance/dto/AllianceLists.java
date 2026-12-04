@@ -32,6 +32,8 @@ public final class AllianceLists {
     public record Name(long id, String name) {}
     public record Summary(long id, String name, AllianceStatus status, OffsetDateTime expiredAt, int memberCount) implements Row {}
     public record School(long id, String name, @Nullable String logoUrl) {}
+    /** 소속 학교: score는 이 학교가 연합에 보탠 점수(alliance_university.total_score)다. */
+    public record Member(long id, String name, @Nullable String logoUrl, long score) {}
     public record Application(long id, Name alliance, School university, AllianceUniversityStatus status,
                               OffsetDateTime createdAt) implements Row {}
     public record Invitation(long id, Name alliance, School university, AllianceUniversityStatus status,

@@ -39,7 +39,7 @@ public class AllianceListService {
         return reader.directory(school, scope, status, recruiting, OffsetDateTime.now(clock), cursor, size);
     }
 
-    public List<School> schools(long allianceId) {
+    public List<Member> schools(long allianceId) {
         alliances.getAlliance(allianceId);
         return reader.schools(allianceId, OffsetDateTime.now(clock));
     }

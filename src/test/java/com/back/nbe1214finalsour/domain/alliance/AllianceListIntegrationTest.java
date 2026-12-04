@@ -72,7 +72,8 @@ class AllianceListIntegrationTest {
         read(viewer, "?cursor=0").andExpect(status().isBadRequest());
         read(viewer, "?status=UNKNOWN").andExpect(status().isBadRequest());
         read(viewer, "/" + newest + "/universities").andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(1)).andExpect(jsonPath("$.data[0].name").isString());
+                .andExpect(jsonPath("$.data.length()").value(1)).andExpect(jsonPath("$.data[0].name").isString())
+                .andExpect(jsonPath("$.data[0].score").value(0));
         read(viewer, "/" + expired + "/universities").andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
         read(viewer, "/me").andExpect(status().isOk());
     }
