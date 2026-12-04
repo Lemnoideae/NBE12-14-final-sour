@@ -53,7 +53,7 @@ def verify(page, url, desktop, screenshot):
             return
         data = {'/auth/reissue': {'accessToken': 'test', 'expiresInSeconds': 3600}, '/users/me': PROFILE,
                 '/alliances/me': ALLIANCE if membership == 'joined' else None, '/alliances/25': ALLIANCE,
-                '/alliances/25/universities': [], '/alliances': {'items': [], 'nextCursor': None},
+                '/alliances/25/universities': [], '/alliances': {'items': [{**ALLIANCE, 'memberCount': 1}], 'nextCursor': None},
                 '/map/universities': [], '/clickers': [], '/items/me/active': None,
                 '/rankings/universities': {'items': [], 'myUniversity': None, 'hasNext': False, 'page': 0,
                                            'size': 20, 'totalCount': 0}}
@@ -163,24 +163,23 @@ def verify(page, url, desktop, screenshot):
 
     if not desktop:
         expect(chat).to_be_hidden()
-        activate(destination.get_by_role('button', name='뒤로가기'))
+        activate(page.get_by_role('navigation', name='주요 메뉴').get_by_role('button', name='캠퍼스', exact=True))
         chat = open_chat()
         switch(chat, union, '연합 채팅')
     activate(chat.get_by_role('button', name=SEARCH, exact=True))
     expect(destination.get_by_role('heading', name='연합 찾기', exact=True)).to_be_focused()
-    activate(destination.get_by_role('button', name='번호로 찾기', exact=True))
-    destination.get_by_role('textbox', name='연합 ID', exact=True).fill('25')
-    activate(destination.get_by_role('button', name='찾기', exact=True))
+    destination.get_by_role('searchbox', name='연합 검색', exact=True).fill('25')
+    activate(destination.get_by_role('button', name='테스트 연합 상세 보기', exact=True))
     expect(destination.get_by_role('button', name='이 연합에 가입 신청')).to_be_visible()
     if desktop:
         activate(chat.get_by_role('button', name=CREATE, exact=True))
         expect(form).to_be_focused()
         expect(name).to_have_value('작성 중인 연합 이름')
         activate(destination.get_by_role('tab', name='연합 찾기', exact=True))
-        expect(destination.get_by_role('textbox', name='연합 ID', exact=True)).to_have_value('25')
+        expect(destination.get_by_role('searchbox', name='연합 검색', exact=True)).to_have_value('25')
     else:
         expect(chat).to_be_hidden()
-        activate(destination.get_by_role('button', name='뒤로가기'))
+        activate(page.get_by_role('navigation', name='주요 메뉴').get_by_role('button', name='캠퍼스', exact=True))
         chat = open_chat()
         activate(chat.get_by_role('button', name='채팅창 닫기'))
         expect(chat).to_be_hidden()

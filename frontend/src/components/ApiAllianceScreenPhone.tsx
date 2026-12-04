@@ -1,27 +1,26 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type SubmitEvent } from 'react';
-import { ChevronLeft, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { useAuthSession } from '../api/ApiProvider';
 import {
   ALLIANCE_DURATION_PRESETS, ALLIANCE_ERROR_CODES, ALLIANCE_INVITATIONS_ENABLED, ALLIANCE_LIMITS, ALLIANCE_MAX_SCHOOLS, ALLIANCE_STATUS_LABEL,
-  createMatchMemory, createSentApplicationMemory, MATCH_DURATION_PRESETS, MATCH_ERROR_CODES, MATCH_LIMITS, MATCH_STATUS_LABEL,
-  parseAllianceId, parseApplicationId, parseMatchId, useAllianceDetail, useAllianceMatch, useApplyToAlliance, useCreateAlliance,
+  createMatchMemory, MATCH_DURATION_PRESETS, MATCH_ERROR_CODES, MATCH_LIMITS, MATCH_STATUS_LABEL,
+  useAllianceDetail, useAllianceMatch, useApplyToAlliance, useCreateAlliance,
   useDecideApplication, useDecideMatch, useMyAlliance, useRequestMatch, useUniversityName, validateAllianceName, type Alliance,
-  type AllianceApplication, type AllianceCreateRequest, type AllianceMatch, type ApplicationDecision, type MatchDecision, type MatchMemory, type SentApplication, type SentApplicationMemory,
+  type AllianceCreateRequest, type AllianceMatch, type ApplicationDecision, type MatchDecision, type MatchMemory,
 } from '../api/alliances';
 import { errorMessage, fieldErrorMap, isApiError } from '../api/errors';
-import { useFilteredAllianceMatches } from '../api/allianceLists';
+import { useAllianceSchools, useFilteredAllianceMatches, type AllianceSummary } from '../api/allianceLists';
 import { matchContributionView, matchScoreView } from '../utils/matchScoreView';
 import { useMyInfo } from '../api/users';
 import { kstDateTimeInput, validateMatchSchedule } from '../api/matchSchedule';
 import { soundManager } from '../utils/sound';
 import { BottomNavFooter, type NavTab } from './BottomNav';
 import { DurationPicker, formatDurationHours } from './DurationPicker';
-import { AllianceApplicationList, AllianceDirectory, AllianceHistory, AllianceMatchList, AllianceSchoolList } from './AllianceListPanels';
+import { AllianceApplicationList, AllianceDirectory, AllianceHistory, AllianceMatchList, AllianceMemberList, AllianceSchoolList, SEARCH_INPUT } from './AllianceListPanels';
 import { AllianceConfirmation } from './AllianceConfirmation';
 import { AllianceInvitationPanel } from './AllianceInvitationPanel';
 import { GamePanelTabs } from './GamePanelTabs';
 import { LoadNotice } from './LoadNotice';
-import { LookupToggle } from './LookupToggle';
 import { MatchScoreLine, matchScoreLabel } from './MatchScoreLine';
 import { PhoneShell } from './PhoneShell';
 
@@ -33,7 +32,6 @@ const BUTTON = 'pixel-plaque plaque-wood min-h-11 min-w-11 px-3 py-2 text-xs fon
 const BOX = 'rpg-box p-3 bg-[#fdf5df] border-2 border-[#261608] shadow-[2px_2px_0px_#261608] flex flex-col gap-2';
 const INPUT = 'w-full min-h-12 border-2 border-[#261608] bg-white px-2 py-2 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#261608] disabled:bg-stone-100';
 const dateFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' });
-const defaultApplications = createSentApplicationMemory();
 const defaultMatches = createMatchMemory();
 const ERROR_TEXT = 'text-[#7f1d1d]';
 const ALLIANCE_TABS = [
@@ -60,7 +58,6 @@ export function timeLeft(iso: string, now: number): string | null {
   return `${Math.floor(minutes / 60)}시간 ${minutes % 60}분`;
 }
 
-const kst = (iso: string) => `${dateFormat.format(new Date(iso))} (KST)`;
 
 export type AllianceEntry = 'create' | 'search' | 'matches';
 export interface AllianceNavigation {
@@ -71,20 +68,21 @@ export interface AllianceNavigation {
 interface ApiAllianceScreenPhoneProps {
   embedded?: boolean;
   navigation?: AllianceNavigation;
+  /** Opens the map with this school selected (가입 신청 → applicant school name) */
+  onShowSchoolOnMap?: (schoolId: number) => void;
   onBack: () => void;
   onGoToLogin: () => void;
   onNavigateTab?: (tab: NavTab) => void;
   /** Enable only when the invitations API has been deployed. */
   invitationsEnabled?: boolean;
   /** Tests pass their own storage and clock. */
-  applications?: SentApplicationMemory;
   matches?: MatchMemory;
   now?: () => number;
 }
 
 export function ApiAllianceScreenPhone({
-  embedded = false, onBack, onGoToLogin, onNavigateTab, applications = defaultApplications, matches = defaultMatches, now = Date.now,
-  invitationsEnabled = ALLIANCE_INVITATIONS_ENABLED, navigation,
+  embedded = false, onBack, onGoToLogin, onNavigateTab, matches = defaultMatches, now = Date.now,
+  invitationsEnabled = ALLIANCE_INVITATIONS_ENABLED, navigation, onShowSchoolOnMap,
 }: ApiAllianceScreenPhoneProps) {
   const signedIn = useAuthSession().status === 'signed-in';
   const me = useMyInfo();
@@ -92,14 +90,8 @@ export function ApiAllianceScreenPhone({
     failureDetail={errorMessage(me.error)} onRetry={() => void me.refetch()} onBack={onBack} backLabel="이전 화면으로" variant={embedded ? 'panel' : 'phone'} />;
   return (
     <PhoneShell embedded={embedded}>
-      <header className="bg-[#faecc7] border-b-2 border-[#261608] p-2 flex items-center gap-3 shrink-0 font-pixel text-[#261608]">
-        <button type="button" onClick={() => { soundManager.playTabSound(); onBack(); }} className={BUTTON} aria-label="뒤로가기">
-          <ChevronLeft className="w-4 h-4 inline" aria-hidden="true" /> 뒤로
-        </button>
-        <h1 className="text-sm font-black">연합</h1>
-      </header>
       {signedIn && me.data ? <AllianceHome key={me.data.id} userId={me.data.id} universityName={me.data.university.name}
-        applications={applications} matches={matches} now={now} invitationsEnabled={invitationsEnabled} navigation={navigation} /> : (
+        matches={matches} now={now} invitationsEnabled={invitationsEnabled} navigation={navigation} onShowSchoolOnMap={onShowSchoolOnMap} /> : (
         <div className="flex-1 min-h-0 overflow-y-auto p-3 font-pixel text-[#261608]">
           <div role="status" className={`${BOX} items-center text-center`}>
             <p className="text-sm font-bold">연합을 만들거나 보려면 로그인해 주세요</p>
@@ -130,60 +122,41 @@ function useAllianceEntry(navigation?: AllianceNavigation) {
   return { tab, setTab, overviewHeading, searchHeading, matchesHeading, createForm };
 }
 
-function AllianceHome({ userId, universityName, applications, matches, now, invitationsEnabled, navigation }: {
-  userId: number; universityName: string; applications: SentApplicationMemory; matches: MatchMemory; now: () => number;
-  invitationsEnabled: boolean; navigation?: AllianceNavigation;
+function AllianceHome({ userId, universityName, matches, now, invitationsEnabled, navigation, onShowSchoolOnMap }: {
+  userId: number; universityName: string; matches: MatchMemory; now: () => number;
+  invitationsEnabled: boolean; navigation?: AllianceNavigation; onShowSchoolOnMap?: (schoolId: number) => void;
 }) {
   const membership = useMyAlliance(userId, { now });
   const mine = membership.isSuccess ? membership.data : undefined;
   const refresh = () => void membership.refetch({ cancelRefetch: false });
-  const [sent, setSent] = useState(() => applications.get(userId));
   const [notice, setNotice] = useState<string | null>(null);
   const { tab, setTab, overviewHeading, searchHeading, matchesHeading, createForm } = useAllianceEntry(navigation);
-  const rememberSent = (application: AllianceApplication) => {
-    const next = { applicationId: application.id, allianceId: application.allianceId };
-    applications.set(userId, next);
-    setSent(next);
-  };
-  const joinedId = mine?.id ?? null;
-  useEffect(() => {
-    if (joinedId === null) return;
-    applications.forget(userId);
-    setSent(null);
-  }, [joinedId, applications, userId]);
-  const forgetSent = (message: string | null) => {
-    applications.forget(userId);
-    setSent(null);
-    setNotice(message);
-  };
-  const recheck = <button type="button" className={`${BUTTON} self-start`} disabled={membership.isFetching} onClick={refresh}>우리 연합 다시 확인</button>;
 
   let mineContent: ReactNode;
   if (membership.isPending) {
-    mineContent = <p role="status" className={`${BOX} text-xs`}>우리 연합을 확인하는 중이에요.</p>;
+    mineContent = <p role="status" className="text-xs">우리 연합을 확인하는 중이에요.</p>;
   } else if (membership.isError) {
     mineContent = (
-      <div className={`${BOX} text-xs`}>
+      <div className="flex flex-col gap-1 text-xs">
         <p role="alert" className={ERROR_TEXT}>우리 연합을 확인하지 못했어요. {errorMessage(membership.error)}</p>
-        {recheck}
+        <p>잠시 뒤 자동으로 다시 확인해요.</p>
       </div>
     );
   } else if (mine) {
     mineContent = (
-      <article aria-label={`연합 #${mine.id}`} data-testid="alliance-detail" aria-busy={membership.isFetching} className={`${BOX} text-xs`}>
-        <AllianceFields alliance={mine} now={now} />
-        <AllianceSchoolList userId={userId} allianceId={mine.id} />
-        {recheck}
+      // Not boxed: the tab is about this one alliance. 총점 sits right above the schools that earned it.
+      <article aria-label={`연합 #${mine.id}`} data-testid="alliance-detail" aria-busy={membership.isFetching} className="flex flex-col gap-2 text-xs">
+        <AllianceFields alliance={mine} now={now} showTotal={false} prominent />
+        <dl className="flex items-baseline justify-between gap-2 border-t-2 border-[#261608] pt-2">
+          <dt className="text-sm font-black">총점</dt><dd className="text-sm font-black">{mine.totalScore.toLocaleString()}점</dd>
+        </dl>
+        <AllianceMemberList userId={userId} allianceId={mine.id} />
       </article>
     );
   } else {
     mineContent = <>
       <p role="status" className="text-xs">우리 학교가 속한 연합이 없어요.</p>
-      {recheck}
-      {sent && <SentApplicationCard userId={userId} sent={sent} now={now}
-        onMissing={() => forgetSent(`가입 신청한 연합 #${sent.allianceId}을(를) 찾을 수 없어 신청 기억을 지웠어요.`)}
-        onForget={() => forgetSent(null)} />}
-      <CreateAllianceForm formRef={createForm} userId={userId} universityName={universityName} onCreated={() => forgetSent('연합을 만들었어요.')}
+      <CreateAllianceForm formRef={createForm} userId={userId} universityName={universityName} onCreated={() => setNotice('연합을 만들었어요.')}
         onCheckMembership={refresh} />
     </>;
   }
@@ -193,20 +166,20 @@ function AllianceHome({ userId, universityName, applications, matches, now, invi
     switch (panel) {
       case 'overview': return <>
         <h2 ref={overviewHeading} tabIndex={-1} className="text-sm font-black">우리 연합</h2>
-        {notice && <p role="status" className={`${BOX} text-xs`}>{notice}</p>}
+        {notice && <p role="status" className="text-xs font-bold">{notice}</p>}
         {mineContent}
         {invitationsEnabled && <AllianceInvitationPanel userId={userId} allianceId={mine?.id} visible={visible} />}
       </>;
       case 'applications': return <>
         <h2 className="text-sm font-black">가입 신청</h2>
-        {mine && <ApplicationDecisionForm key={mine.id} userId={userId} allianceId={mine.id} visible={visible} />}
+        {mine && <ApplicationDecisionForm key={mine.id} userId={userId} allianceId={mine.id} visible={visible} onShowSchool={onShowSchoolOnMap} />}
         <AllianceApplicationList userId={userId} visible={visible} />
       </>;
       case 'matches': return mine
         ? <AllianceMatches key={mine.id} userId={userId} alliance={mine} visible={visible} memory={matches} now={now} headingRef={matchesHeading} />
         : <><MatchMembershipNotice unjoined={mine === null} openAndFocus={openAndFocus} headingRef={matchesHeading} />
           {mine === null && <MatchHistory userId={userId} visible={visible} now={now} />}</>;
-      case 'search': return <AllianceSearch headingRef={searchHeading} userId={userId} now={now} mine={mine} onSent={rememberSent} />;
+      case 'search': return <AllianceSearch headingRef={searchHeading} userId={userId} now={now} mine={mine} />;
     }
   };
 
@@ -236,23 +209,8 @@ function SchoolName({ universityId, viewerId }: { universityId: number; viewerId
   return <>{name.data ?? `학교 #${universityId}`}</>;
 }
 
-function SentApplicationCard({ userId, sent, now, onMissing, onForget }: {
-  userId: number; sent: SentApplication; now: () => number; onMissing: () => void; onForget: () => void;
-}) {
-  return (
-    <section aria-label="보낸 가입 신청" data-testid="sent-application" className={`${BOX} text-xs`}>
-      <h3 className="text-sm font-black">보낸 가입 신청 #{sent.applicationId}</h3>
-      <p>
-        연합 #{sent.allianceId}에 가입을 신청했어요. ‘가입 신청’ 탭에서 현재 상태를 확인할 수 있어요.
-        승인되면 ‘우리 연합’에 자동으로 표시돼요.
-      </p>
-      <AllianceDetail userId={userId} allianceId={sent.allianceId} now={now} onMissing={onMissing}
-        actions={<button type="button" className={BUTTON} onClick={onForget}>신청 기억 지우기</button>} />
-    </section>
-  );
-}
 
-function ApplyButton({ userId, allianceId, onSent }: { userId: number; allianceId: number; onSent: (application: AllianceApplication) => void }) {
+function ApplyButton({ userId, allianceId }: { userId: number; allianceId: number }) {
   const apply = useApplyToAlliance(userId);
   const code = isApiError(apply.error) ? apply.error.code : null;
   const answered = isApiError(apply.error) && apply.error.kind === 'http';
@@ -265,7 +223,7 @@ function ApplyButton({ userId, allianceId, onSent }: { userId: number; allianceI
     : `가입 신청을 보내지 못했어요. ${errorMessage(apply.error)}${answered ? '' : ' 응답을 받지 못했다면 신청이 이미 접수됐을 수 있어요. 다시 누르면 "이미 처리를 기다리는 신청"으로 알려 줘요.'}`;
   return <>
     <button type="button" className={`${BUTTON} plaque-yellow`} disabled={apply.isPending}
-      onClick={() => apply.mutate(allianceId, { onSuccess: onSent })}>
+      onClick={() => apply.mutate(allianceId)}>
       {apply.isPending ? '신청하는 중…' : '이 연합에 가입 신청'}
     </button>
     {apply.data && <p role="status" className="basis-full font-bold">가입 신청 #{apply.data.id}을(를) 보냈어요.</p>}
@@ -273,11 +231,9 @@ function ApplyButton({ userId, allianceId, onSent }: { userId: number; allianceI
   </>;
 }
 
-function ApplicationDecisionForm({ userId, allianceId, visible }: { userId: number; allianceId: number; visible: boolean }) {
-  const id = useId();
-  const [input, setInput] = useState('');
-  const [lookupOpen, setLookupOpen] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+function ApplicationDecisionForm({ userId, allianceId, visible, onShowSchool }: {
+  userId: number; allianceId: number; visible: boolean; onShowSchool?: (schoolId: number) => void;
+}) {
   const [confirming, setConfirming] = useState<{ applicationId: number; decision: ApplicationDecision; universityName?: string } | null>(null);
   const decide = useDecideApplication(userId);
   const done = decide.data;
@@ -294,38 +250,17 @@ function ApplicationDecisionForm({ userId, allianceId, visible }: { userId: numb
     : code === ALLIANCE_ERROR_CODES.notActiveUser ? '활동 중인 회원만 가입 신청을 처리할 수 있어요.'
     : `가입 신청을 처리하지 못했어요. ${errorMessage(decide.error)}${answered ? '' : ' 응답을 받지 못했다면 이미 처리됐을 수 있어요. 다시 누르면 "이미 처리됨"으로 알려 줘요.'}`;
 
-  const ask = (decision: ApplicationDecision) => {
-    if (decide.isPending || confirming) return;
-    const parsed = parseApplicationId(input);
-    if ('problem' in parsed) { setProblem(parsed.problem); return; }
-    setProblem(null);
-    setConfirming({ applicationId: parsed.applicationId, decision });
-  };
   const confirm = () => {
     if (!confirming) return;
-    decide.mutate({ applicationId: confirming.applicationId, decision: confirming.decision }, { onSuccess: () => setInput('') });
+    decide.mutate({ applicationId: confirming.applicationId, decision: confirming.decision });
     setConfirming(null);
   };
 
   return (
-    <form noValidate onSubmit={(event) => { event.preventDefault(); ask('approve'); }} aria-label="가입 신청 처리" className={`${BOX} text-xs`}>
-      <h3 className="text-sm font-black">가입 신청 처리</h3>
-      <AllianceApplicationList userId={userId} allianceId={allianceId} visible={visible} busy={decide.isPending}
-        onDecide={(applicationId, decision, universityName) => { setProblem(null); setConfirming({ applicationId, decision, universityName }); }} />
-      <LookupToggle open={lookupOpen} controls={`${id}-lookup`} onToggle={() => setLookupOpen((open) => !open)} />
-      <div id={`${id}-lookup`} hidden={!lookupOpen} className={lookupOpen ? 'flex flex-col gap-2' : undefined}>
-        <label htmlFor={`${id}-id`} className="font-bold">신청 번호</label>
-        <input id={`${id}-id`} inputMode="numeric" autoComplete="off" value={input} disabled={decide.isPending} aria-invalid={problem !== null}
-          aria-describedby={problem ? `${id}-problem` : undefined}
-          onChange={(event) => { setInput(event.target.value); setProblem(null); setConfirming(null); }} className={INPUT} />
-        {problem && <p id={`${id}-problem`} role="alert" className={ERROR_TEXT}>{problem}</p>}
-        <div className="flex flex-wrap gap-2">
-          <button type="submit" className={`${BUTTON} plaque-yellow`} disabled={decide.isPending}>{decide.isPending && asked?.decision === 'approve' ? '승인하는 중…' : '승인'}</button>
-          <button type="button" className={BUTTON} disabled={decide.isPending} onClick={() => ask('reject')}>
-            {decide.isPending && asked?.decision === 'reject' ? '거절하는 중…' : '거절'}
-          </button>
-        </div>
-      </div>
+    // No box of its own: the 받은 가입 신청 list is already a box, with its search field under the heading.
+    <form noValidate onSubmit={(event) => event.preventDefault()} aria-label="가입 신청 처리" className="flex flex-col gap-2 text-xs">
+      <AllianceApplicationList userId={userId} allianceId={allianceId} visible={visible} busy={decide.isPending} onShowSchool={onShowSchool}
+        onDecide={(applicationId, decision, universityName) => { if (!decide.isPending) setConfirming({ applicationId, decision, universityName }); }} />
       {confirming && <AllianceConfirmation label={confirming.decision === 'approve' ? '가입 승인' : '가입 거절'}
         onCancel={() => setConfirming(null)} onConfirm={confirm}>
         <p>가입 신청 #{confirming.applicationId}{confirming.universityName && ` · ${confirming.universityName}`}</p>
@@ -357,7 +292,8 @@ function MatchHistory({ userId, visible, now }: { userId: number; visible: boole
   return <><h3 className="text-sm font-black">이전 연합 대결 이력</h3>
     <AllianceHistory userId={userId} visible={visible} detail={(alliance, matchId, close) =>
       <MatchCard key={matchId} userId={userId} alliance={alliance} matchId={matchId} visible={visible}
-        now={now} history onMissing={close} onForget={close} />} /></>;
+        now={now} history onMissing={close} bare />}
+      detailAside={(matchId) => <MatchStatusFor userId={userId} matchId={matchId} visible={visible} />} /></>;
 }
 
 function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }: {
@@ -365,12 +301,11 @@ function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }:
 }) {
   const [panel, setPanel] = useState<MatchPanel>('live');
   const [liveId, setLiveId] = useState(() => memory.get(userId));
+  // The request whose 상세 보기 popover is open
   const [requestId, setRequestId] = useState<number | null>(null);
   const [liveNotice, setLiveNotice] = useState<string | null>(null);
-  const [requestNotice, setRequestNotice] = useState<string | null>(null);
   const [canceledVisited, setCanceledVisited] = useState(false);
   const [canceledOpen, setCanceledOpen] = useState(false);
-  const [lookupOpen, setLookupOpen] = useState(false);
   const disclosureId = useId();
   const chosen = useRef(false);
   const initialized = useRef(false);
@@ -378,6 +313,9 @@ function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }:
   const scheduled = useFilteredAllianceMatches(userId, alliance.id, { status: 'SCHEDULED' }, visible);
   const incoming = useFilteredAllianceMatches(userId, alliance.id, { status: 'REQUESTED', direction: 'INCOMING' }, visible);
   const activeRow = active.data?.pages[0]?.items[0];
+  const activeIds = active.data?.pages.flatMap((page) => page.items.map((item) => item.id)) ?? [];
+  // A match that just started can briefly be in both lists; draw it once, as in progress
+  const scheduledIds = (scheduled.data?.pages.flatMap((page) => page.items.map((item) => item.id)) ?? []).filter((id) => !activeIds.includes(id));
   const scheduledRow = scheduled.data?.pages[0]?.items[0];
   const incomingPage = incoming.data?.pages[0];
   const detail = useAllianceMatch(userId, activeRow?.id ?? 0, visible, visible && !!activeRow);
@@ -391,12 +329,16 @@ function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }:
   const choose = (next: MatchPanel) => { chosen.current = true; setPanel(next); };
   const showLive = (id: number) => { memory.set(userId, id); setLiveId(id); choose('live'); };
   const forgetLive = (message: string | null) => { memory.forget(userId); setLiveId(null); setLiveNotice(message); };
+  const requestStatus = (matchId: number) => <MatchStatusFor userId={userId} matchId={matchId} visible={visible} />;
+  const requestCard = (matchId: number) => <MatchCard userId={userId} matchId={matchId} alliance={alliance} visible={visible} now={now}
+    onMissing={() => setRequestId(null)} bare />;
   const first = activeRow && detail.data;
   const score = first ? matchScoreView(first, alliance.id, now()) : null;
   const contributions = first ? matchContributionView(first, alliance.id) : null;
   return <section aria-labelledby="alliance-matches" className="flex flex-col gap-2">
     <h2 id="alliance-matches" ref={headingRef} tabIndex={-1} className="text-sm font-black">연합 대결</h2>
-    <section aria-label="대결 현황" className={`${BOX} text-xs`}>
+    {/* Nothing in progress, scheduled or waiting: no summary at all (진행·예정 below already says so) */}
+    {(failed || loading || (score && activeRow) || scheduledRow || !!incomingPage?.items.length) && <section aria-label="대결 현황" className={`${BOX} text-xs`}>
       {failed ? <><p role="alert">현황을 불러오지 못했어요.</p><button type="button" className={BUTTON} onClick={() => {
         void active.refetch(); void scheduled.refetch(); void incoming.refetch(); if (activeRow) void detail.refetch();
       }}>다시 시도</button></> : loading ? <p role="status">확인 중</p> : score && activeRow ? <>
@@ -412,35 +354,37 @@ function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }:
         {scheduledRow.opponent.name} 대결 시작까지 {scheduledRow.scheduledStartAt ? timeLeft(scheduledRow.scheduledStartAt, now()) ?? '확인 중' : '확인 중'}</button>
         : incomingPage?.items.length ? <button type="button" className="text-left font-bold" onClick={() => choose('requests')}>
           수락 대기 {incomingPage.items.length}건{incomingPage.nextCursor ? ' 이상' : ''}</button>
-          : <><p>진행 중인 대결이 없어요</p><button type="button" className={`${BUTTON} self-start`} onClick={() => choose('new')}>새 대결 신청</button></>}
-    </section>
+          : null}
+    </section>}
     <GamePanelTabs label="대결 메뉴" compact tabs={MATCH_PANELS} selected={panel} onSelect={choose}>
       {(tab) => <div className="flex flex-col gap-2">{tab === 'live' ? <>
         {liveNotice && <p role="status" className={`${BOX} text-xs`}>{liveNotice}</p>}
         {active.data && scheduled.data && !active.data.pages[0]?.items.length && !scheduled.data.pages[0]?.items.length && <p className="text-xs">진행 중이거나 예정된 대결이 없어요</p>}
-        {(!active.isSuccess || active.data.pages.some((page) => page.items.length > 0)) && <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'IN_PROGRESS' }} title="진행 중 대결" selected={liveId} onSelect={showLive} />}
-        {(!scheduled.isSuccess || scheduled.data.pages.some((page) => page.items.length > 0)) && <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'SCHEDULED' }} title="예정된 대결" selected={liveId} onSelect={showLive} />}
-        {liveId !== null && <MatchCard key={liveId} userId={userId} matchId={liveId} alliance={alliance} visible={visible} now={now}
+        {/* 진행 중·예정된 대결: the detail itself, no 상세 보기 step (the lists refetch, so a finished one simply drops out) */}
+        {activeIds.length > 0 && <section aria-label="진행 중 대결" className="flex flex-col gap-2">
+          <h3 className="text-sm font-black">진행 중 대결</h3>
+          {activeIds.map((id) => <MatchCard key={id} userId={userId} matchId={id} alliance={alliance} visible={visible} now={now} onMissing={() => {}} />)}
+        </section>}
+        {scheduledIds.length > 0 && <section aria-label="예정된 대결" className="flex flex-col gap-2">
+          <h3 className="text-sm font-black">예정된 대결</h3>
+          {scheduledIds.map((id) => <MatchCard key={id} userId={userId} matchId={id} alliance={alliance} visible={visible} now={now} onMissing={() => {}} />)}
+        </section>}
+        {liveId !== null && !activeIds.includes(liveId) && !scheduledIds.includes(liveId) && <MatchCard key={liveId} userId={userId} matchId={liveId} alliance={alliance} visible={visible} now={now}
           onMissing={() => forgetLive(`기억해 둔 대결 #${liveId}을(를) 찾을 수 없어 지웠어요.`)} onForget={() => forgetLive(null)} />}
       </> : tab === 'requests' ? <>
-        {requestNotice && <p role="status" className={`${BOX} text-xs`}>{requestNotice}</p>}
-        <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'REQUESTED', direction: 'INCOMING' }} title="받은 대결 신청" selected={requestId} onSelect={setRequestId} />
-        <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'REQUESTED', direction: 'OUTGOING' }} title="보낸 대결 신청" selected={requestId} onSelect={setRequestId} />
-        {requestId !== null && <MatchCard key={requestId} userId={userId} matchId={requestId} alliance={alliance} visible={visible} now={now}
-          onMissing={() => setRequestId(null)} onForget={() => setRequestId(null)} />}
+        <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'REQUESTED', direction: 'INCOMING' }} title="받은 대결 신청" selected={requestId} onSelect={setRequestId} cards step={4} detail={requestCard} detailAside={requestStatus} onClose={() => setRequestId(null)} />
+        <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'REQUESTED', direction: 'OUTGOING' }} title="보낸 대결 신청" selected={requestId} onSelect={setRequestId} cards step={4} detail={requestCard} detailAside={requestStatus} onClose={() => setRequestId(null)} />
         <div className="mb-2 flex flex-wrap gap-x-2 gap-y-4">
           <button type="button" className={BUTTON} aria-expanded={canceledOpen} aria-controls={`${disclosureId}-canceled`}
             onClick={() => { setCanceledVisited(true); setCanceledOpen((open) => !open); }}>
             <span aria-hidden="true">{canceledOpen ? '▾' : '▸'} </span>끝난 신청(취소·거절·만료)
           </button>
-          <LookupToggle open={lookupOpen} controls={`${disclosureId}-lookup`} onToggle={() => setLookupOpen((open) => !open)} />
         </div>
         <div id={`${disclosureId}-canceled`} hidden={!canceledOpen}>
-          {canceledVisited && <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'CANCELED' }} title="끝난 신청" selected={requestId} onSelect={setRequestId} />}
+          {canceledVisited && <AllianceMatchList userId={userId} allianceId={alliance.id} visible={visible} filters={{ status: 'CANCELED' }} title="끝난 신청" selected={requestId} onSelect={setRequestId} cards step={4} detail={requestCard} detailAside={requestStatus} onClose={() => setRequestId(null)} />}
         </div>
-        <div id={`${disclosureId}-lookup`} hidden={!lookupOpen}><MatchLookup onLookup={setRequestId} /></div>
       </> : tab === 'new' ? <MatchRequestForm userId={userId} allianceId={alliance.id} expiredAt={alliance.expiredAt}
-        onRequested={(match) => { setRequestId(match.id); setRequestNotice(`대결 신청 #${match.id}을(를) 보냈어요.`); choose('requests'); }} now={now} />
+        onRequested={() => choose('requests')} now={now} />
         : <MatchHistory userId={userId} visible={visible} now={now} />}</div>}
     </GamePanelTabs>
   </section>;
@@ -476,10 +420,9 @@ function MatchRequestForm({ userId, allianceId, expiredAt, onRequested, now }: {
   userId: number; allianceId: number; expiredAt: string; onRequested: (match: AllianceMatch) => void; now: () => number;
 }) {
   const id = useId();
-  const [opponent, setOpponent] = useState('');
-  const [opponentName, setOpponentName] = useState<string | null>(null);
-  const [lookupOpen, setLookupOpen] = useState(false);
-  const [focusOpponent, setFocusOpponent] = useState(false);
+  // The picked card; the ID field below only narrows the cards down
+  const [opponent, setOpponent] = useState<AllianceSummary | null>(null);
+  const [search, setSearch] = useState('');
   const [hours, setHours] = useState<number>(MATCH_LIMITS.defaultHours);
   const [mode, setMode] = useState<'immediate' | 'scheduled'>('immediate');
   const [startInput, setStartInput] = useState('');
@@ -492,17 +435,12 @@ function MatchRequestForm({ userId, allianceId, expiredAt, onRequested, now }: {
     (request.error.code === MATCH_ERROR_CODES.invalidSchedule || Boolean(fieldErrorMap(request.error).scheduledStartAt));
   // Focus only after React has re-enabled the input following the failed request.
   useEffect(() => { if (serverScheduleError) scheduleRef.current?.focus(); }, [serverScheduleError]);
-  useEffect(() => {
-    if (focusOpponent && lookupOpen) { opponentRef.current?.focus(); setFocusOpponent(false); }
-  }, [focusOpponent, lookupOpen]);
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (request.isPending) return;
-    const parsed = parseAllianceId(opponent);
-    if ('problem' in parsed || parsed.allianceId === allianceId) {
-      setProblem('problem' in parsed ? parsed.problem.replace('연합 ID', '상대 연합 ID') : '우리 연합과는 대결할 수 없어요.');
-      setLookupOpen(true);
-      setFocusOpponent(true);
+    if (!opponent) {
+      setProblem('상대 연합 카드에서 선택을 눌러 주세요.');
+      opponentRef.current?.focus();
       return;
     }
     setProblem(null);
@@ -510,106 +448,96 @@ function MatchRequestForm({ userId, allianceId, expiredAt, onRequested, now }: {
       ? validateMatchSchedule(startInput, now(), hours, expiredAt) : {};
     if ('problem' in schedule) { setScheduleProblem(schedule.problem); scheduleRef.current?.focus(); return; }
     setScheduleProblem(null);
-    request.mutate({ opponentAllianceId: parsed.allianceId, durationHours: hours, ...schedule }, {
-      onSuccess: (match) => { setOpponent(''); setOpponentName(null); setStartInput(''); onRequested(match); },
+    request.mutate({ opponentAllianceId: opponent.id, durationHours: hours, ...schedule }, {
+      onSuccess: (match) => { setOpponent(null); setSearch(''); setStartInput(''); onRequested(match); },
     });
   };
   return (
-    <form noValidate onSubmit={submit} aria-label="대결 신청" className={`${BOX} text-xs`}>
+    <form noValidate onSubmit={submit} aria-label="대결 신청" className="flex flex-col gap-2 text-xs">
       <h3 className="text-sm font-black">대결 신청</h3>
       <p>
         두 연합 모두 학교 {ALLIANCE_MAX_SCHOOLS}곳이 차 있어야 해요. 두 연합 중 먼저 만료되는 연합이 끝나기 전에 대결이 끝나야 해요.
       </p>
       <AllianceDirectory userId={userId} mode="opponents" ownId={allianceId} disabled={request.isPending}
-        onSelect={(item) => { setOpponent(String(item.id)); setOpponentName(item.name); setProblem(null); request.reset(); }} />
-      <p aria-live="polite">{(() => {
-        const parsed = parseAllianceId(opponent);
-        return 'problem' in parsed ? '아직 고른 상대 연합이 없어요.'
-          : opponentName ? `선택한 상대 연합: ${opponentName} #${parsed.allianceId}`
-            : `선택한 상대 연합: #${parsed.allianceId} (번호로 입력)`;
-      })()}</p>
-      <div className="pb-1"><LookupToggle open={lookupOpen} controls={`${id}-lookup`} onToggle={() => setLookupOpen((open) => !open)} /></div>
-      <div id={`${id}-lookup`} hidden={!lookupOpen} className={lookupOpen ? 'flex flex-col gap-2' : undefined}>
-        <label htmlFor={`${id}-opponent`} className="font-bold">상대 연합 ID</label>
-        <input ref={opponentRef} id={`${id}-opponent`} name="opponentAllianceId" inputMode="numeric" autoComplete="off" value={opponent} disabled={request.isPending}
-          aria-invalid={problem !== null} aria-describedby={problem ? `${id}-problem` : undefined}
-          onChange={(event) => { setOpponent(event.target.value); setOpponentName(null); setProblem(null); }} className={INPUT} />
-        {problem && <p id={`${id}-problem`} role="alert" className={ERROR_TEXT}>{problem}</p>}
-      </div>
+        selectedId={opponent?.id ?? null} search={search}
+        onSelect={(item) => { setOpponent((picked) => picked?.id === item.id ? null : item); setProblem(null); request.reset(); }}
+        detail={(item) => <AllianceDetail userId={userId} allianceId={item.id} now={now} preview />}
+        header={<div className="flex flex-col gap-1">
+          <label htmlFor={`${id}-opponent`} className="sr-only">상대 연합 검색</label>
+          <input type="search" placeholder="연합 ID · 연합 · 학교" ref={opponentRef} id={`${id}-opponent`} autoComplete="off" value={search} disabled={request.isPending}
+            aria-invalid={problem !== null} aria-describedby={problem ? `${id}-problem` : undefined}
+            onChange={(event) => setSearch(event.target.value)} className={`${SEARCH_INPUT} disabled:bg-stone-100`} />
+          {problem && <p id={`${id}-problem`} role="alert" className={ERROR_TEXT}>{problem}</p>}
+        </div>} />
       <fieldset disabled={request.isPending} className="contents">
         <DurationPicker label="대결 시간" value={hours} min={MATCH_LIMITS.minHours} max={MATCH_LIMITS.maxHours}
           presets={MATCH_DURATION_PRESETS} onChange={(value) => { setHours(value); setScheduleProblem(null); request.reset(); }} />
       </fieldset>
-      <fieldset disabled={request.isPending} className="flex flex-col gap-2">
-        <legend className="font-bold">시작 방식</legend>
-        {(['immediate', 'scheduled'] as const).map((value) => (
-          <div key={value} className="flex items-center gap-2 min-h-12">
-            <input id={`${id}-mode-${value}`} name={`${id}-start-mode`} type="radio" value={value} checked={mode === value}
-              onChange={() => { setMode(value); setScheduleProblem(null); request.reset(); }} />
-            <label htmlFor={`${id}-mode-${value}`} className="flex items-center min-h-12 cursor-pointer">
-              {value === 'immediate' ? '수락하면 즉시 시작' : '시작 시각 예약'}
+      {/* Same look as the 대결 시간 presets above; still real radios for the keyboard and screen readers */}
+      <fieldset disabled={request.isPending} className="rpg-box p-2.5 bg-[#ffffff] border-2 border-[#261608] disabled:opacity-50">
+        <legend className="float-left mb-2 w-full font-pixel text-xs font-bold text-[#261608]">시작 방식</legend>
+        <div className="grid clear-both grid-cols-2 gap-1.5">
+          {(['immediate', 'scheduled'] as const).map((value) => (
+            <label key={value} className="cursor-pointer">
+              <input name={`${id}-start-mode`} type="radio" value={value} checked={mode === value} className="peer sr-only"
+                onChange={() => { soundManager.playTabSound(); setMode(value); setScheduleProblem(null); request.reset(); }} />
+              <span className="flex h-11 items-center justify-center border-2 border-[#261608]/40 bg-[#ffffff] px-1 text-center font-pixel text-xs font-bold transition-colors hover:bg-[#fffbeb] peer-checked:border-[#261608] peer-checked:bg-[#fef08a] peer-checked:shadow-[2px_2px_0px_#261608] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#261608]">
+                {value === 'immediate' ? '수락하면 즉시 시작' : '시작 시각 예약'}
+              </span>
             </label>
-          </div>
-        ))}
+          ))}
+        </div>
+        {mode === 'scheduled' && <div className="mt-2 flex flex-col gap-2 border-t-2 border-dashed border-[#261608]/40 pt-2">
+          <label htmlFor={`${id}-scheduled`} className="font-bold">예약 시작 시각</label>
+          <input ref={scheduleRef} id={`${id}-scheduled`} name="scheduledStartAt" type="datetime-local" required step="60"
+            value={startInput} min={kstDateTimeInput(Math.floor(now() / 60_000 + 1) * 60_000)}
+            max={kstDateTimeInput(Date.parse(expiredAt) - hours * 60 * 60_000)}
+            disabled={request.isPending} aria-invalid={Boolean(scheduleProblem || serverScheduleError)}
+            aria-describedby={`${id}-schedule-help${scheduleProblem ? ` ${id}-schedule-problem` : ''}${serverScheduleError ? ` ${id}-server-error` : ''}`}
+            onChange={(event) => { setStartInput(event.target.value); setScheduleProblem(null); request.reset(); }} className={INPUT} />
+          <p id={`${id}-schedule-help`}>예약 시작 전에 상대가 수락해야 하며, 수락한 예약은 취소할 수 없어요.</p>
+          {scheduleProblem && <p id={`${id}-schedule-problem`} role="alert" className={ERROR_TEXT}>{scheduleProblem}</p>}
+        </div>}
       </fieldset>
-      {mode === 'scheduled' && <>
-        <label htmlFor={`${id}-scheduled`} className="font-bold">예약 시작 시각 (한국 시각 KST)</label>
-        <input ref={scheduleRef} id={`${id}-scheduled`} name="scheduledStartAt" type="datetime-local" required step="60"
-          value={startInput} min={kstDateTimeInput(Math.floor(now() / 60_000 + 1) * 60_000)}
-          max={kstDateTimeInput(Date.parse(expiredAt) - hours * 60 * 60_000)}
-          disabled={request.isPending} aria-invalid={Boolean(scheduleProblem || serverScheduleError)}
-          aria-describedby={`${id}-schedule-help${scheduleProblem ? ` ${id}-schedule-problem` : ''}${serverScheduleError ? ` ${id}-server-error` : ''}`}
-          onChange={(event) => { setStartInput(event.target.value); setScheduleProblem(null); request.reset(); }} className={INPUT} />
-        <p id={`${id}-schedule-help`}>예약 시작 전에 상대가 수락해야 하며, 수락한 예약은 취소할 수 없어요.</p>
-        {scheduleProblem && <p id={`${id}-schedule-problem`} role="alert" className={ERROR_TEXT}>{scheduleProblem}</p>}
-      </>}
       {request.error && !request.isPending && (
         <p id={`${id}-server-error`} role="alert" data-testid="match-request-error" className={ERROR_TEXT}>{matchErrorText(request.error, '대결을 신청하지 못했어요.', null)}</p>
       )}
-      <button type="submit" className={`${BUTTON} plaque-yellow self-start`} disabled={request.isPending}>
+      <button type="submit" className={`${BUTTON} plaque-yellow self-center`} disabled={request.isPending}>
         {request.isPending ? '신청하는 중…' : '대결 신청하기'}
       </button>
     </form>
   );
 }
 
-function MatchLookup({ onLookup }: { onLookup: (matchId: number) => void }) {
-  const id = useId();
-  const [input, setInput] = useState('');
-  const [problem, setProblem] = useState<string | null>(null);
-  const submit = (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const parsed = parseMatchId(input);
-    if ('problem' in parsed) { setProblem(parsed.problem); return; }
-    setProblem(null);
-    setInput('');
-    onLookup(parsed.matchId);
-  };
-  return (
-    <form noValidate onSubmit={submit} aria-label="대결 번호로 찾기" className={`${BOX} text-xs`}>
-      <label htmlFor={`${id}-id`} className="font-bold">대결 번호로 찾기</label>
-      <p>번호를 알고 있다면 직접 조회할 수도 있어요.</p>
-      <div className="flex items-start gap-2">
-        <input id={`${id}-id`} inputMode="numeric" autoComplete="off" value={input} aria-invalid={problem !== null}
-          aria-describedby={problem ? `${id}-problem` : undefined}
-          onChange={(event) => { setInput(event.target.value); setProblem(null); }} className={`${INPUT} min-w-0 flex-1`} />
-        <button type="submit" className={`${BUTTON} shrink-0`}>찾기</button>
-      </div>
-      {problem && <p id={`${id}-problem`} role="alert" className={ERROR_TEXT}>{problem}</p>}
-    </form>
-  );
-}
-
-function AllianceName({ userId, allianceId, mine }: { userId: number; allianceId: number; mine: Pick<Alliance, 'id' | 'name'> }) {
+/** Colours match the live score line: our alliance blue, the opponent red (the colour says which is ours, so no '(우리)'). `tinted` off (a match we are not in) leaves both plain. */
+function AllianceName({ userId, allianceId, mine, tinted = true }: { userId: number; allianceId: number; mine: Pick<Alliance, 'id' | 'name'>; tinted?: boolean }) {
   const isMine = mine.id === allianceId;
   const detail = useAllianceDetail(userId, isMine ? null : allianceId);
   const name = isMine ? mine.name : detail.data?.name ?? '연합';
-  return <>{name} #{allianceId}{isMine && <strong> (우리)</strong>}</>;
+  return <span data-testid="match-alliance-name" className={tinted ? (isMine ? 'text-[#0369a1]' : 'text-[#b91c1c]') : undefined}>
+    {name} #{allianceId}
+  </span>;
 }
 
-function MatchCard({ userId, matchId, alliance, visible, now, history = false, onMissing, onForget }: {
+function MatchStatusBadge({ status }: { status: AllianceMatch['status'] }) {
+  return <span data-testid="match-status" className="shrink-0 border-2 border-[#261608] px-1.5 py-0.5 text-[11px] font-bold bg-white">
+    {MATCH_STATUS_LABEL[status]}
+  </span>;
+}
+
+/** The status for the popover title row; shares MatchCard's query, so it costs no request of its own */
+function MatchStatusFor({ userId, matchId, visible }: { userId: number; matchId: number; visible: boolean }) {
+  const query = useAllianceMatch(userId, matchId, visible);
+  return query.data ? <MatchStatusBadge status={query.data.status} /> : null;
+}
+
+function MatchCard({ userId, matchId, alliance, visible, now, history = false, onMissing, onForget, bare = false }: {
   userId: number; matchId: number; alliance: Pick<Alliance, 'id' | 'name'>; visible: boolean;
-  now: () => number; history?: boolean; onMissing: () => void; onForget: () => void;
+  now: () => number; history?: boolean; onMissing: () => void;
+  /** Without it (the 신청 현황 popover) the card has no 새로고침 or 이 대결 잊기 row: the popover closes on its own */
+  onForget?: () => void;
+  /** Inside a popover, which is already a box: no frame of its own */
+  bare?: boolean;
 }) {
   const allianceId = alliance.id;
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -621,7 +549,7 @@ function MatchCard({ userId, matchId, alliance, visible, now, history = false, o
   const side = match ? (match.allianceAId === allianceId ? 'A' : match.allianceBId === allianceId ? 'B' : null) : null;
 
   return (
-    <article aria-label={`대결 #${matchId}`} data-testid="match-card" aria-busy={query.isFetching} className={`${BOX} text-xs`}>
+    <article aria-label={`대결 #${matchId}`} data-testid="match-card" aria-busy={query.isFetching} className={bare ? 'flex flex-col gap-2 text-xs' : `${BOX} text-xs`}>
       {query.isPending ? <p role="status">대결 #{matchId} 정보를 불러오는 중…</p>
         : query.isError ? (
           <div role="alert" className="flex flex-col gap-1.5">
@@ -629,26 +557,26 @@ function MatchCard({ userId, matchId, alliance, visible, now, history = false, o
             {!missing && <p>{errorMessage(query.error)}</p>}
           </div>
         ) : match && <>
-          <div className="flex items-start justify-between gap-2">
-            <h3 ref={headingRef} tabIndex={-1} className="text-sm font-black">대결 #{match.id}</h3>
-            <span data-testid="match-status" className="shrink-0 border-2 border-[#261608] px-1.5 py-0.5 text-[11px] font-bold bg-white">
-              {MATCH_STATUS_LABEL[match.status]}
-            </span>
-          </div>
+          {/* In the popover its title row (대결 #N 상세 · status) already says it; the heading stays for screen readers and as a focus target */}
+          {bare ? <h3 ref={headingRef} tabIndex={-1} className="sr-only">대결 #{match.id}</h3>
+            : <div className="flex items-start justify-between gap-2">
+              <h3 ref={headingRef} tabIndex={-1} className="text-sm font-black">대결 #{match.id}</h3>
+              <MatchStatusBadge status={match.status} />
+            </div>}
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-            <dt>신청한 연합</dt><dd><AllianceName userId={userId} allianceId={match.allianceAId} mine={alliance} /></dd>
-            <dt>받은 연합</dt><dd><AllianceName userId={userId} allianceId={match.allianceBId} mine={alliance} /></dd>
+            <dt>신청한 연합</dt><dd><AllianceName userId={userId} allianceId={match.allianceAId} mine={alliance} tinted={side !== null} /></dd>
+            <dt>받은 연합</dt><dd><AllianceName userId={userId} allianceId={match.allianceBId} mine={alliance} tinted={side !== null} /></dd>
             <dt>대결 시간</dt><dd>{formatDurationHours(match.durationHours)}</dd>
             {match.status === 'REQUESTED' && <>
-              <dt>수락 마감</dt><dd>{kst(match.requestExpiredAt)}</dd>
+              <dt>수락 마감</dt><dd>{dateFormat.format(new Date(match.requestExpiredAt))}</dd>
               <dt>남은 시간</dt><dd>{timeLeft(match.requestExpiredAt, now()) ?? '마감 시각이 지났어요'}</dd>
             </>}
-            {match.scheduledStartAt && <><dt>예약 시작</dt><dd>{kst(match.scheduledStartAt)}</dd></>}
+            {match.scheduledStartAt && <><dt>예약 시작</dt><dd>{dateFormat.format(new Date(match.scheduledStartAt))}</dd></>}
             {match.status === 'SCHEDULED' && match.scheduledStartAt && <>
               <dt>시작까지</dt><dd>{timeLeft(match.scheduledStartAt, now()) ?? '시작 시각이 지났어요. 서버 상태를 확인하는 중이에요.'}</dd>
             </>}
-            {match.startedAt && <><dt>시작</dt><dd>{kst(match.startedAt)}</dd></>}
-            {match.endedAt && <><dt>{match.status === 'FINISHED' ? '종료' : '종료 예정'}</dt><dd>{kst(match.endedAt)}</dd></>}
+            {match.startedAt && <><dt>시작</dt><dd>{dateFormat.format(new Date(match.startedAt))}</dd></>}
+            {match.endedAt && <><dt>{match.status === 'FINISHED' ? '종료' : '종료 예정'}</dt><dd>{dateFormat.format(new Date(match.endedAt))}</dd></>}
             {match.status === 'IN_PROGRESS' && match.endedAt && <><dt>남은 시간</dt><dd>{timeLeft(match.endedAt, now()) ?? '곧 정산돼요'}</dd></>}
             {match.status === 'IN_PROGRESS' && <><dt>현재 점수</dt><dd>{match.aScore.toLocaleString()} : {match.bScore.toLocaleString()}</dd></>}
             {match.status === 'FINISHED' && <>
@@ -660,19 +588,19 @@ function MatchCard({ userId, matchId, alliance, visible, now, history = false, o
               </dd>
             </>}
           </dl>
-          {match.status === 'SCHEDULED' && <p>예약을 수락했어요. 시작 여부는 서버가 결정하며 15초마다 다시 확인해요. 수락한 예약은 취소할 수 없어요.</p>}
+          {match.status === 'SCHEDULED' && <p>예약을 수락했어요. 수락한 예약은 취소할 수 없어요.</p>}
           {match.status === 'CANCELED' && <p>신청 취소, 거절, 수락 마감 경과 또는 예약 시작 조건 불충족으로 끝난 대결이에요.</p>}
           {side === null && <p>우리 연합(#{allianceId})의 대결이 아니에요. 보기만 할 수 있어요.</p>}
           {!history && match.status === 'REQUESTED' && side && <MatchActions key={match.id} userId={userId} match={match} side={side} fallbackRef={headingRef} />}
         </>}
-      <div className={`grid ${missing ? 'grid-cols-1' : 'grid-cols-2'} gap-2`}>
+      {onForget && <div className={`grid ${missing ? 'grid-cols-1' : 'grid-cols-2'} gap-2`}>
         {!missing && (
           <button type="button" className={`${BUTTON} flex items-center justify-center gap-1`} disabled={query.isFetching} onClick={() => void query.refetch()}>
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {query.isFetching && !query.isPending ? '새로고침 중…' : '새로고침'}
           </button>
         )}
         <button type="button" className={BUTTON} onClick={onForget}>{history ? '상세 닫기' : '이 대결 잊기'}</button>
-      </div>
+      </div>}
     </article>
   );
 }
@@ -683,7 +611,7 @@ function MatchActions({ userId, match, side, fallbackRef }: { userId: number; ma
   useEffect(() => { if (decide.isPending) fallbackRef.current?.focus(); }, [decide.isPending, fallbackRef]);
   const choices: Array<{ decision: MatchDecision; label: string; question: string }> = side === 'B'
     ? [{ decision: 'accept', label: '수락', question: match.scheduledStartAt
-        ? `대결 #${match.id}을(를) 수락하면 ${kst(match.scheduledStartAt)}에 시작하도록 예약돼요. 수락한 예약은 취소할 수 없어요.`
+        ? `대결 #${match.id}을(를) 수락하면 ${dateFormat.format(new Date(match.scheduledStartAt))}에 시작하도록 예약돼요. 수락한 예약은 취소할 수 없어요.`
         : `대결 #${match.id}을(를) 수락하면 바로 시작돼요.` },
       { decision: 'cancel', label: '거절', question: `대결 #${match.id} 신청을 거절해요.` }]
     : [{ decision: 'cancel', label: '신청 취소', question: `대결 #${match.id} 신청을 취소해요.` }];
@@ -737,7 +665,7 @@ function CreateAllianceForm({ formRef, userId, universityName, onCreated, onChec
   const length = name.trim().length;
 
   return (
-    <form ref={formRef} tabIndex={-1} noValidate onSubmit={submit} aria-label="연합 만들기" className={`${BOX} text-xs`}>
+    <form ref={formRef} tabIndex={-1} noValidate onSubmit={submit} aria-label="연합 만들기" className="flex flex-col gap-2 text-xs">
       <p>{universityName}이(가) 창립 학교가 되는 연합을 만들어요. 연합에는 학교 2곳까지 들어갈 수 있고, 한 학교는 연합 하나에만 소속돼요.</p>
       <label htmlFor={`${id}-name`} className="font-bold">연합 이름</label>
       <input id={`${id}-name`} value={name} autoComplete="off" disabled={create.isPending} aria-invalid={problem !== null || fields.name !== undefined}
@@ -780,56 +708,36 @@ function CreateAllianceForm({ formRef, userId, universityName, onCreated, onChec
   );
 }
 
-function AllianceSearch({ headingRef, userId, now, mine, onSent }: {
-  headingRef: React.Ref<HTMLHeadingElement>; userId: number; now: () => number; mine: Alliance | null | undefined; onSent: (application: AllianceApplication) => void;
+function AllianceSearch({ headingRef, userId, now, mine }: {
+  headingRef: React.Ref<HTMLHeadingElement>; userId: number; now: () => number; mine: Alliance | null | undefined;
 }) {
   const id = useId();
-  const [input, setInput] = useState('');
-  const [problem, setProblem] = useState<string | null>(null);
-  const [allianceId, setAllianceId] = useState<number | null>(null);
-  const [lookupOpen, setLookupOpen] = useState(false);
-  const result = useRef<HTMLHeadingElement>(null);
-  const lookup = (nextId: number) => {
-    setProblem(null);
-    if (nextId === allianceId) result.current?.focus();
-    else setAllianceId(nextId);
-  };
-  useEffect(() => { if (allianceId !== null) result.current?.focus(); }, [allianceId]);
-  const submit = (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const parsed = parseAllianceId(input);
-    if ('problem' in parsed) { setProblem(parsed.problem); return; }
-    lookup(parsed.allianceId);
-  };
+  const [search, setSearch] = useState('');
+  // 카드의 상세 팝오버에 연 연합
+  const [cardId, setCardId] = useState<number | null>(null);
+  // A card that says 정원 마감 gets no apply button
+  const actions = (id: number, full: boolean) => id === mine?.id ? <p className="text-[11px] font-bold">우리 연합이에요.</p>
+    : mine === null ? full ? <p className="text-[11px] font-bold">정원이 찬 연합이라 가입 신청할 수 없어요.</p>
+      : <ApplyButton userId={userId} allianceId={id} /> : null;
   return <>
-    <h2 ref={headingRef} tabIndex={-1} className="text-sm font-black">연합 찾기</h2>
-    {allianceId !== null && <>
-      <h3 ref={result} tabIndex={-1} className="text-sm font-black">연합 #{allianceId} 상세</h3>
-      <AllianceDetail key={allianceId} userId={userId} allianceId={allianceId} now={now} actions={
-        allianceId === mine?.id ? <p className="text-[11px] font-bold">우리 연합이에요.</p>
-          : mine === null ? <ApplyButton userId={userId} allianceId={allianceId} onSent={onSent} /> : null
-      } />
-    </>}
-    <AllianceDirectory userId={userId} mode="recruiting" onSelect={(alliance) => lookup(alliance.id)} />
-    <LookupToggle open={lookupOpen} controls={`${id}-lookup`} onToggle={() => setLookupOpen((open) => !open)} />
-    <div id={`${id}-lookup`} hidden={!lookupOpen}>
-      <form noValidate onSubmit={submit} aria-labelledby={`${id}-title`} className={`${BOX} text-xs`}>
-        <h3 id={`${id}-title`} className="text-sm font-black">연합 ID로 찾기</h3>
-        <label htmlFor={`${id}-id`} className="font-bold">연합 ID</label>
-        <div className="flex items-start gap-2">
-          <input id={`${id}-id`} inputMode="numeric" autoComplete="off" value={input} aria-invalid={problem !== null}
-            aria-describedby={problem ? `${id}-problem` : undefined}
-            onChange={(event) => { setInput(event.target.value); setProblem(null); }} className={`${INPUT} min-w-0 flex-1`} />
-          <button type="submit" className={`${BUTTON} shrink-0`}>찾기</button>
-        </div>
-        {problem && <p id={`${id}-problem`} role="alert" className={ERROR_TEXT}>{problem}</p>}
-      </form>
-    </div>
+    {/* Hidden title: the tab already says 연합 찾기; it stays as the focus target when moving here */}
+    <h2 ref={headingRef} tabIndex={-1} className="sr-only">연합 찾기</h2>
+    <AllianceDirectory userId={userId} mode="recruiting" openId={cardId} onSelect={(alliance) => setCardId(alliance.id)} onClose={() => setCardId(null)}
+      search={search}
+      detail={(alliance) => <AllianceDetail userId={userId} allianceId={alliance.id} now={now}
+        actions={actions(alliance.id, alliance.memberCount >= ALLIANCE_MAX_SCHOOLS)} />}
+      header={<div className="flex flex-col gap-1">
+        <label htmlFor={`${id}-search`} className="sr-only">연합 검색</label>
+        <input type="search" placeholder="연합 ID · 연합 · 학교" id={`${id}-search`} autoComplete="off" value={search}
+          onChange={(event) => setSearch(event.target.value)} className={SEARCH_INPUT} />
+      </div>} />
   </>;
 }
 
-function AllianceDetail({ userId, allianceId, now, onMissing, actions }: {
+function AllianceDetail({ userId, allianceId, now, onMissing, actions, preview = false }: {
   userId: number; allianceId: number; now: () => number; onMissing?: () => void;
+  /** 대결 신청의 선택 hover preview: no box of its own (the popover is one) and no status (every opponent is full) */
+  preview?: boolean;
   /** Shown once the alliance has loaded. */
   actions?: ReactNode;
 }) {
@@ -838,9 +746,12 @@ function AllianceDetail({ userId, allianceId, now, onMissing, actions }: {
   // Runs once when the 404 arrives; the parent passes a new callback on every render, so it is not a dependency.
   useEffect(() => { if (missing) onMissing?.(); }, [missing]);
   const alliance = query.data;
+  // 연합 찾기에서는 '활동 중' 대신 가입할 수 있는지를 보인다 (소속 학교 목록과 같은 조회라 요청이 늘지 않는다)
+  const schools = useAllianceSchools(userId, allianceId);
+  const recruiting = alliance?.status === 'ACTIVE' && schools.isSuccess ? schools.data.length < ALLIANCE_MAX_SCHOOLS : undefined;
 
   return (
-    <article aria-label={`연합 #${allianceId}`} data-testid="alliance-detail" aria-busy={query.isFetching} className={`${BOX} text-xs`}>
+    <article aria-label={`연합 #${allianceId}`} data-testid="alliance-detail" aria-busy={query.isFetching} className={preview ? 'flex flex-col gap-2 text-xs' : `${BOX} text-xs`}>
       {query.isPending ? <p role="status">연합 #{allianceId} 정보를 불러오는 중…</p>
         : query.isError ? (
           <div role="alert" className="flex flex-col gap-1.5">
@@ -849,34 +760,39 @@ function AllianceDetail({ userId, allianceId, now, onMissing, actions }: {
             {!missing && <button type="button" className={`${BUTTON} self-start`} onClick={() => void query.refetch()}>다시 조회</button>}
           </div>
         ) : alliance && <>
-          <AllianceFields alliance={alliance} now={now} />
+          <AllianceFields alliance={alliance} now={now} recruiting={recruiting} showStatus={!preview} />
           <AllianceSchoolList userId={userId} allianceId={allianceId} />
           {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
         </>}
-      <div className="flex flex-wrap gap-2">
-        {!missing && (
-          <button type="button" className={`${BUTTON} flex items-center gap-1`} disabled={query.isFetching} onClick={() => void query.refetch()}>
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {query.isFetching && !query.isPending ? '새로고침 중…' : '새로고침'}
-          </button>
-        )}
-      </div>
     </article>
   );
 }
 
-function AllianceFields({ alliance, now }: { alliance: Alliance; now: () => number }) {
+function AllianceFields({ alliance, now, recruiting, showTotal = true, prominent = false, showStatus = true }: {
+  alliance: Alliance; now: () => number;
+  /** Off in the 대결 신청 preview */
+  showStatus?: boolean;
+  /** 우리 연합: a bigger name, since the tab is about this alliance */
+  prominent?: boolean;
+  /** 우리 연합 shows 총점 on its own above the member schools */
+  showTotal?: boolean;
+  /** Set when browsing: 모집 중 (green) or 모집 마감 (light red) replaces 활동 중 */
+  recruiting?: boolean;
+}) {
+  const tone = recruiting === undefined ? 'border-[#261608] bg-white'
+    : recruiting ? 'border-[#15803d] bg-[#dcfce7] text-[#166534]' : 'border-[#b91c1c] bg-[#fee2e2] text-[#991b1b]';
   return <>
     <div className="flex items-start justify-between gap-2">
-      <h3 className="text-sm font-black break-words min-w-0">{alliance.name}</h3>
-      <span data-testid="alliance-status" className="shrink-0 border-2 border-[#261608] px-1.5 py-0.5 text-[11px] font-bold bg-white">
-        {ALLIANCE_STATUS_LABEL[alliance.status]}
-      </span>
+      <h3 className={`${prominent ? 'text-lg' : 'text-sm'} font-black break-words min-w-0`}>{alliance.name}</h3>
+      {showStatus && <span data-testid="alliance-status" className={`shrink-0 border-2 px-1.5 py-0.5 text-[11px] font-bold ${tone}`}>
+        {recruiting === undefined ? ALLIANCE_STATUS_LABEL[alliance.status] : recruiting ? '모집 중' : '모집 마감'}
+      </span>}
     </div>
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
       <dt>연합 ID</dt><dd>#{alliance.id}</dd>
-      <dt>총점</dt><dd>{alliance.totalScore.toLocaleString()}점</dd>
+      {showTotal && <><dt>총점</dt><dd>{alliance.totalScore.toLocaleString()}점</dd></>}
       <dt>유지 기간</dt><dd>{formatDurationHours(alliance.durationHours)}</dd>
-      <dt>만료 시각</dt><dd>{kst(alliance.expiredAt)}</dd>
+      <dt>만료 시각</dt><dd>{dateFormat.format(new Date(alliance.expiredAt))}</dd>
       <dt>남은 시간</dt><dd>{alliance.status === 'EXPIRED' ? '만료됨' : remainingTime(alliance.expiredAt, now())}</dd>
     </dl>
   </>;

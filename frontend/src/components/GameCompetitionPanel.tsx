@@ -3,7 +3,7 @@ import type { SchoolId } from '../data/schoolIds';
 import type { AllianceNavigation } from './ApiAllianceScreenPhone';
 import { GameAllianceFlow, type AllianceScreen } from './GameAllianceFlow';
 import { GamePanelTabs } from './GamePanelTabs';
-import { MapScreenPhone, type MapContext } from './MapScreenPhone';
+import { INITIAL_MAP_CONTEXT, MapScreenPhone, type MapContext } from './MapScreenPhone';
 import { MockLoadGate } from './MockLoadGate';
 import type { RankingSchoolScope } from '../hooks/useRankingBoard';
 import { RankingsView } from './RankingsView';
@@ -45,7 +45,8 @@ export function GameCompetitionPanel({ tab, onTabChange, mapContext, onMapContex
               visitBlocked={visitBlocked} onGoToLogin={onGoToLogin} />
           </MockLoadGate>;
           case 'alliance': return <GameAllianceFlow embedded screen={allianceScreen} onScreenChange={setAllianceScreen}
-            onBack={() => openAndFocus('map')} onGoToLogin={onGoToLogin} navigation={allianceNavigation} />;
+            onBack={() => openAndFocus('map')} onGoToLogin={onGoToLogin} navigation={allianceNavigation}
+            onShowSchoolOnMap={(schoolId) => { onMapContextChange({ ...INITIAL_MAP_CONTEXT, focusSchoolId: schoolId }); openAndFocus('map'); }} />;
         }
       }}
     </GamePanelTabs>

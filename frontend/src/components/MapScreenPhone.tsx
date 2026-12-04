@@ -1,5 +1,5 @@
 import type { SchoolId } from '../data/schoolIds.ts';
-import React, { useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Search, ChevronDown } from 'lucide-react';
 import { API_MODE } from '../api/mode';
 import { ALLIANCE_INVITATIONS_ENABLED } from '../api/alliances';
@@ -29,6 +29,8 @@ export interface MapContext {
   query: string;
   selectedSchoolId?: SchoolId;
   regionsExpanded: boolean;
+  /** One-shot request from another screen (가입 신청 → 학교 이름): select this school and move the map to it. */
+  focusSchoolId?: SchoolId;
 }
 
 export const INITIAL_MAP_CONTEXT: MapContext = { region: '전체', query: '', regionsExpanded: false };
@@ -150,6 +152,17 @@ export const MapScreenPhone: React.FC<MapScreenPhoneProps> = ({
   const visit = panel?.onVisit ?? onSelectSchool ?? (() => {});
   const changeQuery = (next: string) => { setDropdown(null); if (serviceLayout) setListExpanded(next.trim().length > 0); update({ query: next }); };
   const selectedSchool = schools.find(school => school.id === selectedSchoolId);
+  // Handle a focus request once the schools are loaded, the same way picking the school from the list does:
+  // select it and zoom to its region (the service map has no per-marker panning)
+  const focusSchoolId = current.focusSchoolId;
+  useEffect(() => {
+    if (focusSchoolId === undefined || map.status !== 'ready') return;
+    const school = schools.find(item => item.id === focusSchoolId);
+    const nextRegion = school && serviceLayout ? administrativeRegionOf(school) : undefined;
+    if (nextRegion && nextRegion !== region) regionChangedAt.current = performance.now();
+    update({ selectedSchoolId: school ? focusSchoolId : selectedSchoolId, region: nextRegion ?? region, regionsExpanded: false, focusSchoolId: undefined });
+    // `update` and the rest are read fresh at the time the request is handled
+  }, [focusSchoolId, map.status]);
 
   if (map.status !== 'ready') {
     return (

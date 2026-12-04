@@ -237,6 +237,11 @@ function AppContent() {
     setIsVisitGuestbookOpen(false);
     setViewMode('single_map');
   };
+  // 가입 신청 → applicant school name: the whole-country map with that school selected
+  const showSchoolOnMap = (schoolId: SchoolId) => {
+    setMapContext({ ...INITIAL_MAP_CONTEXT, focusSchoolId: schoolId });
+    goToMap();
+  };
   const openShop = () => {
     if (API_MODE === 'api') { setShopOpen(true); return; }
     if (viewMode === 'shop') return;
@@ -860,7 +865,7 @@ function AppContent() {
           </div>
         ) : viewMode === 'alliance_apply' || viewMode === 'current_alliance' || viewMode === 'battle_apply' || viewMode === 'battle_status' ? (
           <div className={viewWrap}>
-            <GameAllianceFlow screen={viewMode} onScreenChange={setViewMode} onNavigateTab={navigateTab}
+            <GameAllianceFlow screen={viewMode} onScreenChange={setViewMode} onNavigateTab={navigateTab} onShowSchoolOnMap={showSchoolOnMap}
               navigation={view.allianceEntry && { entry: view.allianceEntry, onArrive: () => setViewMode(viewMode) }}
               onBack={() => setViewMode('gameplay')} onGoToLogin={() => setViewMode('login')} />
           </div>

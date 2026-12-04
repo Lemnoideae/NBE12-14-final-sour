@@ -200,7 +200,8 @@ test('직전 응답이 도서관 보너스였고 위치를 계속 보내면 탭�
   await act(async () => geo.callbacks[0](geo.fix()));
   click();
   await waitFor(() => assert.equal(readGame().contribution, 12), { timeout: 2500 });
-  await waitFor(() => assert.deepEqual(JSON.parse(screen.getByTestId('library').textContent!).result, { libraryBonus: true, multiplier: 1.2 }));
+  // The 12 above is the optimistic tap; the bonus only arrives with the response after the 1 s batch window.
+  await waitFor(() => assert.deepEqual(JSON.parse(screen.getByTestId('library').textContent!).result, { libraryBonus: true, multiplier: 1.2 }), { timeout: 2500 });
 
   // when: 도서관에서 계속 클릭
   click(); click();

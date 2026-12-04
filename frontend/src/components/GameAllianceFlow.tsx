@@ -16,17 +16,19 @@ interface Props {
   onNavigateTab?: (tab: NavTab) => void;
   embedded?: boolean;
   navigation?: AllianceNavigation;
+  /** Opens the map with this school selected */
+  onShowSchoolOnMap?: (schoolId: number) => void;
 }
 
 /** Same forms and permission handling in the workspace and the original single-column screens. */
-export function GameAllianceFlow({ screen, onScreenChange, onBack, onGoToLogin, onNavigateTab, embedded, navigation }: Props) {
+export function GameAllianceFlow({ screen, onScreenChange, onBack, onGoToLogin, onNavigateTab, embedded, navigation, onShowSchoolOnMap }: Props) {
   const layout = { embedded, onNavigateTab };
   const goCurrent = () => onScreenChange('current_alliance');
   const goApply = () => onScreenChange('alliance_apply');
   const goBattleApply = () => onScreenChange('battle_apply');
   const goBattleStatus = () => onScreenChange('battle_status');
 
-  if (API_MODE === 'api') return <ApiAllianceScreenPhone {...layout} onBack={onBack} onGoToLogin={onGoToLogin} navigation={navigation} />;
+  if (API_MODE === 'api') return <ApiAllianceScreenPhone {...layout} onBack={onBack} onGoToLogin={onGoToLogin} navigation={navigation} onShowSchoolOnMap={onShowSchoolOnMap} />;
   switch (screen) {
     case 'alliance_apply': return <AllianceApplyScreenPhone {...layout} onBack={onBack} onNavigateToCurrentAlliance={goCurrent} />;
     case 'battle_apply': return <BattleApplyScreenPhone {...layout} onBack={goCurrent} onNavigateToBattleStatus={goBattleStatus} onNavigateToAllianceApply={goApply} />;

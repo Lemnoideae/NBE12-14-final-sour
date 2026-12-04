@@ -145,7 +145,7 @@ export const CurrentAllianceScreenPhone: React.FC<CurrentAllianceScreenPhoneProp
                   {formatAllianceRemainingTime(currentAlliance, effectiveNow)}
                 </span>
                 <span className="text-[9px] text-[#8b5327] text-right">
-                  {formatDurationHours(currentAlliance.durationHours)} · {formatBattleTimestamp(currentAlliance.expiresAt)} 만료 (KST)
+                  {formatDurationHours(currentAlliance.durationHours)} · {formatBattleTimestamp(currentAlliance.expiresAt)} 만료
                 </span>
               </div>
 

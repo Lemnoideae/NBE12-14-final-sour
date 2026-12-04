@@ -74,7 +74,7 @@ class AllianceListServiceTest {
     @Test
     @DisplayName("연합 소속 학교 조회 전 연합 존재 여부를 확인한다")
     void schools_checksAllianceAndReturnsSchools() {
-        List<School> result = List.of(new School(SCHOOL_ID, "학교", null));
+        List<Member> result = List.of(new Member(SCHOOL_ID, "학교", null, 0));
         when(reader.schools(ALLIANCE_ID, NOW)).thenReturn(result);
 
         assertThat(service.schools(ALLIANCE_ID)).isSameAs(result);

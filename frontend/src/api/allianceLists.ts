@@ -1,11 +1,15 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
 import { useApiClient } from './ApiProvider';
 import { allianceKeys, MATCH_REFRESH_MS, useRefetchOnReveal, type AllianceApplicationStatus, type AllianceMatch, type AllianceStatus } from './alliances';
 import { ApiError, CLIENT_ERROR_CODES } from './errors';
 
 interface AllianceName { id: number; name: string }
 export interface AllianceSummary extends AllianceName { status: AllianceStatus; expiredAt: string; memberCount: number }
-export interface AllianceSchool extends AllianceName { logoUrl: string | null }
+export interface AllianceSchool extends AllianceName {
+  logoUrl: string | null;
+  /** Points this school earned for the alliance (alliance_university.total_score). Only /{id}/universities, once the server sends it. */
+  score?: number;
+}
 export interface ApplicationRow {
   id: number; alliance: AllianceName; university: AllianceSchool; status: AllianceApplicationStatus; createdAt: string;
 }
@@ -43,7 +47,8 @@ function usePages<T extends { id: number }>(userId: number, path: string, filter
 
 export function useAllianceDirectory(userId: number, mode: 'recruiting' | 'opponents' | 'history') {
   const filters: Record<string, string | boolean> = mode === 'history' ? { scope: 'MEMBERSHIP_HISTORY' }
-    : mode === 'recruiting' ? { recruiting: true } : { status: 'ACTIVE' };
+    // 연합 찾기도 ACTIVE 전체를 받는다: 정원이 찬 연합은 화면에서 '정원 마감'으로 보여 준다 (recruiting=true면 서버가 빼 버린다)
+    : { status: 'ACTIVE' };
   return usePages<AllianceSummary>(userId, '/alliances', filters);
 }
 
@@ -51,6 +56,22 @@ export function useAllianceSchools(userId: number, allianceId: number) {
   const client = useApiClient();
   const path = `/alliances/${allianceId}/universities`;
   return useQuery({ queryKey: [...allianceKeys.lists(userId), path], queryFn: ({ signal }) => client.get<AllianceSchool[]>(path, { signal }) });
+}
+
+/**
+ * The member school names of several alliances at once, keyed by alliance id; an alliance not loaded yet is missing.
+ * Shares useAllianceSchools' cache, so alliances whose card is already on screen cost no request; `enabled` off asks for none.
+ */
+export function useAllianceSchoolNames(userId: number, allianceIds: readonly number[], enabled: boolean): ReadonlyMap<number, string[]> {
+  const client = useApiClient();
+  const ids = [...new Set(allianceIds)];
+  return useQueries({
+    queries: ids.map((id) => {
+      const path = `/alliances/${id}/universities`;
+      return { queryKey: [...allianceKeys.lists(userId), path], queryFn: ({ signal }: { signal: AbortSignal }) => client.get<AllianceSchool[]>(path, { signal }), enabled };
+    }),
+    combine: (results) => new Map(results.flatMap((result, index) => result.data ? [[ids[index], result.data.map((school) => school.name)] as const] : [])),
+  });
 }
 
 export function useAllianceApplications(userId: number, visible: boolean, allianceId?: number) {

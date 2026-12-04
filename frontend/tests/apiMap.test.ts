@@ -36,7 +36,8 @@ const { userKeys } = await import('../src/api/users');
 const { MAP_UNIVERSITY_LIMIT } = await import('../src/api/map');
 const { MockGameProvider } = await import('../src/hooks/useMockGame');
 const { useApiMapSchools, toMapSchoolViews } = await import('../src/hooks/useMapSchools');
-const { MapScreenPhone } = await import('../src/components/MapScreenPhone');
+const { MapScreenPhone, INITIAL_MAP_CONTEXT } = await import('../src/components/MapScreenPhone');
+type MapContext = import('../src/components/MapScreenPhone').MapContext;
 const { WorkspaceMapSchoolList } = await import('../src/components/WorkspaceMapContents');
 const { LoadNotice } = await import('../src/components/LoadNotice');
 const { REAL_UNIVERSITIES } = await import('../src/data/universitiesData');
@@ -65,15 +66,20 @@ const ok = (data: unknown) => new Response(JSON.stringify({ code: 'SUCCESS', mes
 const fail = (status: number, code: string, message: string) => new Response(JSON.stringify({ code, message, data: null }), { status });
 
 let map: ReturnType<typeof useApiMapSchools>;
-function Probe({ onSelect, embedded, visitBlocked, collapsibleChrome, allianceActionsEnabled }: { onSelect: (id: SchoolId) => void; embedded?: boolean; visitBlocked?: string; collapsibleChrome?: boolean; allianceActionsEnabled?: boolean }) {
+let mapContext: unknown;
+function Probe({ onSelect, embedded, visitBlocked, collapsibleChrome, allianceActionsEnabled, focus }: { onSelect: (id: SchoolId) => void; embedded?: boolean; visitBlocked?: string; collapsibleChrome?: boolean; allianceActionsEnabled?: boolean; focus?: SchoolId }) {
+  // Like App: the map state lives outside, here with a focus request from another screen
+  const [context, setContext] = React.useState<MapContext>({ ...INITIAL_MAP_CONTEXT, focusSchoolId: focus });
+  mapContext = context;
   map = useApiMapSchools();
   if (map.status !== 'ready') {
     return React.createElement(LoadNotice, { status: map.status, name: '학교 지도', failureDetail: map.failureDetail, onRetry: map.retry });
   }
-  return React.createElement(MapScreenPhone, { onSelectSchool: onSelect, panel: embedded ? { onVisit: onSelect, visitBlocked } : undefined, collapsibleChrome, allianceActionsEnabled });
+  return React.createElement(MapScreenPhone, { onSelectSchool: onSelect, panel: embedded ? { onVisit: onSelect, visitBlocked } : undefined, collapsibleChrome, allianceActionsEnabled,
+    ...(focus === undefined ? {} : { context, onContextChange: setContext }) });
 }
-function mount({ signedIn = true, embedded, visitBlocked, collapsibleChrome, allianceActionsEnabled, respond }: {
-  signedIn?: boolean; embedded?: boolean; visitBlocked?: string; collapsibleChrome?: boolean; allianceActionsEnabled?: boolean; respond?: (url: URL, n: number) => Response | undefined;
+function mount({ signedIn = true, embedded, visitBlocked, collapsibleChrome, allianceActionsEnabled, respond, focus }: {
+  signedIn?: boolean; embedded?: boolean; visitBlocked?: string; collapsibleChrome?: boolean; allianceActionsEnabled?: boolean; respond?: (url: URL, n: number) => Response | undefined; focus?: SchoolId;
 } = {}) {
   const calls: Array<{ path: string; auth: string | null }> = [];
   const selected: SchoolId[] = [];
@@ -92,7 +98,7 @@ function mount({ signedIn = true, embedded, visitBlocked, collapsibleChrome, all
   queryClient.setDefaultOptions({ queries: { ...queryClient.getDefaultOptions().queries, retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } });
   if (signedIn) { client.session.signIn('member-a'); queryClient.setQueryData(userKeys.me, ME); }
   render(React.createElement(MockGameProvider, null,
-    React.createElement(ApiProvider, { client, queryClient, children: React.createElement(Probe, { embedded, visitBlocked, collapsibleChrome, allianceActionsEnabled, onSelect: (id: SchoolId) => selected.push(id) }) })));
+    React.createElement(ApiProvider, { client, queryClient, children: React.createElement(Probe, { embedded, visitBlocked, collapsibleChrome, allianceActionsEnabled, focus, onSelect: (id: SchoolId) => selected.push(id) }) })));
   return { calls, selected };
 }
 const mapArea = () => screen.getByTestId('map-area');
@@ -295,6 +301,15 @@ test('PC 목록 선택은 상세 지역으로 이동하고 검색·선택 상태
   assertAbsent(screen.queryByRole('region', { name: '학교 목록' }));
   assert.equal(mapArea().getAttribute('data-region'), '대전');
   assert.equal(within(mapArea()).getByRole('button', { name: /^KAIST 전국/ }).getAttribute('aria-pressed'), 'true');
+});
+
+test('다른 화면에서 학교를 지정해 열면 목록에서 고른 것처럼 그 학교를 선택하고 그 지역으로 지도를 옮긴다', async () => {
+  const { selected } = mount({ focus: SCHOOL_ID.snu });
+  await waitFor(() => assert.equal(mapArea().getAttribute('data-region'), '서울'));
+  assert.equal(within(mapArea()).getByRole('button', { name: /^서울대학교 전국/ }).getAttribute('aria-pressed'), 'true');
+  assert.ok(within(actionBar()).getByRole('button', { name: '선택한 학교 서울대학교 메뉴' }));
+  assert.deepEqual(selected, [], '선택만 하고 방문하지 않는다');
+  assert.equal((mapContext as { focusSchoolId?: SchoolId }).focusSchoolId, undefined, '한 번 처리한 요청은 지운다');
 });
 
 // Plan §5-2: TOP 3 names sit in a fixed card; the map keeps only decorative medal dots that never take a click.

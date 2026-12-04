@@ -810,6 +810,7 @@
 .game-map-action-school.is-blocked small { flex: 0 1 auto; max-inline-size: 60%; }
 .game-map-action-bar .game-map-row-visit { margin: 0; }
 .game-map-action-bar p { margin: 0; }
+.game-map-action-selection + p { margin-block-start: .5rem; }
 .game-workspace-action, .game-profile-trigger {
   min-block-size: 44px;
   padding: .25rem .625rem;

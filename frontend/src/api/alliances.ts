@@ -247,20 +247,7 @@ export interface MatchMemory {
   forget(userId: number): void;
 }
 
-/** The application this browser's member sent (until the server can list it). */
-export interface SentApplication {
-  applicationId: number;
-  allianceId: number;
-}
-
-export interface SentApplicationMemory {
-  get(userId: number): SentApplication | null;
-  set(userId: number, application: SentApplication): void;
-  forget(userId: number): void;
-}
-
 type MemoryStorage = () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | undefined;
-const applicationKey = (userId: number) => `sour.alliance.application.v1:${userId}`;
 const matchKey = (userId: number) => `sour.alliance.match.v1:${userId}`;
 
 /**
@@ -296,25 +283,6 @@ export function createMatchMemory(storage: MemoryStorage = () => globalThis.loca
   };
 }
 
-/** localStorage, per member: the last join application this member sent. */
-export function createSentApplicationMemory(storage: MemoryStorage = () => globalThis.localStorage): SentApplicationMemory {
-  const store = guarded(storage);
-  return {
-    get(userId) {
-      const raw = store.read(applicationKey(userId));
-      if (raw === null) return null;
-      try {
-        const value = JSON.parse(raw) as Partial<SentApplication>;
-        return positiveId(value.applicationId) && positiveId(value.allianceId)
-          ? { applicationId: value.applicationId, allianceId: value.allianceId } : null;
-      } catch {
-        return null;
-      }
-    },
-    set(userId, application) { store.write(applicationKey(userId), JSON.stringify(application)); },
-    forget(userId) { store.remove(applicationKey(userId)); },
-  };
-}
 
 export function useAllianceDetail(userId: number, allianceId: number | null) {
   const client = useApiClient();
