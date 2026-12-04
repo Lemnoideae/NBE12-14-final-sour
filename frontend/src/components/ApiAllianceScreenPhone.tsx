@@ -606,6 +606,7 @@ function MatchCard({ userId, matchId, alliance, visible, now, history = false, o
   now: () => number; history?: boolean; onMissing: () => void; onForget: () => void;
 }) {
   const allianceId = alliance.id;
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useAllianceMatch(userId, matchId, visible);
   const missing = isApiError(query.error) && query.error.code === MATCH_ERROR_CODES.notFound;
   // Runs once when the 404 arrives; the parent passes a new callback on every render, so it is not a dependency.
@@ -623,7 +624,7 @@ function MatchCard({ userId, matchId, alliance, visible, now, history = false, o
           </div>
         ) : match && <>
           <div className="flex items-start justify-between gap-2">
-            <h3 className="text-sm font-black">대결 #{match.id}</h3>
+            <h3 ref={headingRef} tabIndex={-1} className="text-sm font-black">대결 #{match.id}</h3>
             <span data-testid="match-status" className="shrink-0 border-2 border-[#261608] px-1.5 py-0.5 text-[11px] font-bold bg-white">
               {MATCH_STATUS_LABEL[match.status]}
             </span>
@@ -656,11 +657,11 @@ function MatchCard({ userId, matchId, alliance, visible, now, history = false, o
           {match.status === 'SCHEDULED' && <p>예약을 수락했어요. 시작 여부는 서버가 결정하며 15초마다 다시 확인해요. 수락한 예약은 취소할 수 없어요.</p>}
           {match.status === 'CANCELED' && <p>신청 취소, 거절, 수락 마감 경과 또는 예약 시작 조건 불충족으로 끝난 대결이에요.</p>}
           {side === null && <p>우리 연합(#{allianceId})의 대결이 아니에요. 보기만 할 수 있어요.</p>}
-          {!history && match.status === 'REQUESTED' && side && <MatchActions key={match.id} userId={userId} match={match} side={side} />}
+          {!history && match.status === 'REQUESTED' && side && <MatchActions key={match.id} userId={userId} match={match} side={side} fallbackRef={headingRef} />}
         </>}
-      <div className="flex flex-wrap gap-2">
+      <div className={`grid ${missing ? 'grid-cols-1' : 'grid-cols-2'} gap-2`}>
         {!missing && (
-          <button type="button" className={`${BUTTON} flex items-center gap-1`} disabled={query.isFetching} onClick={() => void query.refetch()}>
+          <button type="button" className={`${BUTTON} flex items-center justify-center gap-1`} disabled={query.isFetching} onClick={() => void query.refetch()}>
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {query.isFetching && !query.isPending ? '새로고침 중…' : '새로고침'}
           </button>
         )}
@@ -670,39 +671,31 @@ function MatchCard({ userId, matchId, alliance, visible, now, history = false, o
   );
 }
 
-function MatchActions({ userId, match, side }: { userId: number; match: AllianceMatch; side: 'A' | 'B' }) {
+function MatchActions({ userId, match, side, fallbackRef }: { userId: number; match: AllianceMatch; side: 'A' | 'B'; fallbackRef: React.RefObject<HTMLHeadingElement | null> }) {
   const [confirming, setConfirming] = useState<{ decision: MatchDecision; label: string } | null>(null);
   const decide = useDecideMatch(userId);
+  useEffect(() => { if (decide.isPending) fallbackRef.current?.focus(); }, [decide.isPending, fallbackRef]);
   const choices: Array<{ decision: MatchDecision; label: string; question: string }> = side === 'B'
     ? [{ decision: 'accept', label: '수락', question: match.scheduledStartAt
-        ? `대결 #${match.id}을(를) 수락할까요? ${kst(match.scheduledStartAt)}에 시작하도록 예약돼요. 수락한 예약은 취소할 수 없어요.`
-        : `대결 #${match.id}을(를) 수락할까요? 수락하면 바로 시작되고 되돌릴 수 없어요.` },
-      { decision: 'cancel', label: '거절', question: `대결 #${match.id} 신청을 거절할까요? 되돌릴 수 없어요.` }]
-    : [{ decision: 'cancel', label: '신청 취소', question: `대결 #${match.id} 신청을 취소할까요? 되돌릴 수 없어요.` }];
+        ? `대결 #${match.id}을(를) 수락하면 ${kst(match.scheduledStartAt)}에 시작하도록 예약돼요. 수락한 예약은 취소할 수 없어요.`
+        : `대결 #${match.id}을(를) 수락하면 바로 시작돼요.` },
+      { decision: 'cancel', label: '거절', question: `대결 #${match.id} 신청을 거절해요.` }]
+    : [{ decision: 'cancel', label: '신청 취소', question: `대결 #${match.id} 신청을 취소해요.` }];
   const asking = confirming && choices.find((choice) => choice.label === confirming.label);
   return (
-    <div className="flex flex-col gap-1.5">
-      {asking ? (
-        <div role="group" aria-label="대결 처리 확인" className="flex flex-col gap-1.5 border-2 border-[#261608] bg-white p-2">
-          <p className="font-bold">{asking.question}</p>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={`${BUTTON} plaque-yellow`} onClick={() => {
-              decide.mutate({ matchId: match.id, decision: asking.decision });
-              setConfirming(null);
-            }}>{asking.label}하기</button>
-            <button type="button" className={BUTTON} onClick={() => setConfirming(null)}>돌아가기</button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          {choices.map((choice) => (
-            <button key={choice.label} type="button" className={`${BUTTON} ${choice.decision === 'accept' ? 'plaque-yellow' : ''}`}
-              disabled={decide.isPending} onClick={() => setConfirming(choice)}>
-              {decide.isPending && decide.variables?.decision === choice.decision ? '처리하는 중…' : choice.label}
-            </button>
-          ))}
-        </div>
-      )}
+    <div className="flex flex-col gap-1.5 pb-1">
+      <div className={`grid ${choices.length === 1 ? 'grid-cols-1' : 'grid-cols-2'} gap-2`}>
+        {choices.map((choice) => (
+          <button key={choice.label} type="button" className={`${BUTTON} ${choice.decision === 'accept' ? 'plaque-yellow' : ''}`}
+            disabled={decide.isPending} onClick={() => setConfirming(choice)}>
+            {decide.isPending && decide.variables?.decision === choice.decision ? '처리하는 중…' : choice.label}
+          </button>
+        ))}
+      </div>
+      {asking && <AllianceConfirmation label={`대결 ${asking.label}`} onCancel={() => setConfirming(null)} onConfirm={() => {
+        decide.mutate({ matchId: match.id, decision: asking.decision });
+        setConfirming(null);
+      }}><p>{asking.question}</p></AllianceConfirmation>}
       {decide.error && !decide.isPending && (
         <p role="alert" data-testid="match-decision-error" className={ERROR_TEXT}>{matchErrorText(decide.error, '대결을 처리하지 못했어요.', match.id)}</p>
       )}

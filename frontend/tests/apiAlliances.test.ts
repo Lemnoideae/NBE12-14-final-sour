@@ -116,7 +116,7 @@ function mount({ create, detail, mine, apply, decide, matchRequest, match, match
   mine?: () => Response | Promise<Response>; now?: () => number; profile?: () => MyInfo | Promise<MyInfo>; watchSession?: boolean;
   apply?: (allianceId: number) => Response | Promise<Response>; decide?: (applicationId: number, decision: string) => Response;
   matchRequest?: (allianceId: number, body: unknown) => Response; match?: (matchId: number) => Response;
-  matchDecision?: (matchId: number, decision: string) => Response;
+  matchDecision?: (matchId: number, decision: string) => Response | Promise<Response>;
   list?: (url: URL) => Response | Promise<Response> | undefined;
   invitationsEnabled?: boolean; decideInvitation?: (id: number, decision: string) => Response | Promise<Response>;
   store?: ReturnType<typeof fakeStorage>;
@@ -974,9 +974,79 @@ const lookupMatch = async (id: number) => {
   fireEvent.change(within(form).getByLabelText('대결 번호로 찾기'), { target: { value: String(id) } });
   fireEvent.click(within(form).getByRole('button', { name: '찾기' }));
 };
+test('대결 처리 버튼은 확인 모달과 두 행 그리드를 제공한다', async () => {
+  for (const [mine, label, text] of [[8, '수락', '대결 #50을(를) 수락하면 바로 시작돼요.'],
+    [8, '거절', '대결 #50 신청을 거절해요.'], [7, '신청 취소', '대결 #50 신청을 취소해요.']] as const) {
+    const f = mount({ mine: () => ok(alliance(mine)), store: fakeStorage({ 'sour.alliance.match.v1:5': '50' }) });
+    const card = await matchCard();
+    const button = await within(card).findByRole('button', { name: label });
+    assert.ok(button.parentElement?.classList.contains('grid'));
+    assert.ok(within(card).getByRole('button', { name: '새로고침' }).parentElement?.classList.contains('grid'));
+    if (mine === 7) assert.ok(button.parentElement?.classList.contains('grid-cols-1'));
+    fireEvent.click(button);
+    const dialog = screen.getByRole('dialog', { name: `대결 ${label} 확인` });
+    within(dialog).getByText(text);
+    within(dialog).getByText('처리하면 되돌릴 수 없어요.');
+    assertAbsent(within(card).queryByRole('group', { name: '대결 처리 확인' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
+    assert.deepEqual(f.routes('PATCH'), []);
+    fireEvent.click(button);
+    const reopened = screen.getByRole('dialog', { name: `대결 ${label} 확인` });
+    fireEvent(reopened, new dom.window.Event('cancel', { cancelable: true }));
+    reopened.removeAttribute('open');
+    fireEvent(reopened, new dom.window.Event('close'));
+    assert.deepEqual(f.routes('PATCH'), []);
+    fireEvent.click(button);
+    fireEvent.click(within(screen.getByRole('dialog', { name: `대결 ${label} 확인` })).getByRole('button', { name: `대결 ${label}` }));
+    await waitFor(() => assert.deepEqual(f.routes('PATCH'), [`PATCH /api/v1/alliances/matches/50/${label === '수락' ? 'accept' : 'cancel'}`]));
+    cleanup();
+  }
+});
+
+test('예약 수락 모달은 예약 시각과 취소 불가 문구를 정확히 표시한다', async () => {
+  mount({ mine: () => ok(alliance(8)), store: fakeStorage({ 'sour.alliance.match.v1:5': '50' }),
+    match: () => ok(matchOf(50, { scheduledStartAt: '2026-11-19T13:30:00+09:00' })) });
+  const card = await matchCard();
+  fireEvent.click(await within(card).findByRole('button', { name: '수락' }));
+  const dialog = screen.getByRole('dialog', { name: '대결 수락 확인' });
+  within(dialog).getByText('대결 #50을(를) 수락하면 2026. 11. 19. 오후 1:30 (KST)에 시작하도록 예약돼요. 수락한 예약은 취소할 수 없어요.');
+  within(dialog).getByText('처리하면 되돌릴 수 없어요.');
+});
+
+test('찾을 수 없는 대결의 보조 버튼은 전체 너비를 쓴다', async () => {
+  mount({ mine: () => ok(alliance(8)), match: () => fail(404, 'MATCH_NOT_FOUND', '대결을 찾을 수 없습니다.') });
+  await lookupMatch(50);
+  const card = await screen.findByTestId('match-card');
+  await within(card).findByText('대결 #50을(를) 찾을 수 없어요.');
+  const forget = within(card).getByRole('button', { name: '이 대결 잊기' });
+  assert.ok(forget.parentElement?.classList.contains('grid'));
+  assert.ok(forget.parentElement?.classList.contains('grid-cols-1'));
+  assertAbsent(within(card).queryByRole('button', { name: '새로고침' }));
+});
+
+test('대결 처리 응답 대기 중 버튼은 비활성이고 중복 요청을 보내지 않는다', async () => {
+  let finish!: (response: Response) => void;
+  const pending = new Promise<Response>((resolve) => { finish = resolve; });
+  const f = mount({ mine: () => ok(alliance(8)), store: fakeStorage({ 'sour.alliance.match.v1:5': '50' }), matchDecision: () => pending });
+  const card = await matchCard();
+  fireEvent.click(await within(card).findByRole('button', { name: '수락' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: '대결 수락 확인' })).getByRole('button', { name: '대결 수락' }));
+  try {
+    const processing = await within(card).findByRole('button', { name: '처리하는 중…' }) as HTMLButtonElement;
+    assert.equal(processing.disabled, true);
+    assertSameNode(document.activeElement, within(card).getByRole('heading', { name: '대결 #50' }));
+    assert.equal((within(card).getByRole('button', { name: '거절' }) as HTMLButtonElement).disabled, true);
+    fireEvent.click(processing);
+    assert.equal(f.routes('PATCH').length, 1);
+  } finally {
+    finish(ok(matchOf(50, { status: 'IN_PROGRESS' })));
+  }
+  await waitFor(() => assert.equal(f.queryClient.isMutating(), 0));
+});
+
 const confirmMatch = (card: HTMLElement, label: string) => {
   fireEvent.click(within(card).getByRole('button', { name: label }));
-  fireEvent.click(within(within(card).getByRole('group', { name: '대결 처리 확인' })).getByRole('button', { name: `${label}하기` }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: `대결 ${label} 확인` })).getByRole('button', { name: `대결 ${label}` }));
 };
 
 test('우리 연합에서 상대 연합에 대결을 신청하면 본문을 보내고, 대결 번호를 알리며 수락 대기 카드를 보인다', async () => {
@@ -1091,8 +1161,10 @@ test('받은 연합은 대결 번호로 찾아 확인 뒤 수락하고, 진행 �
   assert.equal(f.store.data.has('sour.alliance.match.v1:5'), false, '신청 현황에서 찾은 대결은 기억하지 않는다');
   within(card).getByRole('button', { name: '거절' });
   fireEvent.click(within(card).getByRole('button', { name: '수락' }));
-  within(card).getByText('대결 #50을(를) 수락할까요? 수락하면 바로 시작되고 되돌릴 수 없어요.');
-  fireEvent.click(within(card).getByRole('button', { name: '돌아가기' }));
+  const dialog = screen.getByRole('dialog', { name: '대결 수락 확인' });
+  within(dialog).getByText('대결 #50을(를) 수락하면 바로 시작돼요.');
+  within(dialog).getByText('처리하면 되돌릴 수 없어요.');
+  fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
   assert.deepEqual(f.routes('PATCH'), [], '확인 전에는 보내지 않는다');
   const before = f.details().length;
   confirmMatch(card, '수락');
@@ -1115,10 +1187,10 @@ test('예약 신청 수락은 즉시 시작한다고 안내하지 않고, 수락
   const card = await matchCard();
   await within(card).findByRole('button', { name: '수락' });
   fireEvent.click(within(card).getByRole('button', { name: '수락' }));
-  const confirmation = within(card).getByRole('group', { name: '대결 처리 확인' });
+  const confirmation = screen.getByRole('dialog', { name: '대결 수락 확인' });
   assert.match(confirmation.textContent ?? '', /KST.*시작하도록 예약돼요/);
   assert.doesNotMatch(confirmation.textContent ?? '', /바로 시작/);
-  fireEvent.click(within(confirmation).getByRole('button', { name: '수락하기' }));
+  fireEvent.click(within(confirmation).getByRole('button', { name: '대결 수락' }));
   await waitFor(() => assert.equal(within(card).getByTestId('match-status').textContent, '예약됨'));
   assert.equal(field(card, '시작까지'), '1시간 30분');
   assert.match(card.textContent ?? '', /수락한 예약은 취소할 수 없어요/);
