@@ -1,4 +1,5 @@
 import { campusOnce, campusOptions } from '../../lib/campus.js';
+import { validateSessions } from '../../lib/sessions.js';
 
 const vus = Number(__ENV.VUS ?? 300);
 if (!Number.isInteger(vus) || vus < 1) throw new Error('VUS는 1 이상의 정수여야 합니다.');
@@ -12,6 +13,10 @@ const scenario = {
 export const options = campusOptions({
   before: { ...scenario, startTime: order === 'after-first' ? '17m30s' : '0s' },
   after: { ...scenario, startTime: order === 'after-first' ? '0s' : '17m30s' },
-}, vus, 31);
+}, vus);
+
+export function setup() {
+  validateSessions(vus, 31);
+}
 
 export default campusOnce;
