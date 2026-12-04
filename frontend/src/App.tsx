@@ -3,7 +3,7 @@ import type { SchoolId } from './data/schoolIds';
 import { TopHUD } from './components/TopHUD';
 import { CompactCampusHud } from './components/CompactCampusHud';
 import { useCampusWideControls } from './hooks/useCampusWideControls';
-import { Maximize2 } from 'lucide-react';
+import { CampusWideButton } from './components/CampusStage';
 import { CampusView } from './components/CampusView';
 import { CampusLibraryContext, LibraryEffectContext } from './components/LibraryBonusContext';
 import { useCampusTopDepartment } from './hooks/useCampusTopDepartment';
@@ -179,8 +179,8 @@ function AppContent() {
     !wideCampus && ((viewMode === 'gameplay' && centerTab === 'campus') || visitingCampus), visitingCampus,
   );
   const controls = `campus-profile campus-hud campus-bubble${visitingCampus ? '' : ' campus-chat'}`;
-  const campusExpandAction = !wideCampus && !campusWideApplied && campusHasRoom
-    ? <button ref={expandButton} type="button" aria-expanded="true" aria-controls={controls} onClick={() => changeCampusWide(true)} className="absolute right-0 top-1/2 -translate-y-1/2 z-30 min-w-11 min-h-11 flex items-center justify-center gap-1 font-pixel text-xs font-bold bg-[#fdf5df] border-2 border-[#261608]"><Maximize2 size={16} aria-hidden="true" />넓게 보기</button>
+  const campusExpandAction = !wideCampus && (campusWideApplied || campusHasRoom)
+    ? <CampusWideButton ref={campusWideApplied ? restoreButton : expandButton} applied={campusWideApplied} controls={controls} aboveVisitNav={visitingCampus && API_MODE === 'api'} onChange={() => changeCampusWide(!campusWideApplied)} />
     : undefined;
   const setLibraryActive = campusClicks.library?.setActive;
   useLayoutEffect(() => {
@@ -773,9 +773,6 @@ function AppContent() {
                 attacks={campusAttacks}
                 wideApplied={campusWideApplied}
                 wideEnabled={!wideCampus}
-                wideControls={controls}
-                wideRestoreRef={restoreButton}
-                onWideRestore={() => changeCampusWide(false)}
                 wideExpandAction={campusExpandAction}
                 measurementPaused={campusMeasurementPaused}
                 onGrowthRoomChange={onGrowthRoomChange}
@@ -962,7 +959,7 @@ function AppContent() {
                   onOpenMap={() => openGameTab('map')}
                 />
                 </div></div>
-                {campusWideApplied && <CompactCampusHud schoolName={demoSchoolName} schoolId={mySchool.id} schoolInitial={demoSchoolNameId === 'default' ? mySchool.firstSyllable : demoSchoolName.charAt(0)} badgeColor={mySchool.badgeColor} score={schoolScore} rank={rank} controls={controls} buttonRef={restoreButton} onRestore={() => changeCampusWide(false)} />}
+                {campusWideApplied && <CompactCampusHud schoolName={demoSchoolName} schoolId={mySchool.id} schoolInitial={demoSchoolNameId === 'default' ? mySchool.firstSyllable : demoSchoolName.charAt(0)} badgeColor={mySchool.badgeColor} score={schoolScore} rank={rank} rankDelta={rankDelta} onOpenRankings={() => openGameTab('rankings')} />}
                 {API_MODE === 'api' && viewMode === 'gameplay' && centerTab === 'campus' &&
                   <CampusMatchScoreBand onOpen={() => openAllianceFromChat('matches')} />}
               </>}
@@ -1065,7 +1062,7 @@ function AppContent() {
                     bubbleActionSlot={!wideCampus}
                     measurementPaused={campusMeasurementPaused}
                     onGrowthRoomChange={onGrowthRoomChange}
-                    bubbleAction={campusExpandAction}
+                    frameAction={campusExpandAction}
                     guestbookBadge={API_MODE === 'api' ? null : 'N 5'}
                     onTap={handleCampusTap}
                     clickPower={clickPower}

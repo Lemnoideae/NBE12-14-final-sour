@@ -6,7 +6,7 @@
  */
 import React, { useContext } from 'react';
 import { CampusLibraryContext } from './LibraryBonusContext';
-import { Sparkles } from 'lucide-react';
+import { Maximize2, Minimize2, Sparkles } from 'lucide-react';
 import { CampusScene } from './CampusScene';
 import type { CampusSignInfo } from './CampusSignText';
 import { CampusAmbience } from './CampusAmbience';
@@ -25,7 +25,7 @@ interface CampusStageProps {
   /** Ticker above the frame. */
   bubble: React.ReactNode;
   bubbleHidden?: boolean;
-  bubbleAction?: React.ReactNode;
+  frameAction?: React.ReactNode;
   bubbleActionSlot?: boolean;
   /** Blinking dot in the ticker: green for my campus, blue while spectating. */
   bubbleDot?: string;
@@ -49,7 +49,7 @@ export function CampusStage({
   sign,
   bubble,
   bubbleHidden = false,
-  bubbleAction,
+  frameAction,
   bubbleActionSlot = false,
   bubbleDot = '#22c55e',
   fill = false,
@@ -66,12 +66,11 @@ export function CampusStage({
       {/* Speech-bubble ticker just above the campus: RPG Dialog Style */}
       <div id={bubbleActionSlot || bubbleHidden ? 'campus-bubble' : undefined} className="campus-collapse w-full" data-hidden={bubbleHidden}>
         <div inert={bubbleHidden} className="min-h-0">
-          <div className={`w-full flex justify-center mb-1.5 px-2 relative ${bubbleActionSlot ? 'items-center pr-24 min-h-11' : ''}`}>
+          <div className={`w-full flex justify-center mb-1.5 px-2 relative ${bubbleActionSlot ? 'items-center min-h-7' : ''}`}>
             <div className={`rpg-speech-bubble px-3 py-1 flex items-center gap-1.5 z-20 shadow-[1px_1px_0px_#261608] ${bubbleActionSlot ? 'min-w-0 max-w-full' : ''}`}>
               <span style={{ backgroundColor: bubbleDot }} className="w-2 h-2 border border-[#261608] inline-block animate-pixel-blink" />
               <p className={`font-pixel text-[11px] font-bold text-[#261608] tracking-tight ${bubbleActionSlot ? 'truncate' : 'flex items-center gap-1'}`}>{bubble}</p>
             </div>
-            {bubbleAction}
           </div>
         </div>
       </div>
@@ -83,6 +82,7 @@ export function CampusStage({
         ref={frameRef}
         data-campus-stage
         {...frameProps}
+        style={{ ...frameProps?.style, ...(fill && bubbleActionSlot ? { minHeight: 0 } : {}) }}
         className={`w-full ${fill ? CAMPUS_FILL_HEIGHT : CAMPUS_FIXED_HEIGHT} relative border-4 border-[#261608] bg-[#38a134] cursor-pointer select-none touch-manipulation shadow-[4px_4px_0px_#261608] ${frameClassName}`}
       >
         {/* With fill the scene is taken out of the flow: the svg's viewBox would otherwise give the frame a minimum
@@ -104,6 +104,7 @@ export function CampusStage({
           <span className="game-campus-label-text">{stage.features[0]}</span>
         </div>
 
+        {frameAction}
         {children}
       </div>
     </div>
@@ -118,6 +119,12 @@ function frameButtonClick(event: React.MouseEvent<HTMLButtonElement>, run?: () =
   run?.();
 }
 
+export const CampusWideButton = React.forwardRef<HTMLButtonElement, { applied: boolean; controls: string; onChange: () => void; aboveVisitNav?: boolean }>(function CampusWideButton({ applied, controls, onChange, aboveVisitNav = false }, ref) {
+  const Icon = applied ? Minimize2 : Maximize2;
+  const label = applied ? '원래대로' : '넓게 보기';
+  return <button ref={ref} type="button" aria-label={label} title={label} aria-expanded={!applied} aria-controls={controls} onClick={(event) => frameButtonClick(event, onChange)} className={`pixel-plaque plaque-yellow absolute ${aboveVisitNav ? 'bottom-16' : 'bottom-2'} right-2.5 z-25 size-11 flex items-center justify-center`}><Icon size={20} aria-hidden="true" /></button>;
+});
+
 interface CampusSignButtonProps {
   /** Small pixel icon before the title. */
   icon: React.ReactNode;
@@ -129,16 +136,17 @@ interface CampusSignButtonProps {
   tooltip: string;
   testId?: string;
   onOpen?: () => void;
+  aboveWideButton?: boolean;
 }
 
 /** Wooden sign in the frame's lower-right corner (T5 상세 스탯; 학교 정보 while visiting). Mirrors the guestbook board. */
-export function CampusSignButton({ icon, title, value, valueTestId, ariaLabel, tooltip, testId, onOpen }: CampusSignButtonProps) {
+export function CampusSignButton({ icon, title, value, valueTestId, ariaLabel, tooltip, testId, onOpen, aboveWideButton = false }: CampusSignButtonProps) {
   return (
     <button
       type="button"
       onClick={(e) => frameButtonClick(e, onOpen)}
       data-testid={testId}
-      className="game-campus-sign-btn absolute bottom-2 right-2.5 z-25 min-w-11 min-h-11 cursor-pointer select-none bg-[#8b5327] text-[#fdf5df] border-2 border-[#261608] shadow-[2px_2px_0px_#261608] px-1.5 py-1 flex flex-col items-center justify-center gap-0.5 hover:brightness-110"
+      className={`game-campus-sign-btn absolute ${aboveWideButton ? 'bottom-16' : 'bottom-2'} right-2.5 z-25 min-w-11 min-h-11 cursor-pointer select-none bg-[#8b5327] text-[#fdf5df] border-2 border-[#261608] shadow-[2px_2px_0px_#261608] px-1.5 py-1 flex flex-col items-center justify-center gap-0.5 hover:brightness-110`}
       title={tooltip}
       aria-label={ariaLabel}
     >
