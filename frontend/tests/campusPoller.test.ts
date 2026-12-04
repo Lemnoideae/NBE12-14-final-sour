@@ -35,6 +35,38 @@ test('첫 조회와 1초 활동, 5초 상세, 신선한 활동 건너뛰기', as
   h.poller.stop();
 });
 
+test('상세 응답이 수십 ms 늦어도 요청 시작 tick에서 5초마다 상세를 조회한다', async () => {
+  let now = 0;
+  let tick = () => {};
+  const detailsAt: number[] = [];
+  const pending: Array<() => void> = [];
+  const poller = createCampusPoller({
+    now: () => now, isHidden: () => false, isFresh: () => true,
+    interval: (callback) => { tick = callback; return () => {}; },
+    request: (parts) => {
+      if (parts.includes('detail')) detailsAt.push(now);
+      return new Promise((resolve) => pending.push(() => resolve(snapshot())));
+    },
+    receive: () => {},
+  });
+  const respond = async () => { now += 50; pending.shift()?.(); for (let i = 0; i < 10; i++) await Promise.resolve(); };
+  poller.start(); await respond();
+  for (let second = 1; second <= 10; second++) {
+    now = second * 1000; tick();
+    if (pending.length) await respond();
+  }
+  assert.deepEqual(detailsAt, [0, 5000, 10000]);
+  poller.stop();
+});
+
+test('다섯 번째 tick이 1ms 일찍 와도 상세를 다음 초로 미루지 않는다', async () => {
+  const h = harness();
+  h.poller.start(); await h.flush(); h.setFresh(true);
+  await h.tick(4999);
+  assert.deepEqual(h.calls[1], ['detail']);
+  h.poller.stop();
+});
+
 test('숨긴 탭, 진행 중 요청, 오류 백오프와 중지 후 응답 무시', async () => {
   let resolve!: (value: CampusSnapshot) => void;
   let count = 0;
