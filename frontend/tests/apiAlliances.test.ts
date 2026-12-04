@@ -1417,16 +1417,58 @@ test('계약 센서: 연합 생성·상세 계약이 바뀌면 화면을 다시 
 
 test('연합 목록에서 추가 페이지를 불러오고 번호 입력 없이 가입 신청한다', async () => {
   const summary = (id: number, name: string) => ({ ...alliance(id, { name }), memberCount: 1 });
+  const directoryQueries: string[] = [];
   const h = mount({ list(url) {
+    if (url.pathname === '/api/v1/alliances/8/universities') return ok([
+      { id: YONSEI, name: '연세대학교', logoUrl: 'https://cdn.example/yonsei.png' }, { id: 4, name: '전남대학교', logoUrl: null }]);
+    if (url.pathname === '/api/v1/alliances/9/universities') return ok([{ id: YONSEI, name: '연세대학교', logoUrl: null }, { id: 4, name: '전남대학교', logoUrl: null }]);
+    if (url.pathname === '/api/v1/alliances/7/universities') return ok([{ id: 4, name: '전남대학교', logoUrl: null }]);
     if (url.pathname !== '/api/v1/alliances') return undefined;
+    directoryQueries.push(url.search);
     return url.searchParams.has('cursor') ? ok({ items: [summary(7, '다음 연합')], nextCursor: null })
-      : ok({ items: [summary(8, '첫 연합')], nextCursor: 8 });
+      : ok({ items: [{ ...summary(9, '꽉 찬 연합'), memberCount: 2 }, summary(8, '첫 연합')], nextCursor: 8 });
   } });
   await openAllianceTab('연합 찾기');
   await screen.findByRole('button', { name: '첫 연합 상세 보기' });
+  // 모집 중만이 아니라 ACTIVE 전체를 받아, 정원이 찬 연합은 '정원 마감'으로 함께 보인다
+  assert.deepEqual(directoryQueries, ['?status=ACTIVE']);
+  const statuses = () => screen.getAllByTestId('alliance-card-status').map((badge) => badge.textContent?.trim());
+  assert.deepEqual(statuses(), ['정원 마감', '모집 중']);
+  fireEvent.click(screen.getByRole('button', { name: '꽉 찬 연합 상세 보기' }));
+  const fullDetail = await screen.findByRole('article', { name: '연합 #9' });
+  await within(fullDetail).findByText('정원이 찬 연합이라 가입 신청할 수 없어요.');
+  assertAbsent(within(fullDetail).queryByRole('button', { name: '이 연합에 가입 신청' }));
+  assertAbsent(within(fullDetail).queryByRole('button', { name: /새로고침/ }), '연합 상세에는 새로고침 버튼이 없다');
+  // 상세의 상태는 '활동 중' 대신 가입할 수 있는지로 보인다
+  await waitFor(() => assert.equal(within(fullDetail).getByTestId('alliance-status').textContent?.trim(), '모집 마감'));
+  // 상세는 카드의 버튼 아래에 붙는 팝오버로 열리고, Esc나 바깥을 누르면 닫혀 버튼으로 돌아간다
+  const trigger = screen.getByRole('button', { name: '꽉 찬 연합 상세 보기' });
+  const popover = screen.getByRole('dialog', { name: '연합 #9 상세' });
+  assert.ok(popover.contains(fullDetail));
+  assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+  assertSameNode(document.activeElement, popover);
+  fireEvent.keyDown(popover, { key: 'Escape' });
+  assertAbsent(screen.queryByRole('dialog', { name: '연합 #9 상세' }));
+  assertSameNode(document.activeElement, trigger);
+  fireEvent.click(trigger);
+  await screen.findByRole('dialog', { name: '연합 #9 상세' });
+  fireEvent.pointerDown(document.body);
+  assertAbsent(screen.queryByRole('dialog', { name: '연합 #9 상세' }));
+  // 목록을 스크롤하면 떠 있던 팝오버가 엉뚱한 곳에 남지 않도록 닫힌다
+  fireEvent.click(trigger);
+  await screen.findByRole('dialog', { name: '연합 #9 상세' });
+  fireEvent.scroll(trigger.closest('article')!.parentElement!);
+  assertAbsent(screen.queryByRole('dialog', { name: '연합 #9 상세' }));
+  // 카드마다 소속 학교의 로고와 이름: 로고가 없으면 첫 글자 배지
+  const card = screen.getByRole('article', { name: '첫 연합' });
+  const schools = await within(card).findByRole('list', { name: '첫 연합 소속 학교' });
+  assert.deepEqual(within(schools).getAllByRole('listitem').map((item) => item.lastElementChild?.textContent), ['연세대학교', '전남대학교']);
+  assert.equal(within(schools).getByRole('img', { name: '연세대학교 이미지', hidden: true }).getAttribute('src'), 'https://cdn.example/yonsei.png');
+  assert.ok(within(schools).getByRole('img', { name: '전남대학교 기본 배지', hidden: true }));
   fireEvent.click(screen.getByRole('button', { name: '연합 목록 더 보기' }));
   fireEvent.click(await screen.findByRole('button', { name: '다음 연합 상세 보기' }));
-  assertSameNode(document.activeElement, screen.getByRole('heading', { name: '연합 #7 상세' }));
+  assertSameNode(document.activeElement, screen.getByRole('dialog', { name: '연합 #7 상세' }));
+  await waitFor(() => assert.equal(within(screen.getByRole('article', { name: '연합 #7' })).getByTestId('alliance-status').textContent?.trim(), '모집 중'));
   fireEvent.click(await screen.findByRole('button', { name: '이 연합에 가입 신청' }));
   await waitFor(() => assert.deepEqual(h.routes('POST /api/v1/alliances/7/applications'), ['POST /api/v1/alliances/7/applications']));
 });

@@ -4,6 +4,10 @@ import { ALLIANCE_MAX_SCHOOLS, ALLIANCE_STATUS_LABEL, MATCH_STATUS_LABEL, type A
 import { useAllianceApplications, useAllianceDirectory, useAllianceInvitations, useFilteredAllianceMatches, useAllianceSchools, type AllianceSummary, type InvitationApprovalBlock, type InvitationRow, type MatchFilters } from '../api/allianceLists';
 import { errorMessage, isApiError } from '../api/errors';
 import { LoadNotice } from './LoadNotice';
+import { Popover } from './Popover';
+import { ImageFallback } from './SharedImage';
+import { SCHOOL_LOGO_ASSETS } from '../data/schoolLogos';
+import type { SchoolId } from '../data/schoolIds';
 
 const PANEL = 'rpg-box p-3 bg-[#fdf5df] border-2 border-[#261608] flex flex-col gap-2 text-xs';
 const BUTTON = 'pixel-plaque plaque-wood min-h-11 px-3 py-2 text-xs font-bold disabled:opacity-50';
@@ -19,8 +23,13 @@ interface Pages<T> {
   refetch: () => Promise<unknown>; fetchNextPage: () => Promise<unknown>;
 }
 
-function PageRows<T extends { id: number }>({ name, query, empty, filter, row }: {
+const ROW = 'border-b border-[#b9a076] pb-2 break-words';
+
+function PageRows<T extends { id: number }>({ name, query, empty, filter, row, itemClassName = ROW, listClassName = 'flex flex-col gap-2' }: {
   name: string; query: Pages<T>; empty: string; filter?: (item: T) => boolean; row: (item: T) => ReactNode;
+  /** Card lists draw their own frame instead of the row divider. */
+  itemClassName?: string;
+  listClassName?: string;
 }) {
   const status = isApiError(query.error) ? query.error.status : null;
   const denied = status === 401 || status === 403 || status === 404;
@@ -31,8 +40,8 @@ function PageRows<T extends { id: number }>({ name, query, empty, filter, row }:
   const items = [...new Map(query.data?.pages.flatMap((page) => page.items.map((item) => [item.id, item] as const))).values()];
   const visible = filter ? items.filter(filter) : items;
   return <>
-    {visible.length ? <ul role="list" className="flex flex-col gap-2" aria-label={name}>
-      {visible.map((item) => <li key={item.id} className="border-b border-[#b9a076] pb-2 break-words">{row(item)}</li>)}
+    {visible.length ? <ul role="list" className={listClassName} aria-label={name}>
+      {visible.map((item) => <li key={item.id} className={itemClassName}>{row(item)}</li>)}
     </ul> : <p>{query.hasNextPage ? '이 페이지에는 해당 항목이 없어요. 더 찾아볼 수 있어요.' : empty}</p>}
     {query.isFetchNextPageError && <p role="alert">다음 페이지를 가져오지 못했어요. {errorMessage(query.error)}</p>}
     {query.hasNextPage && <button type="button" className={`${BUTTON} self-start`} disabled={query.isFetching}
@@ -40,23 +49,64 @@ function PageRows<T extends { id: number }>({ name, query, empty, filter, row }:
   </>;
 }
 
-export function AllianceDirectory({ userId, mode, ownId, disabled, onSelect }: {
+export function AllianceDirectory({ userId, mode, ownId, disabled, onSelect, openId, onClose, detail }: {
   userId: number; mode: 'recruiting' | 'opponents' | 'history'; ownId?: number; disabled?: boolean;
   onSelect: (alliance: AllianceSummary) => void;
+  /** 연합 찾기: the card whose detail popover is open, how to close it and what it shows */
+  openId?: number | null; onClose?: () => void; detail?: (alliance: AllianceSummary) => ReactNode;
 }) {
   const query = useAllianceDirectory(userId, mode);
   const name = mode === 'recruiting' ? '연합 목록' : mode === 'opponents' ? '상대 연합 목록' : '이전 소속 연합 목록';
+  // 연합 찾기: one card per alliance with its schools, two to a row
+  if (mode === 'recruiting') return <div className={PANEL}>
+    <h3 className="text-sm font-black">{name}</h3>
+    <PageRows name={name} query={query} empty="표시할 연합이 없어요." itemClassName="min-w-0 break-words" listClassName="grid grid-cols-2 gap-2"
+      row={(item) => <AllianceCard userId={userId} alliance={item} disabled={disabled} open={openId === item.id}
+        onOpenChange={(next) => { if (next) onSelect(item); else onClose?.(); }}>{detail?.(item)}</AllianceCard>} />
+  </div>;
   return <div className={PANEL}>
     <h3 className="text-sm font-black">{name}</h3>
     <PageRows name={name} query={query} empty="표시할 연합이 없어요."
       filter={mode === 'opponents' ? (item) => item.id !== ownId && item.memberCount === ALLIANCE_MAX_SCHOOLS : undefined}
       row={(item) => <>
-        <button type="button" className={`${BUTTON} max-w-full break-words text-left ${mode === 'recruiting' ? '' : 'mb-4'}`} disabled={disabled} onClick={() => onSelect(item)}>
-          {item.name} {mode === 'opponents' ? '선택' : mode === 'history' ? '종료 대결 보기' : '상세 보기'}
+        <button type="button" className={`${BUTTON} mb-4 max-w-full break-words text-left`} disabled={disabled} onClick={() => onSelect(item)}>
+          {item.name} {mode === 'opponents' ? '선택' : '종료 대결 보기'}
         </button>
         <p>{ALLIANCE_STATUS_LABEL[item.status]} · 학교 {item.memberCount}/{ALLIANCE_MAX_SCHOOLS} · {date.format(new Date(item.expiredAt))} 만료</p>
       </>} />
   </div>;
+}
+
+function AllianceCard({ userId, alliance, disabled, open, onOpenChange, children }: {
+  userId: number; alliance: AllianceSummary; disabled?: boolean; open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode;
+}) {
+  const schools = useAllianceSchools(userId, alliance.id);
+  const full = alliance.memberCount >= ALLIANCE_MAX_SCHOOLS;
+  // Half-width card: status row on top, then the name and expiry, so nothing is squeezed side by side
+  return <article aria-label={alliance.name} className="flex h-full flex-col gap-2 border-2 border-[#261608] bg-white/70 p-2 shadow-[2px_2px_0px_#261608]">
+    <div className="flex items-center justify-between gap-1">
+      <span data-testid="alliance-card-status" className={`border-2 px-1 py-0.5 text-[11px] font-bold ${full ? 'border-[#b91c1c] bg-[#fee2e2] text-[#991b1b]' : 'border-[#15803d] bg-[#dcfce7] text-[#166534]'}`}>
+        {full ? '정원 마감' : '모집 중'}
+      </span>
+      <span className="text-[11px] font-bold">학교 {alliance.memberCount}/{ALLIANCE_MAX_SCHOOLS}</span>
+    </div>
+    <div className="flex flex-col gap-1">
+      <h4 className="text-sm font-black">{alliance.name}</h4>
+      <p className="text-[11px]">{date.format(new Date(alliance.expiredAt))} 만료</p>
+    </div>
+    {schools.isSuccess ? <ul role="list" aria-label={`${alliance.name} 소속 학교`} className="flex flex-col gap-1">
+      {schools.data.map((school) => <li key={school.id} className="flex min-w-0 items-center gap-1.5">
+        <span aria-hidden="true" className="grid size-6 shrink-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center overflow-hidden border-2 border-[#261608] bg-[#0284c7] text-[11px] font-bold text-white">
+          <ImageFallback url={school.logoUrl ?? undefined} defaultUrl={SCHOOL_LOGO_ASSETS[school.id as SchoolId]} name={school.name} className="size-full" />
+        </span>
+        <span className="min-w-0 text-[11px] font-bold">{school.name}</span>
+      </li>)}
+    </ul> : <p>{schools.isError ? '소속 학교를 불러오지 못했어요.' : '소속 학교를 불러오는 중이에요.'}</p>}
+    <Popover open={open} onOpenChange={onOpenChange} title={`연합 #${alliance.id} 상세`} trigger="상세 보기" className="mt-auto"
+      triggerLabel={`${alliance.name} 상세 보기`} triggerClassName={`${BUTTON} w-full`} disabled={disabled}>
+      {children}
+    </Popover>
+  </article>;
 }
 
 export function AllianceSchoolList({ userId, allianceId }: { userId: number; allianceId: number }) {

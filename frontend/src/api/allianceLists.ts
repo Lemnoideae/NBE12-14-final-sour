@@ -43,7 +43,8 @@ function usePages<T extends { id: number }>(userId: number, path: string, filter
 
 export function useAllianceDirectory(userId: number, mode: 'recruiting' | 'opponents' | 'history') {
   const filters: Record<string, string | boolean> = mode === 'history' ? { scope: 'MEMBERSHIP_HISTORY' }
-    : mode === 'recruiting' ? { recruiting: true } : { status: 'ACTIVE' };
+    // 연합 찾기도 ACTIVE 전체를 받는다: 정원이 찬 연합은 화면에서 '정원 마감'으로 보여 준다 (recruiting=true면 서버가 빼 버린다)
+    : { status: 'ACTIVE' };
   return usePages<AllianceSummary>(userId, '/alliances', filters);
 }
 

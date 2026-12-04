@@ -9,7 +9,7 @@ import {
   type AllianceCreateRequest, type AllianceMatch, type ApplicationDecision, type MatchDecision, type MatchMemory,
 } from '../api/alliances';
 import { errorMessage, fieldErrorMap, isApiError } from '../api/errors';
-import { useFilteredAllianceMatches } from '../api/allianceLists';
+import { useAllianceSchools, useFilteredAllianceMatches } from '../api/allianceLists';
 import { matchContributionView, matchScoreView } from '../utils/matchScoreView';
 import { useMyInfo } from '../api/users';
 import { kstDateTimeInput, validateMatchSchedule } from '../api/matchSchedule';
@@ -746,6 +746,9 @@ function AllianceSearch({ headingRef, userId, now, mine }: {
   const id = useId();
   const [input, setInput] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
+  // 카드의 상세 팝오버에 연 연합
+  const [cardId, setCardId] = useState<number | null>(null);
+  // 연합 ID로 찾은 연합: 폼 아래에 바로 보인다
   const [allianceId, setAllianceId] = useState<number | null>(null);
   const [lookupOpen, setLookupOpen] = useState(false);
   const result = useRef<HTMLHeadingElement>(null);
@@ -755,6 +758,10 @@ function AllianceSearch({ headingRef, userId, now, mine }: {
     else setAllianceId(nextId);
   };
   useEffect(() => { if (allianceId !== null) result.current?.focus(); }, [allianceId]);
+  // A card that says 정원 마감 gets no apply button (an ID lookup lets the server answer instead)
+  const actions = (id: number, full = false) => id === mine?.id ? <p className="text-[11px] font-bold">우리 연합이에요.</p>
+    : mine === null ? full ? <p className="text-[11px] font-bold">정원이 찬 연합이라 가입 신청할 수 없어요.</p>
+      : <ApplyButton userId={userId} allianceId={id} /> : null;
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const parsed = parseAllianceId(input);
@@ -763,14 +770,9 @@ function AllianceSearch({ headingRef, userId, now, mine }: {
   };
   return <>
     <h2 ref={headingRef} tabIndex={-1} className="text-sm font-black">연합 찾기</h2>
-    {allianceId !== null && <>
-      <h3 ref={result} tabIndex={-1} className="text-sm font-black">연합 #{allianceId} 상세</h3>
-      <AllianceDetail key={allianceId} userId={userId} allianceId={allianceId} now={now} actions={
-        allianceId === mine?.id ? <p className="text-[11px] font-bold">우리 연합이에요.</p>
-          : mine === null ? <ApplyButton userId={userId} allianceId={allianceId} /> : null
-      } />
-    </>}
-    <AllianceDirectory userId={userId} mode="recruiting" onSelect={(alliance) => lookup(alliance.id)} />
+    <AllianceDirectory userId={userId} mode="recruiting" openId={cardId} onSelect={(alliance) => setCardId(alliance.id)} onClose={() => setCardId(null)}
+      detail={(alliance) => <AllianceDetail userId={userId} allianceId={alliance.id} now={now}
+        actions={actions(alliance.id, alliance.memberCount >= ALLIANCE_MAX_SCHOOLS)} />} />
     <LookupToggle open={lookupOpen} controls={`${id}-lookup`} onToggle={() => setLookupOpen((open) => !open)} />
     <div id={`${id}-lookup`} hidden={!lookupOpen}>
       <form noValidate onSubmit={submit} aria-labelledby={`${id}-title`} className={`${BOX} text-xs`}>
@@ -784,6 +786,10 @@ function AllianceSearch({ headingRef, userId, now, mine }: {
         </div>
         {problem && <p id={`${id}-problem`} role="alert" className={ERROR_TEXT}>{problem}</p>}
       </form>
+      {allianceId !== null && <>
+        <h3 ref={result} tabIndex={-1} className="mt-2 text-sm font-black">연합 #{allianceId} 상세</h3>
+        <AllianceDetail key={allianceId} userId={userId} allianceId={allianceId} now={now} actions={actions(allianceId)} />
+      </>}
     </div>
   </>;
 }
@@ -798,6 +804,9 @@ function AllianceDetail({ userId, allianceId, now, onMissing, actions }: {
   // Runs once when the 404 arrives; the parent passes a new callback on every render, so it is not a dependency.
   useEffect(() => { if (missing) onMissing?.(); }, [missing]);
   const alliance = query.data;
+  // 연합 찾기에서는 '활동 중' 대신 가입할 수 있는지를 보인다 (소속 학교 목록과 같은 조회라 요청이 늘지 않는다)
+  const schools = useAllianceSchools(userId, allianceId);
+  const recruiting = alliance?.status === 'ACTIVE' && schools.isSuccess ? schools.data.length < ALLIANCE_MAX_SCHOOLS : undefined;
 
   return (
     <article aria-label={`연합 #${allianceId}`} data-testid="alliance-detail" aria-busy={query.isFetching} className={`${BOX} text-xs`}>
@@ -809,27 +818,26 @@ function AllianceDetail({ userId, allianceId, now, onMissing, actions }: {
             {!missing && <button type="button" className={`${BUTTON} self-start`} onClick={() => void query.refetch()}>다시 조회</button>}
           </div>
         ) : alliance && <>
-          <AllianceFields alliance={alliance} now={now} />
+          <AllianceFields alliance={alliance} now={now} recruiting={recruiting} />
           <AllianceSchoolList userId={userId} allianceId={allianceId} />
           {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
         </>}
-      <div className="flex flex-wrap gap-2">
-        {!missing && (
-          <button type="button" className={`${BUTTON} flex items-center gap-1`} disabled={query.isFetching} onClick={() => void query.refetch()}>
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {query.isFetching && !query.isPending ? '새로고침 중…' : '새로고침'}
-          </button>
-        )}
-      </div>
     </article>
   );
 }
 
-function AllianceFields({ alliance, now }: { alliance: Alliance; now: () => number }) {
+function AllianceFields({ alliance, now, recruiting }: {
+  alliance: Alliance; now: () => number;
+  /** Set when browsing: 모집 중 (green) or 모집 마감 (light red) replaces 활동 중 */
+  recruiting?: boolean;
+}) {
+  const tone = recruiting === undefined ? 'border-[#261608] bg-white'
+    : recruiting ? 'border-[#15803d] bg-[#dcfce7] text-[#166534]' : 'border-[#b91c1c] bg-[#fee2e2] text-[#991b1b]';
   return <>
     <div className="flex items-start justify-between gap-2">
       <h3 className="text-sm font-black break-words min-w-0">{alliance.name}</h3>
-      <span data-testid="alliance-status" className="shrink-0 border-2 border-[#261608] px-1.5 py-0.5 text-[11px] font-bold bg-white">
-        {ALLIANCE_STATUS_LABEL[alliance.status]}
+      <span data-testid="alliance-status" className={`shrink-0 border-2 px-1.5 py-0.5 text-[11px] font-bold ${tone}`}>
+        {recruiting === undefined ? ALLIANCE_STATUS_LABEL[alliance.status] : recruiting ? '모집 중' : '모집 마감'}
       </span>
     </div>
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
