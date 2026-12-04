@@ -33,6 +33,9 @@ def fixture(active, clicks, fail_click=False):
                     'university': {'id': 8, 'totalScore': 1, 'rank': 1, 'logoUrl': ''},
                     'department': {'id': 1, 'totalScore': 1}, 'schoolClicksLastSecond': 1,
                     'libraryBonus': False, 'criticalIndex': [], 'damageRateIndex': []}
+        elif path == '/map/universities':
+            data = [{'rank': 1, 'universityId': 5, 'name': '서울대학교', 'logoUrl': None,
+                     'totalScore': 1000, 'latitude': None, 'longitude': None}]
         elif path == '/alliances/me':
             data = mine if active else None
         elif path == '/alliances/25/matches':

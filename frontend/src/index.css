@@ -1056,8 +1056,8 @@
 .campus-compact-hud { container-type: inline-size; }
 @container (max-width: 320px) { .campus-compact-rank { display: none; } }
 @media (prefers-reduced-motion: no-preference) {
-  .campus-collapse { transition: grid-template-rows 250ms ease-in-out; }
-  .campus-collapse > div { transition: opacity 250ms ease-in-out, translate 250ms ease-in-out; }
+  [data-campus-animate='true'] .campus-collapse { transition: grid-template-rows 250ms ease-in-out; }
+  [data-campus-animate='true'] .campus-collapse > div { transition: opacity 250ms ease-in-out, translate 250ms ease-in-out; }
 }
 
 /* Mobile-only chrome collapses without removing the bottom navigation. */

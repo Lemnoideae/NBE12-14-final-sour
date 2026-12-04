@@ -174,7 +174,7 @@ function AppContent() {
   const [activeTab, setActiveTab] = useState<Exclude<NavTab, 'shop' | 'map'>>('campus');
   const centerTab = wideCampus ? 'campus' : activeTab;
   const visitingCampus = viewMode === 'visiting';
-  const { applied: campusWideApplied, hasRoom: campusHasRoom, measurementPaused: campusMeasurementPaused,
+  const { applied: campusWideApplied, animating: campusAnimating, hasRoom: campusHasRoom, measurementPaused: campusMeasurementPaused,
     expandButton, restoreButton, onGrowthRoomChange, changeWide: changeCampusWide } = useCampusWideControls(
     !wideCampus && ((viewMode === 'gameplay' && centerTab === 'campus') || visitingCampus), visitingCampus,
   );
@@ -649,7 +649,7 @@ function AppContent() {
     <LibraryEffectContext.Provider value={campusClicks.library?.display ?? null}>
     <UniversityActivityContext.Provider value={activitySource}>
     <AllianceNavProvider value={allianceNav}>
-      <div data-desktop-game={wideCampus ? '' : undefined} className={`w-full flex flex-col items-center justify-start select-none text-[#261608] ${backdrop}`}>
+      <div data-desktop-game={wideCampus ? '' : undefined} data-campus-animate={campusAnimating} className={`w-full flex flex-col items-center justify-start select-none text-[#261608] ${backdrop}`}>
         <div id="campus-profile" className="campus-collapse w-full" data-hidden={campusWideApplied}><div inert={campusWideApplied} className="min-h-0">
         <GameProfileBar mode={API_MODE} serviceChrome={serviceChrome} nickname={playerInfo.nickname} onCampus={goToMySchool} onNavigate={setViewMode}
           tools={MOCK_TOOLS && <button type="button" aria-haspopup="dialog" className="game-workspace-action shrink-0"

@@ -17,7 +17,8 @@ for (const [key, value] of Object.entries({ window: dom.window, document: dom.wi
   IS_REACT_ACT_ENVIRONMENT: true })) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 dom.window.HTMLElement.prototype.scrollIntoView = function () {};
 installDialogStub(dom.window);
-const { render, screen, fireEvent, cleanup, within, act } = await import('@testing-library/react');
+const { render, renderHook, screen, fireEvent, cleanup, within, act } = await import('@testing-library/react');
+const { useCampusWideControls } = await import('../src/hooks/useCampusWideControls');
 const { default: App } = await import('../src/App');
 const { MockGameProvider, useMockGame } = await import('../src/hooks/useMockGame');
 const { CompactCampusHud } = await import('../src/components/CompactCampusHud');
@@ -29,6 +30,51 @@ function Probe() { game = useMockGame(); return null; }
 function mount() { return render(React.createElement(MockGameProvider, null, React.createElement(React.Fragment, null, React.createElement(App), React.createElement(Probe)))); }
 afterEach(() => { cleanup(); dom.window.localStorage.clear(); });
 after(() => { assets.deregister(); dom.window.close(); });
+
+test('버튼으로만 전환을 켜고 시간 경과 또는 화면 이동과 언마운트에 정리한다', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const initial = renderHook(() => useCampusWideControls(true, false));
+  assert.equal(initial.result.current.animating, false);
+  initial.unmount();
+  dom.window.localStorage.setItem('campus-wide-view', 'true');
+  const view = renderHook(({ enabled }) => useCampusWideControls(enabled, false), { initialProps: { enabled: true } });
+  assert.equal(view.result.current.animating, false);
+  act(() => view.result.current.changeWide(false));
+  assert.equal(view.result.current.animating, true);
+  act(() => t.mock.timers.tick(300));
+  assert.equal(view.result.current.animating, false);
+  act(() => view.result.current.changeWide(true));
+  view.rerender({ enabled: false });
+  assert.equal(view.result.current.animating, false);
+  view.rerender({ enabled: true });
+  assert.equal(view.result.current.animating, false);
+  act(() => view.result.current.changeWide(false));
+  const clear = t.mock.method(globalThis, 'clearTimeout');
+  view.unmount();
+  assert.ok(clear.mock.callCount() > 0);
+});
+
+test('접힘 래퍼의 전환은 버튼 조작에서만 활성화된다', () => {
+  const view = mount();
+  const check = (expected: boolean) => {
+    const wrappers = [...document.querySelectorAll('.campus-collapse')];
+    assert.ok(wrappers.length >= 4);
+    for (const wrapper of wrappers) {
+      const ancestor = wrapper.closest('[data-campus-animate="true"]');
+      if (expected) assert.ok(ancestor); else assertAbsent(ancestor);
+    }
+  };
+  check(false);
+  fireEvent.click(screen.getByRole('button', { name: '넓게 보기' }));
+  check(true);
+  view.unmount();
+  mount();
+  check(false);
+  fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '순위' }));
+  assertAbsent(document.getElementById('campus-profile')?.closest('[data-campus-animate="true"]') ?? null);
+  fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '캠퍼스' }));
+  check(false);
+});
 
 test('접기·복원은 포커스와 접근성 상태를 바꾸고 캠퍼스 점수를 올리지 않는다', () => {
   mount();
@@ -210,8 +256,11 @@ test('방문 접힘 중 다른 탭으로 이동하면 상단 바를 다시 표�
   mount();
   fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '지도' }));
   fireEvent.click(screen.getByRole('button', { name: '부산대학교 방문' }));
+  for (const wrapper of document.querySelectorAll('.campus-collapse')) assertAbsent(wrapper.closest('[data-campus-animate="true"]'));
   fireEvent.click(screen.getByRole('button', { name: '넓게 보기' }));
+  for (const wrapper of document.querySelectorAll('.campus-collapse')) assert.ok(wrapper.closest('[data-campus-animate="true"]'));
   fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '순위' }));
+  assertAbsent(document.getElementById('campus-profile')?.closest('[data-campus-animate="true"]') ?? null);
   assert.equal(document.getElementById('campus-profile')?.dataset.hidden, 'false');
   assertAbsent(screen.queryByRole('button', { name: '원래대로' }));
 });
