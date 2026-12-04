@@ -48,13 +48,13 @@ export function RankingSchoolMenu({ school, source, onVisitSchool, onGoToLogin, 
       <h1 id={title}>{school.name}</h1>
       <p><span>현재 점수</span><strong>{school.score.toLocaleString('ko-KR')}점</strong></p>
     </header>
-    <div className="mt-3 flex flex-col items-start gap-2 text-xs">
+    <div className="ranking-school-actions mt-3 text-xs">
       <button type="button" className={BUTTON} disabled={!onVisitSchool || !!visitBlocked || lock}
-        onClick={() => { dismiss(); onVisitSchool?.(school.id); }}><Building2 aria-hidden="true" />캠퍼스로 이동</button>
+        onClick={() => { dismiss(); onVisitSchool?.(school.id); }}><Building2 aria-hidden="true" />캠퍼스 방문</button>
       {visitBlocked && <p>{visitBlocked}</p>}
       {source === 'api' && !school.isMine ? <ApiSchoolAlliance school={school} onGoToLogin={onGoToLogin}
         enabled={!!allianceActionsEnabled} onBusy={setLock} /> : <AllianceUnavailable reason={school.isMine ? '내 학교에는 연합 요청을 보낼 수 없어요.' : '목업에서는 연합 요청을 보낼 수 없어요.'} />}
-      <button type="button" ref={closeButton} className={BUTTON} disabled={lock} onClick={dismiss}><X aria-hidden="true" />닫기</button>
+      <button type="button" ref={closeButton} className={`${BUTTON} ranking-school-close`} disabled={lock} onClick={dismiss}><X aria-hidden="true" />닫기</button>
     </div>
   </dialog>;
 }

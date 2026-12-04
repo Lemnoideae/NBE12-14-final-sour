@@ -109,7 +109,7 @@ def verify(browser, url, width, height):
             activate(dialog.get_by_role('button', name='닫기'))
         activate(ranking.get_by_role('button', name='방문대학교 학교 메뉴', exact=True))
         with page.expect_response(lambda response: urlsplit(response.url).path == '/api/v1/universities/3'):
-            activate(page.get_by_role('dialog', name='방문대학교').get_by_role('button', name='캠퍼스로 이동'))
+            activate(page.get_by_role('dialog', name='방문대학교').get_by_role('button', name='캠퍼스 방문'))
         assert visits == ['/universities/3']
         print(f'PASS {width}×{height}: {label}, keyboard/touch, cancel, campus visit')
     finally:

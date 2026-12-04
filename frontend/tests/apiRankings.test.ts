@@ -265,7 +265,7 @@ for (const variant of ['signed-out', 'own-school', 'not-deployed'] as const) {
     if (variant === 'signed-out') screen.getByText('연합 기능을 이용하려면 로그인해 주세요.');
     assert.equal(screen.getByRole<HTMLButtonElement>('button', { name: '연합 초대' }).disabled, true);
     assert.equal(screen.getByRole<HTMLButtonElement>('button', { name: '연합 가입 신청' }).disabled, true);
-    fireEvent.click(screen.getByRole('button', { name: '캠퍼스로 이동' }));
+    fireEvent.click(screen.getByRole('button', { name: '캠퍼스 방문' }));
     assert.deepEqual(f.visits, [isMine ? 1 : 4]);
     assert.deepEqual(f.reads, []);
     assert.deepEqual(f.writes, []);
@@ -286,7 +286,7 @@ test('목업 PC·모바일 순위에서 시상대·일반 목록·내 학교만 
       fireEvent.click(buttons[index]);
       const menu = screen.getByRole('dialog', { name: title });
       assert.equal(within(menu).getByRole<HTMLButtonElement>('button', { name: '연합 초대' }).disabled, true);
-      fireEvent.click(within(menu).getByRole('button', { name: '캠퍼스로 이동' }));
+      fireEvent.click(within(menu).getByRole('button', { name: '캠퍼스 방문' }));
     }
     assert.equal(visits.length, 5);
     fireEvent.click(screen.getByRole('button', { name: '교내 학과' }));
