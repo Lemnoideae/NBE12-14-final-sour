@@ -77,12 +77,15 @@ class AllianceMatchControllerTest {
     void acceptMatch_returnsInProgress() throws Exception {
         OffsetDateTime now = OffsetDateTime.now();
         AllianceMatch match = AllianceMatch.request(10L, 20L, 6, now.plusHours(12));
-        match.accept(now);
+        match.startWithRoster(now, 101L, 102L, 201L, 202L);
         given(service.acceptMatch(1L, 50L)).willReturn(match);
         mvc.perform(patch("/api/v1/alliances/matches/50/accept")
                         .header(HttpHeaders.AUTHORIZATION, token()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.status").value("IN_PROGRESS"));
+                .andExpect(jsonPath("$.data.status").value("IN_PROGRESS"))
+                // 학교 이름이 없는 처리 응답은 기여를 비워 대결 상세 캐시에 '학교 #id'가 남지 않게 한다.
+                .andExpect(jsonPath("$.data.contributions").isArray())
+                .andExpect(jsonPath("$.data.contributions").isEmpty());
         verify(service).acceptMatch(1L, 50L);
     }
 

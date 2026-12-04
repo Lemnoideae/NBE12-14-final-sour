@@ -7,6 +7,7 @@ import com.back.nbe1214finalsour.domain.alliance.entity.AllianceMatchStatus;
 import com.back.nbe1214finalsour.domain.alliance.entity.AllianceStatus;
 import com.back.nbe1214finalsour.domain.alliance.entity.AllianceUniversityStatus;
 import com.back.nbe1214finalsour.domain.alliance.repository.AllianceListReader;
+import com.back.nbe1214finalsour.domain.university.repository.UniversityRepository;
 import com.back.nbe1214finalsour.global.exception.BusinessException;
 import com.back.nbe1214finalsour.global.exception.ErrorCode;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +22,7 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -37,13 +39,14 @@ class AllianceListServiceTest {
     @Mock private AllianceListReader reader;
     @Mock private AllianceQueryService alliances;
     @Mock private AllianceMatchService matches;
+    @Mock private UniversityRepository universities;
 
     private AllianceListService service;
 
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(NOW.toInstant(), ZoneId.of("Asia/Seoul"));
-        service = new AllianceListService(reader, alliances, matches, clock);
+        service = new AllianceListService(reader, alliances, matches, clock, universities);
     }
 
     @Test
@@ -193,7 +196,7 @@ class AllianceListServiceTest {
         AllianceMatch match = matching(AllianceMatchStatus.REQUESTED);
         when(reader.canRead(ALLIANCE_ID, SCHOOL_ID, NOW, false)).thenReturn(true);
 
-        assertThat(service.match(MATCH_ID, SCHOOL_ID)).isEqualTo(new AllianceMatchResponse(match));
+        assertThat(service.match(MATCH_ID, SCHOOL_ID)).isEqualTo(new AllianceMatchResponse(match, Map.of()));
         verify(reader).canRead(ALLIANCE_ID, SCHOOL_ID, NOW, false);
         verify(reader, never()).canRead(eq(OTHER_ALLIANCE_ID), any(), any(), anyBoolean());
     }
@@ -206,7 +209,7 @@ class AllianceListServiceTest {
         doReturn(false).when(reader).canRead(ALLIANCE_ID, SCHOOL_ID, NOW, false);
         doReturn(true).when(reader).canRead(OTHER_ALLIANCE_ID, SCHOOL_ID, NOW, false);
 
-        assertThat(service.match(MATCH_ID, SCHOOL_ID)).isEqualTo(new AllianceMatchResponse(match));
+        assertThat(service.match(MATCH_ID, SCHOOL_ID)).isEqualTo(new AllianceMatchResponse(match, Map.of()));
         verify(reader).canRead(ALLIANCE_ID, SCHOOL_ID, NOW, false);
         verify(reader).canRead(OTHER_ALLIANCE_ID, SCHOOL_ID, NOW, false);
     }
@@ -230,7 +233,7 @@ class AllianceListServiceTest {
         AllianceMatch match = matching(AllianceMatchStatus.FINISHED);
         when(reader.canRead(ALLIANCE_ID, SCHOOL_ID, NOW, true)).thenReturn(true);
 
-        assertThat(service.match(MATCH_ID, SCHOOL_ID)).isEqualTo(new AllianceMatchResponse(match));
+        assertThat(service.match(MATCH_ID, SCHOOL_ID)).isEqualTo(new AllianceMatchResponse(match, Map.of()));
         verify(reader).canRead(ALLIANCE_ID, SCHOOL_ID, NOW, true);
     }
 
