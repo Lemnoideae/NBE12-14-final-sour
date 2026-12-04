@@ -1,8 +1,9 @@
-import React, { useState, useEffect, type ReactNode, type UIEventHandler } from 'react';
-import { Crown, RefreshCw } from 'lucide-react';
+import React, { useState, useEffect, useId, useRef, type ReactNode, type UIEventHandler } from 'react';
+import { ChevronDown, Crown, RefreshCw } from 'lucide-react';
 import { ALLIANCE_INVITATIONS_ENABLED } from '../api/alliances';
 import { RankingHall } from './RankingHall';
-import { RankingSchoolMenu, RankingSchoolTrigger, type RankingSchool, type RankingSchoolNavigation } from './RankingSchoolMenu';
+import { RankingSchoolAccordionPanel, RankingSchoolTrigger, type RankingSchool, type RankingSchoolNavigation } from './RankingSchoolMenu';
+import { SchoolActionDropdown } from './SchoolActionMenu';
 import { soundManager } from '../utils/sound';
 import { useMySchool } from '../hooks/useSchoolViews';
 import { useRankingBoard, type RankingBoardRow, type RankingSchoolScope, type RankingTab } from '../hooks/useRankingBoard';
@@ -37,6 +38,10 @@ function RankingScroll({ desktopPanel, tab, onScroll, children }: {
   </div>;
 }
 
+type OpenRankingMenu =
+  | { kind: 'dropdown'; key: string; school: RankingSchool; anchorEl: HTMLElement; placement: 'top' | 'bottom' }
+  | { kind: 'accordion'; key: string; school: RankingSchool };
+
 export const RankingsView: React.FC<RankingsViewProps> = ({
   currentSchoolScore,
   school = null,
@@ -44,8 +49,17 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
   desktopPanel = false,
   onVisitSchool, onGoToLogin, visitBlocked, allianceActionsEnabled = ALLIANCE_INVITATIONS_ENABLED,
 }) => {
-  const [selectedSchool, setSelectedSchool] = useState<RankingSchool | null>(null);
-  const openSchoolMenu = onVisitSchool ? setSelectedSchool : undefined;
+  const [openMenu, setOpenMenu] = useState<OpenRankingMenu | null>(null);
+  const [menuBusy, setMenuBusy] = useState(false);
+  const dropdownId = useId();
+  const accordionId = useId();
+  const accordionRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const openDropdown = (key: string, placement: 'top' | 'bottom') => onVisitSchool ? (school: RankingSchool, anchorEl: HTMLElement) => {
+    if (menuBusy) return;
+    setOpenMenu(previous => previous?.kind === 'dropdown' && previous.key === key && previous.anchorEl === anchorEl
+      ? null : { kind: 'dropdown', key, school, anchorEl, placement });
+  } : undefined;
+  const dropdownExpanded = (key: string) => openMenu?.kind === 'dropdown' && openMenu.key === key;
   const [activeRankingTab, setActiveRankingTab] = useState<RankingTab>('school');
   const [refreshCountdown, setRefreshCountdown] = useState<number>(5);
 
@@ -122,6 +136,8 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
       <div className="grid grid-cols-3 gap-1 p-1 rpg-box bg-[#fdf5df]">
         <button type="button"
           onClick={() => {
+            if (menuBusy) return;
+            setOpenMenu(null);
             setActiveRankingTab('school');
             soundManager.playTabSound();
           }}
@@ -134,6 +150,8 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
 
         <button type="button"
           onClick={() => {
+            if (menuBusy) return;
+            setOpenMenu(null);
             setActiveRankingTab('dept');
             soundManager.playTabSound();
           }}
@@ -146,6 +164,8 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
 
         <button type="button"
           onClick={() => {
+            if (menuBusy) return;
+            setOpenMenu(null);
             setActiveRankingTab('personal');
             soundManager.playTabSound();
           }}
@@ -161,7 +181,8 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
       <RankingScroll desktopPanel={desktopPanel} tab={activeRankingTab} onScroll={onRankingScroll}>
       {rankingIsEmpty(board) && <p role="status" className="rpg-box p-3 font-pixel text-xs">표시할 순위가 없어요.</p>}
       {board.hall ? <RankingHall key={board.hall.scope} hall={board.hall} tab={activeRankingTab}
-        menuOpen={!!selectedSchool} openSchool={openSchoolMenu} /> : top1 && <div className="game-ranking-podium w-full border-3 border-[#261608] shadow-[2px_2px_0px_#261608] bg-[#38a134] overflow-hidden shrink-0 relative flex flex-col justify-end pt-2 pb-1 px-1.5">
+        menuOpen={openMenu !== null} openSchool={onVisitSchool ? (school, anchor) => openDropdown(`hall:${school.id}`, 'bottom')?.(school, anchor) : undefined}
+        activeSchoolId={openMenu?.kind === 'dropdown' && openMenu.key.startsWith('hall:') ? openMenu.school.id : null} controlsId={dropdownId} /> : top1 && <div className="game-ranking-podium w-full border-3 border-[#261608] shadow-[2px_2px_0px_#261608] bg-[#38a134] overflow-hidden shrink-0 relative flex flex-col justify-end pt-2 pb-1 px-1.5">
         <div className="absolute inset-x-0 top-0 h-6 bg-[#38bdf8] border-b-2 border-[#261608] flex items-center justify-between px-2">
           <span className="font-pixel text-[8px] text-white font-bold">
             👑 TOP 3 명예의 전당
@@ -174,7 +195,7 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
           {top2 ? (
             <div className="flex flex-col items-center">
               <div className="flex flex-col items-center mb-0.5">
-                <RankingSchoolTrigger row={top2} open={openSchoolMenu} className="flex min-w-0 flex-col items-center">
+                <RankingSchoolTrigger row={top2} open={openDropdown(`podium:${top2.key}`, 'bottom')} expanded={dropdownExpanded(`podium:${top2.key}`)} controlsId={dropdownId} className="flex min-w-0 flex-col items-center">
                   {renderPixelCrest(top2, 'md')}
                   <span className="font-pixel text-[10px] font-bold text-[#ffffff] drop-shadow-[1px_1px_0px_#261608] text-center truncate max-w-[75px]">{top2.name}</span>
                 </RankingSchoolTrigger>
@@ -193,7 +214,7 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
             <div className="flex flex-col items-center -mt-2">
               <Crown className="w-4 h-4 text-[#facc15] fill-[#facc15] drop-shadow-[1px_1px_0px_#261608] animate-bounce" />
               <div className="flex flex-col items-center mb-0.5">
-                <RankingSchoolTrigger row={top1} open={openSchoolMenu} className="flex min-w-0 flex-col items-center">
+                <RankingSchoolTrigger row={top1} open={openDropdown(`podium:${top1.key}`, 'bottom')} expanded={dropdownExpanded(`podium:${top1.key}`)} controlsId={dropdownId} className="flex min-w-0 flex-col items-center">
                   {renderPixelCrest(top1, 'lg')}
                   <span className="font-pixel text-xs font-black text-[#fef08a] drop-shadow-[1px_1px_0px_#261608] text-center truncate max-w-[85px]">{top1.name}</span>
                 </RankingSchoolTrigger>
@@ -211,7 +232,7 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
           {top3 ? (
             <div className="flex flex-col items-center">
               <div className="flex flex-col items-center mb-0.5">
-                <RankingSchoolTrigger row={top3} open={openSchoolMenu} className="flex min-w-0 flex-col items-center">
+                <RankingSchoolTrigger row={top3} open={openDropdown(`podium:${top3.key}`, 'bottom')} expanded={dropdownExpanded(`podium:${top3.key}`)} controlsId={dropdownId} className="flex min-w-0 flex-col items-center">
                   {renderPixelCrest(top3, 'md')}
                   <span className="font-pixel text-[10px] font-bold text-[#ffffff] drop-shadow-[1px_1px_0px_#261608] text-center truncate max-w-[75px]">{top3.name}</span>
                 </RankingSchoolTrigger>
@@ -232,39 +253,31 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
         className="game-ranking-list flex flex-col gap-1 max-h-[160px] overflow-y-auto pr-0.5"
         onScroll={desktopPanel ? undefined : onRankingScroll}
       >
-        {remainingRows.map((row) => (
-          <div
-            key={row.key}
-            className="game-ranking-row rpg-box p-1.5 flex items-center justify-between bg-[#fdf5df] border-2"
-          >
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="font-press-start text-[10px] font-black text-[#261608] w-5 text-center shrink-0">
-                {row.rank}
-              </span>
-              <RankingSchoolTrigger row={row} open={openSchoolMenu} className="flex items-center gap-1.5 min-w-0 text-left">
-                {renderPixelCrest(row, 'sm')}
-                <span className="min-w-0">
-                  <span className="font-pixel text-xs font-bold text-[#261608] truncate block">{row.name}</span>
-                  <span className="text-[8px] text-[#8b5327] font-mono block -mt-0.5">{row.subtitle}</span>
-                </span>
-              </RankingSchoolTrigger>
-            </div>
-
-            <div className="flex items-center gap-1 shrink-0">
-              <span className="font-press-start text-[9px] text-[#261608] font-bold">
-                {row.score.toLocaleString('ko-KR')}
-              </span>
-              {/* Null: nothing to compare against 00:00 KST (new member, or no copy for today), so no badge. */}
-              {row.change !== null && (
-                <span
-                  className={`text-[8px] font-mono px-0.5 py-0.2 border border-[#261608] font-bold ${RANK_TREND_TONE[rankTrend(row.change)]}`}
-                >
-                  {row.change}
-                </span>
-              )}
-            </div>
-          </div>
-        ))}
+        {remainingRows.map(row => {
+          const interactive = row.schoolId !== undefined && !!onVisitSchool;
+          const expanded = openMenu?.kind === 'accordion' && openMenu.key === row.key;
+          const content = <>
+            <span className="flex items-center gap-1.5 min-w-0">
+              <span className="font-press-start text-[10px] font-black text-[#261608] w-5 text-center shrink-0">{row.rank}</span>
+              {renderPixelCrest(row, 'sm')}
+              <span className="min-w-0"><span className="font-pixel text-xs font-bold text-[#261608] truncate block">{row.name}</span>
+                <span className="text-[8px] text-[#8b5327] font-mono block -mt-0.5">{row.subtitle}</span></span>
+            </span>
+            <span className="flex items-center gap-1 shrink-0">
+              <span className="font-press-start text-[9px] text-[#261608] font-bold">{row.score.toLocaleString('ko-KR')}</span>
+              {row.change !== null && <span className={`text-[8px] font-mono px-0.5 py-0.2 border border-[#261608] font-bold ${RANK_TREND_TONE[rankTrend(row.change)]}`}>{row.change}</span>}
+              {interactive && <ChevronDown aria-hidden="true" className="ranking-accordion-chevron" />}
+            </span>
+          </>;
+          return <div key={row.key} className={`game-ranking-row rpg-box bg-[#fdf5df] border-2 ${interactive ? 'ranking-accordion-row' : 'p-1.5 flex items-center justify-between'}`}>
+            {interactive ? <button type="button" ref={el => { accordionRefs.current[row.key] = el; }} className="ranking-accordion-trigger"
+              aria-expanded={expanded} aria-controls={expanded ? accordionId : undefined} aria-label={`${row.name} 학교 메뉴`}
+              onClick={() => { if (!menuBusy) setOpenMenu(expanded ? null : { kind: 'accordion', key: row.key, school: { id: row.schoolId!, name: row.name, score: row.score, isMine: row.isMine } }); }}>{content}</button> : content}
+            {expanded && openMenu.kind === 'accordion' && <RankingSchoolAccordionPanel id={accordionId} school={openMenu.school} source={board.source}
+              onVisitSchool={onVisitSchool} onGoToLogin={onGoToLogin} visitBlocked={visitBlocked} allianceActionsEnabled={allianceActionsEnabled}
+              onBusyChange={setMenuBusy} onClose={() => { setMenuBusy(false); setOpenMenu(null); }} returnFocusTo={() => accordionRefs.current[row.key] ?? null} />}
+          </div>;
+        })}
 
         {(board.hasMore || board.loadingMore) && (
           <button type="button"
@@ -291,7 +304,7 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
             <span className="game-ranking-self-rank font-press-start text-xs font-black text-[#261608] w-5 text-center shrink-0">
               {myRow.rank}
             </span>
-            <RankingSchoolTrigger row={myRow} open={openSchoolMenu} className="flex items-center gap-1.5 min-w-0">
+            <RankingSchoolTrigger row={myRow} open={openDropdown(`mine:${myRow.key}`, 'top')} expanded={dropdownExpanded(`mine:${myRow.key}`)} controlsId={dropdownId} className="flex items-center gap-1.5 min-w-0">
               {renderPixelCrest(myRow, 'sm')}
               <span className="font-pixel text-xs font-black text-[#261608] truncate">{myRow.name}</span>
             </RankingSchoolTrigger>
@@ -314,9 +327,9 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
         </div>
       )}
       </>) : <RankingStatusNotice board={board} />}
-      {selectedSchool && <RankingSchoolMenu school={selectedSchool} source={board.source}
-        onVisitSchool={onVisitSchool} onGoToLogin={onGoToLogin} visitBlocked={visitBlocked}
-        allianceActionsEnabled={allianceActionsEnabled} close={() => setSelectedSchool(null)} />}
+      {openMenu?.kind === 'dropdown' && <SchoolActionDropdown id={dropdownId} open anchorEl={openMenu.anchorEl} school={openMenu.school} source={board.source}
+        preferredPlacement={openMenu.placement} onVisitSchool={onVisitSchool} onGoToLogin={onGoToLogin} visitBlocked={visitBlocked}
+        allianceActionsEnabled={allianceActionsEnabled} onClose={() => setOpenMenu(null)} />}
     </div>
   );
 };

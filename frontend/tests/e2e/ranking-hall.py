@@ -130,7 +130,7 @@ def verify(page, url, touch, standalone, snapshot):
         assert page.evaluate('stepHall()') == 1
         expect(opener).to_be_focused()
         opener.press('Enter')
-        dialog = page.get_by_role('dialog', name='두 번째 대학교')
+        dialog = page.get_by_role('region', name='두 번째 대학교 학교 메뉴')
         expect(dialog.get_by_text('1,234,567점', exact=True)).to_be_visible()
         assert page.evaluate('stepHall()') == 0
         with page.expect_response(lambda response: '/rankings/universities?page=0&size=20' in response.url):

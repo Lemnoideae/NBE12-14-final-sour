@@ -682,16 +682,13 @@
 .game-school-summary { overflow-wrap: anywhere; }
 .game-school-summary > p { color: #65401f; }
 .game-school-summary h2 { font-weight: 900; }
-.ranking-school-heading { display: grid; justify-items: center; gap: .25rem; text-align: center; }
-.ranking-school-heading h1 { min-inline-size: 0; overflow-wrap: anywhere; font-size: var(--desktop-title, 1.125rem); font-weight: 900; line-height: 1.25; }
-.ranking-school-heading p { display: flex; align-items: baseline; gap: .375rem; font-size: .75rem; }
-.ranking-school-heading strong { font-size: .875rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* Centred column; every action but 닫기 shares one width so the stack lines up */
-.ranking-school-actions { display: flex; flex-direction: column; align-items: center; gap: .5rem; text-align: center; }
-.ranking-school-actions > .ranking-school-action:not(.ranking-school-close) { inline-size: min(100%, 11rem); justify-content: center; }
-.ranking-school-action { display: inline-flex; align-items: center; gap: .5rem; }
-.ranking-school-action svg { flex: none; inline-size: 1em; block-size: 1em; }
-.ranking-school-action:disabled { color: #444; border-color: #777; background: #e0e0e0; box-shadow: none; opacity: 1; cursor: not-allowed; }
+.ranking-accordion-row { display: flex; flex-direction: column; min-inline-size: 0; }
+.ranking-accordion-trigger { display: flex; align-items: center; justify-content: space-between; gap: .5rem; inline-size: 100%; min-block-size: 44px; padding: .375rem; background: transparent; border: 0; text-align: left; cursor: pointer; }
+.ranking-accordion-trigger:focus-visible { outline: 2px solid #261608; outline-offset: -2px; }
+.ranking-accordion-chevron { flex: none; inline-size: .875rem; block-size: .875rem; color: #5c3a1a; transition: transform 140ms ease; }
+.ranking-accordion-trigger[aria-expanded='true'] .ranking-accordion-chevron { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .ranking-accordion-chevron { transition: none; } }
+.ranking-accordion-body { padding: 0 .375rem .375rem; min-inline-size: 0; }
 .school-action-panel { background-color: #fdf5df; color: #261608; border: 3px solid #261608; box-shadow: inset 0 0 0 2px #ffffff, 3px 3px 0px #261608; padding: .625rem; }
 .school-action-dropdown { box-sizing: border-box; }
 @media (prefers-reduced-motion: no-preference) {
