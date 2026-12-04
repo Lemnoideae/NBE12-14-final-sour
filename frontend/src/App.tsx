@@ -46,6 +46,7 @@ import { TwoPhoneRankingComparison } from './components/TwoPhoneRankingCompariso
 import { OurSchoolGuestbookBottomSheet } from './components/OurSchoolGuestbookBottomSheet';
 import { ApiGuestbookBottomSheet } from './components/ApiGuestbookBottomSheet';
 import { ChatPreviewBar } from './components/ChatPreviewBar';
+import { ApiCampusChatPreview } from './components/ApiCampusChatPreview';
 import { ChatBottomSheet } from './components/ChatBottomSheet';
 import { BottomSheetDialog } from './components/BottomSheetDialog';
 import { BotCheckDialog } from './components/BotCheckDialog';
@@ -969,15 +970,11 @@ function AppContent() {
                   canUpgrade={clicker.api?.canUpgrade ?? false}
                   onClick={() => { setIsStatsSheetOpen(true); soundManager.playTabSound(); }}
                 />}
-                {!wideCampus && <div id="campus-chat" className="campus-collapse" data-hidden={campusWideApplied}><div inert={campusWideApplied} className="min-h-0"><ChatPreviewBar
-                  latestSender={API_MODE === 'api' ? '교내 채팅' : '새벽코딩러'}
-                  latestMessage={API_MODE === 'api' ? '열어서 대화하기' : '도서관 앞 클릭 모임 ㄱㄱ'}
-                  unreadCount={API_MODE === 'api' ? 0 : 12}
-                  onClick={() => {
-                    setIsChatSheetOpen(true);
-                    soundManager.playTabSound();
-                  }}
-                /></div></div>}
+                {!wideCampus && <div id="campus-chat" className="campus-collapse" data-hidden={campusWideApplied}><div inert={campusWideApplied} className="min-h-0">
+                  {API_MODE === 'api' ? <ApiCampusChatPreview active={viewMode === 'gameplay' && centerTab === 'campus'} onClick={() => {
+                    setIsChatSheetOpen(true); soundManager.playTabSound();
+                  }} /> : <ChatPreviewBar onClick={() => { setIsChatSheetOpen(true); soundManager.playTabSound(); }} />}
+                </div></div>}
               </>}
               nav={wideCampus ? (
                 <nav aria-label="캠퍼스 메뉴" className="game-center-nav">

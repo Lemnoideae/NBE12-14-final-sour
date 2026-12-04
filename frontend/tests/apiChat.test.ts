@@ -99,6 +99,9 @@ test('실제 채팅은 지연 로드하고 API 미리보기는 샘플 메시지�
   assert.match(panel, /lazy\(\(\) => import\('\.\/ApiChatBottomSheet'\)/);
   assert.match(panel, /<LazyApiChat embedded/);
   assert.match(app, /<LazyApiChat/);
-  assert.match(app, /unreadCount=\{API_MODE === 'api' \? 0 : 12\}/);
-  assert.match(app, /latestMessage=\{API_MODE === 'api' \? '열어서 대화하기'/);
+  const preview = readFileSync(new URL('../src/components/ApiCampusChatPreview.tsx', import.meta.url), 'utf8');
+  assert.match(app, /API_MODE === 'api' \? <ApiCampusChatPreview/);
+  assert.match(preview, /unreadCount=\{0\}/);
+  assert.match(preview, /latestMessage="열어서 대화하기"/);
+  assert.match(app, /: <ChatPreviewBar onClick=/);
 });
