@@ -291,17 +291,24 @@ for (const mode of ['active', 'scheduled', 'incoming', 'empty', 'error'] as cons
       return ok({ items: selected ? [row] : [], nextCursor: mode === 'incoming' && selected ? 50 : null });
     } });
     await openAllianceTab('대결');
-    const board = screen.getByRole('region', { name: '대결 현황' });
     const menu = screen.getByRole('tablist', { name: '대결 메뉴' });
+    if (mode === 'empty') {
+      // 대결이 없으면 위쪽 현황은 아예 없고 (아래 진행·예정이 알려 준다), 새 신청 탭이 열린다
+      await waitFor(() => assert.equal(within(menu).getByRole('tab', { name: '새 신청' }).getAttribute('aria-selected'), 'true'));
+      assertAbsent(screen.queryByRole('region', { name: '대결 현황' }));
+      assertAbsent(screen.queryByText('진행 중인 대결이 없어요'));
+      return;
+    }
+    const board = screen.getByRole('region', { name: '대결 현황' });
     if (mode === 'error') {
       await within(board).findByText('현황을 불러오지 못했어요.');
       assert.equal(within(menu).getByRole('tab', { name: '진행·예정' }).getAttribute('aria-selected'), 'true');
       within(board).getByRole('button', { name: '다시 시도' });
       return;
     }
-    const label = mode === 'active' ? /우리 연합 7 1,234점 56%, 상대 상대 연합 987점 44%/ : mode === 'scheduled' ? /상대 연합 대결 시작까지 1시간 0분/ : mode === 'incoming' ? /수락 대기 1건 이상/ : /새 대결 신청/;
+    const expected = mode === 'incoming' ? '신청 현황' : '진행·예정';
+    const label = mode === 'active' ? /우리 연합 7 1,234점 56%, 상대 상대 연합 987점 44%/ : mode === 'scheduled' ? /상대 연합 대결 시작까지 1시간 0분/ : /수락 대기 1건 이상/;
     const action = await within(board).findByRole('button', { name: label });
-    const expected = mode === 'incoming' ? '신청 현황' : mode === 'empty' ? '새 신청' : '진행·예정';
     await waitFor(() => assert.equal(within(menu).getByRole('tab', { name: expected }).getAttribute('aria-selected'), 'true'));
     fireEvent.click(action);
     assert.equal(within(menu).getByRole('tab', { name: expected }).getAttribute('aria-selected'), 'true');
@@ -439,7 +446,7 @@ test('현황 조회가 늦어도 사용자가 먼저 선택한 패널은 바뀌�
   assert.equal(within(menu).getByRole('tab', { name: '진행·예정' }).getAttribute('aria-selected'), 'true');
   fireEvent.click(within(menu).getByRole('tab', { name: '이력' }));
   await act(async () => release(ok({ items: [], nextCursor: null })));
-  await screen.findByText('진행 중인 대결이 없어요');
+  await waitFor(() => assertAbsent(screen.queryByRole('region', { name: '대결 현황' })));
   assert.equal(within(menu).getByRole('tab', { name: '이력' }).getAttribute('aria-selected'), 'true');
 });
 
@@ -997,7 +1004,8 @@ test('신청 처리 오류는 코드마다 알린다', async () => {
 const matchCard = async () => {
   await openAllianceTab('대결');
   const menu = await screen.findByRole('tablist', { name: '대결 메뉴' });
-  await waitFor(() => assertAbsent(within(screen.getByRole('region', { name: '대결 현황' })).queryByText('확인 중')));
+  // 현황은 다 읽으면 사라지거나(대결 없음) 내용으로 바뀐다
+  await waitFor(() => assert.ok(!screen.queryByRole('region', { name: '대결 현황' })?.textContent?.includes('확인 중')));
   if (!screen.queryByTestId('match-card')) fireEvent.click(within(menu).getByRole('tab', { name: '진행·예정' }));
   return screen.findByTestId('match-card');
 };
@@ -1087,7 +1095,7 @@ const confirmMatch = (card: HTMLElement, label: string) => {
 test('우리 연합에서 상대 연합에 대결을 신청하면 본문을 보내고, 대결 번호를 알리며 수락 대기 카드를 보인다', async () => {
   const f = mount({ mine: () => ok(alliance(7)) });
   const form = await openMatchRequest();
-  screen.getByText('진행 중인 대결이 없어요');
+  await waitFor(() => assertAbsent(screen.queryByRole('region', { name: '대결 현황' })));
   const submit = () => fireEvent.click(within(form).getByRole('button', { name: '대결 신청하기' }));
   submit();
   assert.equal(within(form).getByRole('alert').textContent, '상대 연합 ID를 입력해 주세요.');

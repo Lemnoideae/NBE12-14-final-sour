@@ -364,7 +364,8 @@ function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }:
   const contributions = first ? matchContributionView(first, alliance.id) : null;
   return <section aria-labelledby="alliance-matches" className="flex flex-col gap-2">
     <h2 id="alliance-matches" ref={headingRef} tabIndex={-1} className="text-sm font-black">연합 대결</h2>
-    <section aria-label="대결 현황" className={`${BOX} text-xs`}>
+    {/* Nothing in progress, scheduled or waiting: no summary at all (진행·예정 below already says so) */}
+    {(failed || loading || (score && activeRow) || scheduledRow || !!incomingPage?.items.length) && <section aria-label="대결 현황" className={`${BOX} text-xs`}>
       {failed ? <><p role="alert">현황을 불러오지 못했어요.</p><button type="button" className={BUTTON} onClick={() => {
         void active.refetch(); void scheduled.refetch(); void incoming.refetch(); if (activeRow) void detail.refetch();
       }}>다시 시도</button></> : loading ? <p role="status">확인 중</p> : score && activeRow ? <>
@@ -380,8 +381,8 @@ function AllianceMatches({ userId, alliance, visible, memory, now, headingRef }:
         {scheduledRow.opponent.name} 대결 시작까지 {scheduledRow.scheduledStartAt ? timeLeft(scheduledRow.scheduledStartAt, now()) ?? '확인 중' : '확인 중'}</button>
         : incomingPage?.items.length ? <button type="button" className="text-left font-bold" onClick={() => choose('requests')}>
           수락 대기 {incomingPage.items.length}건{incomingPage.nextCursor ? ' 이상' : ''}</button>
-          : <><p>진행 중인 대결이 없어요</p><button type="button" className={`${BUTTON} self-start`} onClick={() => choose('new')}>새 대결 신청</button></>}
-    </section>
+          : null}
+    </section>}
     <GamePanelTabs label="대결 메뉴" compact tabs={MATCH_PANELS} selected={panel} onSelect={choose}>
       {(tab) => <div className="flex flex-col gap-2">{tab === 'live' ? <>
         {liveNotice && <p role="status" className={`${BOX} text-xs`}>{liveNotice}</p>}
