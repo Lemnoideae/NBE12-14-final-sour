@@ -89,6 +89,7 @@ class GuestBookCreateIntegrationTest {
                 .andExpect(jsonPath("$.data.content").value("*** *** 응원"))
                 .andExpect(jsonPath("$.data.likeCount").value(0))
                 .andExpect(jsonPath("$.data.likedByMe").value(false))
+                .andExpect(jsonPath("$.data.author.userId").value(author.getId()))
                 .andExpect(jsonPath("$.data.author.nickname").value(author.getNickname()))
                 .andExpect(jsonPath("$.data.author.universityName").isString())
                 .andExpect(jsonPath("$.data.createdAt").isString());

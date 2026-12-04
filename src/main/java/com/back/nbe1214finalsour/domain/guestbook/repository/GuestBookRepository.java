@@ -21,7 +21,8 @@ public interface GuestBookRepository extends JpaRepository<GuestBook, Long> {
     /** 첫 페이지. 작성자의 학교를 표시하며 이메일과 비밀번호는 조회하지 않는다. */
     @Query("""
             select new com.back.nbe1214finalsour.domain.guestbook.dto.GuestBookListRow(
-                g.id, g.content, g.likeCount, author.nickname, authorUniversity.name, g.createdAt)
+                g.id, g.content, g.likeCount, author.id, author.status, author.deletedAt,
+                author.nickname, authorUniversity.name, g.createdAt)
             from GuestBook g
             join User author on author.id = g.userId
             join University authorUniversity on authorUniversity.id = author.universityId
@@ -33,7 +34,8 @@ public interface GuestBookRepository extends JpaRepository<GuestBook, Long> {
     /** cursor ID 이전 글만 가져온다. size+1개로 다음 페이지 존재 여부를 판단한다. */
     @Query("""
             select new com.back.nbe1214finalsour.domain.guestbook.dto.GuestBookListRow(
-                g.id, g.content, g.likeCount, author.nickname, authorUniversity.name, g.createdAt)
+                g.id, g.content, g.likeCount, author.id, author.status, author.deletedAt,
+                author.nickname, authorUniversity.name, g.createdAt)
             from GuestBook g
             join User author on author.id = g.userId
             join University authorUniversity on authorUniversity.id = author.universityId

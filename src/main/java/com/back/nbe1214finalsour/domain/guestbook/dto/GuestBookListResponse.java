@@ -12,6 +12,7 @@ public record GuestBookListResponse(List<Item> items, String nextCursor, boolean
                        Author author, OffsetDateTime createdAt) {
     }
 
-    public record Author(String nickname, String universityName) {
+    public record Author(@Schema(description = "작성자 회원 ID. 탈퇴한 작성자는 null", nullable = true) Long userId,
+                         String nickname, String universityName) {
     }
 }

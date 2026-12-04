@@ -6,6 +6,7 @@ import com.back.nbe1214finalsour.domain.user.dto.ChangePasswordRequest;
 import com.back.nbe1214finalsour.domain.user.dto.MyInfoResponse;
 import com.back.nbe1214finalsour.domain.user.dto.NicknameAvailabilityResponse;
 import com.back.nbe1214finalsour.domain.user.dto.UpdateProfileRequest;
+import com.back.nbe1214finalsour.domain.user.dto.UserProfileResponse;
 import com.back.nbe1214finalsour.domain.user.dto.WithdrawalRequest;
 import com.back.nbe1214finalsour.domain.user.service.UserService;
 import com.back.nbe1214finalsour.domain.user.validation.Nickname;
@@ -16,12 +17,14 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -64,6 +67,18 @@ public class UserController {
     @GetMapping("/me")
     public ApiResponse<MyInfoResponse> me(@AuthenticationPrincipal AuthUser authUser) {
         return ApiResponse.ok(userService.getMyInfo(authUser.userId()));
+    }
+
+    @Operation(summary = "회원 공개 프로필 조회", description = "로그인한 회원에게 이메일과 권한을 제외한 프로필을 제공한다.")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = UserErrorDocs.INVALID_INPUT),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = UserErrorDocs.UNAUTHORIZED),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "`USER_NOT_FOUND` 없거나 탈퇴한 회원")
+    })
+    @GetMapping("/{userId}/profile")
+    public ApiResponse<UserProfileResponse> profile(@PathVariable @Positive Long userId) {
+        return ApiResponse.ok(userService.getPublicProfile(userId));
     }
 
     /**

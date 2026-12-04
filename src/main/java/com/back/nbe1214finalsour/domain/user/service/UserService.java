@@ -9,6 +9,7 @@ import com.back.nbe1214finalsour.domain.university.entity.University;
 import com.back.nbe1214finalsour.domain.university.repository.DepartmentRepository;
 import com.back.nbe1214finalsour.domain.university.repository.UniversityRepository;
 import com.back.nbe1214finalsour.domain.user.dto.MyInfoResponse;
+import com.back.nbe1214finalsour.domain.user.dto.UserProfileResponse;
 import com.back.nbe1214finalsour.domain.user.dto.MyInfoResponse.ClickerInfo;
 import com.back.nbe1214finalsour.domain.user.dto.MyInfoResponse.DepartmentInfo;
 import com.back.nbe1214finalsour.domain.user.dto.MyInfoResponse.UniversityInfo;
@@ -57,7 +58,23 @@ public class UserService {
      * 401로 거절하는 것과 같은 기준이다. 정지·차단 회원은 로그인 때만 막으므로 여기서는 상태를 그대로 알려 준다 (계획 Q3).
      */
     public MyInfoResponse getMyInfo(Long userId) {
-        User user = findActiveUser(userId);
+        return buildMyInfo(findActiveUser(userId), userId);
+    }
+
+    /** 정지·차단 회원도 공개하되 탈퇴한 회원은 없는 회원과 같이 처리한다. */
+    public UserProfileResponse getPublicProfile(Long userId) {
+        User user = userRepository.findById(userId)
+                .filter(found -> found.getDeletedAt() == null && found.getStatus() != UserStatus.WITHDRAWN)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        MyInfoResponse info = buildMyInfo(user, userId);
+        return new UserProfileResponse(info.id(), info.nickname(), info.profileImageUrl(),
+                new UserProfileResponse.UniversityInfo(info.university().id(), info.university().name(), info.university().logoUrl()),
+                new UserProfileResponse.DepartmentInfo(info.department().id(), info.department().name()),
+                new UserProfileResponse.ClickerInfo(info.clicker().level(), info.clicker().clickPower()),
+                info.totalContribScore(), info.totalAttackScore());
+    }
+
+    private MyInfoResponse buildMyInfo(User user, Long userId) {
         // 학교·학과·클리커는 users의 외래키가 보장하므로 없으면 데이터 오류다
         University university = universityRepository.findById(user.getUniversityId()).orElseThrow();
         Department department = departmentRepository.findById(user.getDepartmentId()).orElseThrow();
