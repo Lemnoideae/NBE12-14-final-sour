@@ -183,6 +183,7 @@ function mount({ create, detail, mine, apply, decide, matchRequest, match, match
     watchSession && React.createElement(ApiSessionWatcher, { onEnded: () => {} }),
     React.createElement(ApiAllianceScreenPhone, {
       onBack: () => navigation.push('back'), onGoToLogin: () => navigation.push('login'), invitationsEnabled,
+      onShowSchoolOnMap: (schoolId: number) => navigation.push(`map:${schoolId}`),
       matches: createMatchMemory(() => store.storage), now,
     }),
   ) }));
@@ -1492,6 +1493,23 @@ test('받은 신청 목록은 번호 없이 승인되고 권한 오류가 나면
   const inbox = screen.getByRole('region', { name: '받은 가입 신청' });
   await within(inbox).findByRole('alert');
   assertAbsent(within(inbox).queryByRole('button', { name: '연세대학교 가입 신청 승인' }));
+});
+
+test('받은 가입 신청은 학교 로고를 함께 보이고, 학교 이름을 누르면 그 학교를 지도에서 보여 준다', async () => {
+  const f = mount({ mine: () => ok(alliance(7)), list(url) {
+    if (!url.pathname.endsWith('/7/applications')) return undefined;
+    return ok({ items: [{ id: 31, alliance: { id: 7, name: '우리 연합' }, university: { id: YONSEI, name: '연세대학교', logoUrl: 'https://cdn.example/yonsei.png' },
+      status: 'PENDING', createdAt: '2026-11-19T10:00:00+09:00' }], nextCursor: null });
+  } });
+  await openAllianceTab('가입 신청');
+  const inbox = screen.getByRole('region', { name: '받은 가입 신청' });
+  const school = await within(inbox).findByRole('button', { name: '연세대학교 지도에서 보기' });
+  // 학교 이름 옆에 로고
+  assert.equal(within(inbox).getByRole('img', { name: '연세대학교 이미지', hidden: true }).getAttribute('src'), 'https://cdn.example/yonsei.png');
+  assert.equal(school.getAttribute('type'), 'button', '처리 폼 안이라 눌러도 제출하지 않는다');
+  fireEvent.click(school);
+  assert.deepEqual(f.navigation, [`map:${YONSEI}`]);
+  assert.deepEqual(f.routes('PATCH'), []);
 });
 
 test('내 학교의 현재 연합은 /alliances/me로 읽고, 없으면 null, 형식이 틀리면 거절한다', async () => {

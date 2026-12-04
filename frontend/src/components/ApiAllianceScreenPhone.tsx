@@ -70,6 +70,8 @@ export interface AllianceNavigation {
 interface ApiAllianceScreenPhoneProps {
   embedded?: boolean;
   navigation?: AllianceNavigation;
+  /** Opens the map with this school selected (가입 신청 → applicant school name) */
+  onShowSchoolOnMap?: (schoolId: number) => void;
   onBack: () => void;
   onGoToLogin: () => void;
   onNavigateTab?: (tab: NavTab) => void;
@@ -82,7 +84,7 @@ interface ApiAllianceScreenPhoneProps {
 
 export function ApiAllianceScreenPhone({
   embedded = false, onBack, onGoToLogin, onNavigateTab, matches = defaultMatches, now = Date.now,
-  invitationsEnabled = ALLIANCE_INVITATIONS_ENABLED, navigation,
+  invitationsEnabled = ALLIANCE_INVITATIONS_ENABLED, navigation, onShowSchoolOnMap,
 }: ApiAllianceScreenPhoneProps) {
   const signedIn = useAuthSession().status === 'signed-in';
   const me = useMyInfo();
@@ -97,7 +99,7 @@ export function ApiAllianceScreenPhone({
         <h1 className="text-sm font-black">연합</h1>
       </header>
       {signedIn && me.data ? <AllianceHome key={me.data.id} userId={me.data.id} universityName={me.data.university.name}
-        matches={matches} now={now} invitationsEnabled={invitationsEnabled} navigation={navigation} /> : (
+        matches={matches} now={now} invitationsEnabled={invitationsEnabled} navigation={navigation} onShowSchoolOnMap={onShowSchoolOnMap} /> : (
         <div className="flex-1 min-h-0 overflow-y-auto p-3 font-pixel text-[#261608]">
           <div role="status" className={`${BOX} items-center text-center`}>
             <p className="text-sm font-bold">연합을 만들거나 보려면 로그인해 주세요</p>
@@ -128,9 +130,9 @@ function useAllianceEntry(navigation?: AllianceNavigation) {
   return { tab, setTab, overviewHeading, searchHeading, matchesHeading, createForm };
 }
 
-function AllianceHome({ userId, universityName, matches, now, invitationsEnabled, navigation }: {
+function AllianceHome({ userId, universityName, matches, now, invitationsEnabled, navigation, onShowSchoolOnMap }: {
   userId: number; universityName: string; matches: MatchMemory; now: () => number;
-  invitationsEnabled: boolean; navigation?: AllianceNavigation;
+  invitationsEnabled: boolean; navigation?: AllianceNavigation; onShowSchoolOnMap?: (schoolId: number) => void;
 }) {
   const membership = useMyAlliance(userId, { now });
   const mine = membership.isSuccess ? membership.data : undefined;
@@ -174,7 +176,7 @@ function AllianceHome({ userId, universityName, matches, now, invitationsEnabled
       </>;
       case 'applications': return <>
         <h2 className="text-sm font-black">가입 신청</h2>
-        {mine && <ApplicationDecisionForm key={mine.id} userId={userId} allianceId={mine.id} visible={visible} />}
+        {mine && <ApplicationDecisionForm key={mine.id} userId={userId} allianceId={mine.id} visible={visible} onShowSchool={onShowSchoolOnMap} />}
         <AllianceApplicationList userId={userId} visible={visible} />
       </>;
       case 'matches': return mine
@@ -233,7 +235,9 @@ function ApplyButton({ userId, allianceId }: { userId: number; allianceId: numbe
   </>;
 }
 
-function ApplicationDecisionForm({ userId, allianceId, visible }: { userId: number; allianceId: number; visible: boolean }) {
+function ApplicationDecisionForm({ userId, allianceId, visible, onShowSchool }: {
+  userId: number; allianceId: number; visible: boolean; onShowSchool?: (schoolId: number) => void;
+}) {
   const id = useId();
   const [input, setInput] = useState('');
   const [lookupOpen, setLookupOpen] = useState(false);
@@ -270,7 +274,7 @@ function ApplicationDecisionForm({ userId, allianceId, visible }: { userId: numb
   return (
     // No box of its own: the 받은 가입 신청 list is already a box, and the lookup sits under it.
     <form noValidate onSubmit={(event) => { event.preventDefault(); ask('approve'); }} aria-label="가입 신청 처리" className="flex flex-col gap-2 text-xs">
-      <AllianceApplicationList userId={userId} allianceId={allianceId} visible={visible} busy={decide.isPending}
+      <AllianceApplicationList userId={userId} allianceId={allianceId} visible={visible} busy={decide.isPending} onShowSchool={onShowSchool}
         onDecide={(applicationId, decision, universityName) => { setProblem(null); setConfirming({ applicationId, decision, universityName }); }} />
       <LookupToggle open={lookupOpen} controls={`${id}-lookup`} onToggle={() => setLookupOpen((open) => !open)} />
       <div id={`${id}-lookup`} hidden={!lookupOpen} className={lookupOpen ? 'flex flex-col gap-2' : undefined}>

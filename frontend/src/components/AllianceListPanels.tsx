@@ -11,8 +11,8 @@ import type { SchoolId } from '../data/schoolIds';
 
 const PANEL = 'rpg-box p-3 bg-[#fdf5df] border-2 border-[#261608] flex flex-col gap-2 text-xs';
 const BUTTON = 'pixel-plaque plaque-wood min-h-11 px-3 py-2 text-xs font-bold disabled:opacity-50';
-/** 가입 신청 행 오른쪽의 승인(✓)·거절(✕) 아이콘 버튼. 터치 영역은 44px을 유지한다 */
-const ICON_BUTTON = 'pixel-plaque plaque-wood grid size-11 shrink-0 place-items-center disabled:opacity-50';
+/** 가입 신청 행 오른쪽의 승인(✓)·거절(✕) 아이콘 버튼 (36px) */
+const ICON_BUTTON = 'pixel-plaque plaque-wood grid size-9 shrink-0 place-items-center disabled:opacity-50';
 const date = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'short' });
 const applicationLabel: Record<AllianceApplicationStatus, string> = { PENDING: '승인 대기', ACCEPTED: '승인', REJECTED: '거절', LEFT: '소속 종료' };
 const resultLabel = { WIN: '승리', LOSE: '패배', DRAW: '무승부' } as const;
@@ -96,9 +96,7 @@ function AllianceCard({ userId, alliance, disabled, open, onOpenChange, children
     </div>
     {schools.isSuccess ? <ul role="list" aria-label={`${alliance.name} 소속 학교`} className="flex flex-col gap-1">
       {schools.data.map((school) => <li key={school.id} className="flex min-w-0 items-center gap-1.5">
-        <span aria-hidden="true" className="grid size-6 shrink-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center overflow-hidden border-2 border-[#261608] bg-[#0284c7] text-[11px] font-bold text-white">
-          <ImageFallback url={school.logoUrl ?? undefined} defaultUrl={SCHOOL_LOGO_ASSETS[school.id as SchoolId]} name={school.name} className="size-full" />
-        </span>
+        <SchoolLogo school={school} className="size-6" />
         <span className="min-w-0 text-[11px] font-bold">{school.name}</span>
       </li>)}
     </ul> : <p>{schools.isError ? '소속 학교를 불러오지 못했어요.' : '소속 학교를 불러오는 중이에요.'}</p>}
@@ -107,6 +105,13 @@ function AllianceCard({ userId, alliance, disabled, open, onOpenChange, children
       {children}
     </Popover>
   </article>;
+}
+
+/** A school's logo (the bundled one, then its initial, when the server has none). Decorative: the name is next to it. */
+function SchoolLogo({ school, className }: { school: { id: number; name: string; logoUrl?: string | null }; className: string }) {
+  return <span aria-hidden="true" className={`grid shrink-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center overflow-hidden border-2 border-[#261608] bg-[#0284c7] text-[11px] font-bold text-white ${className}`}>
+    <ImageFallback url={school.logoUrl ?? undefined} defaultUrl={SCHOOL_LOGO_ASSETS[school.id as SchoolId]} name={school.name} className="size-full" />
+  </span>;
 }
 
 export function AllianceSchoolList({ userId, allianceId }: { userId: number; allianceId: number }) {
@@ -121,8 +126,10 @@ export function AllianceSchoolList({ userId, allianceId }: { userId: number; all
   </ul> : <p>현재 소속 학교가 없어요.</p>;
 }
 
-export function AllianceApplicationList({ userId, visible, allianceId, busy, onDecide }: {
+export function AllianceApplicationList({ userId, visible, allianceId, busy, onDecide, onShowSchool }: {
   userId: number; visible: boolean; allianceId?: number; busy?: boolean; onDecide?: (id: number, decision: 'approve' | 'reject', universityName: string) => void;
+  /** 받은 신청: clicking the applicant school's name shows it on the map */
+  onShowSchool?: (schoolId: number) => void;
 }) {
   const query = useAllianceApplications(userId, visible, allianceId);
   const sent = allianceId === undefined;
@@ -130,15 +137,20 @@ export function AllianceApplicationList({ userId, visible, allianceId, busy, onD
   return <section aria-label={name} className={PANEL}>
     <h3 className="text-sm font-black">{name}</h3>
     <PageRows name={name} query={query} empty="가입 신청이 없어요." row={(item) => <div className="flex items-center gap-2">
+      {!sent && <SchoolLogo school={item.university} className="size-8" />}
       <div className="min-w-0 flex-1">
-        <p className="font-bold">{sent ? item.alliance.name : item.university.name} · {applicationLabel[item.status]}</p>
+        <p className="font-bold">
+          {sent ? item.alliance.name : onShowSchool ? <button type="button" className="cursor-pointer font-bold underline underline-offset-2 hover:text-[#8b5327]"
+            aria-label={`${item.university.name} 지도에서 보기`} title="지도에서 보기" onClick={() => onShowSchool(item.university.id)}>{item.university.name}</button>
+            : item.university.name} · {applicationLabel[item.status]}
+        </p>
         <p>{date.format(new Date(item.createdAt))} 신청</p>
       </div>
       {item.status === 'PENDING' && onDecide && <div className="flex shrink-0 gap-2">
         <button type="button" className={`${ICON_BUTTON} plaque-yellow`} disabled={busy} aria-label={`${item.university.name} 가입 신청 승인`}
-          title="승인" onClick={() => onDecide(item.id, 'approve', item.university.name)}><Check className="size-5" strokeWidth={3} aria-hidden="true" /></button>
+          title="승인" onClick={() => onDecide(item.id, 'approve', item.university.name)}><Check className="size-3.5" strokeWidth={3} aria-hidden="true" /></button>
         <button type="button" className={ICON_BUTTON} disabled={busy} aria-label={`${item.university.name} 가입 신청 거절`}
-          title="거절" onClick={() => onDecide(item.id, 'reject', item.university.name)}><X className="size-5" strokeWidth={3} aria-hidden="true" /></button>
+          title="거절" onClick={() => onDecide(item.id, 'reject', item.university.name)}><X className="size-3.5" strokeWidth={3} aria-hidden="true" /></button>
       </div>}
     </div>} />
   </section>;
