@@ -16,13 +16,14 @@ export function useAttackPebbles() {
   const launch = useCallback((x: number, y: number, land: () => void) => {
     if (inFlight.current.size >= MAX_FLYING) {
       land();
-      return;
+      return false;
     }
     const id = ++sequence.current;
     // From above, left or right, far enough to start outside the visible campus.
     const side = Math.random() < 0.5 ? -1 : 1;
     inFlight.current.set(id, { x, y, land });
     setItems((prev) => [...prev, { id, x, y, fromX: side * (160 + Math.random() * 80), fromY: -(140 + Math.random() * 80) }]);
+    return true;
   }, []);
   const landed = useCallback((id: number) => {
     const pebble = inFlight.current.get(id);

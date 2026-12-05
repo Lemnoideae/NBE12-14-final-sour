@@ -134,7 +134,6 @@ export function VisitCampusScreen({
     if (!outcome) return;
     clickGauge.recordClick();
     if (actionKind === 'assist') soundManager.playAssistSound(outcome.isCrit);
-    else soundManager.playAttackSound(outcome.isCrit);
     if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(outcome.isCrit ? 25 : 12);
     const stage = button.closest('[data-campus-stage]');
     const rect = button.getBoundingClientRect();
@@ -144,13 +143,16 @@ export function VisitCampusScreen({
     const land = () => {
       // Attack: the buildings shake left and right and the surroundings the opposite way.
       // Assist: only the buildings squash and stretch, as on a campus click.
-      if (actionKind === 'attack') wobbleCampusAttack(stage, reducedMotion);
-      else wobbleBuildings(stage, reducedMotion);
+      if (actionKind === 'attack') {
+        soundManager.playAttackImpactSound(outcome.isCrit);
+        wobbleCampusAttack(stage, reducedMotion);
+      } else wobbleBuildings(stage, reducedMotion);
       tapNumbers.add(x, y, `${actionKind === 'assist' ? '+' : '-'}${outcome.points}${outcome.isCrit ? '!' : ''}`, outcome.isCrit);
     };
     // An attack throws a pebble and hits when it lands. Reduced motion has no flight, so it hits at once.
-    if (actionKind === 'attack' && !reducedMotion) pebbles.launch(x, y, land);
-    else land();
+    if (actionKind === 'attack' && !reducedMotion) {
+      if (pebbles.launch(x, y, land)) soundManager.playAttackLaunchSound();
+    } else land();
   };
 
   const handleCampusClick = () => {

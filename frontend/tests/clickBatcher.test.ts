@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readJava } from './helpers/javaSource';
 import { test } from 'node:test';
-import { CLICK_BATCH_WINDOW_MS, MAX_CLICK_BATCH_SIZE, submitClicks, type ClickCoordinates, type ClickRequest, type ClickResponse } from '../src/api/clicks';
+import { CLICK_BATCH_WINDOW_MS, MAX_CLICK_BATCH_SIZE, MAX_CLICK_REQUEST_CAP, submitClicks, type ClickCoordinates, type ClickRequest, type ClickResponse } from '../src/api/clicks';
 import { createApiClient } from '../src/api/client';
 import { ApiError } from '../src/api/errors';
 import { clickTapPoints, clickTapPointsWith, createClickBatcher, DAMAGE_SLOT_FRESH_MS, estimateTap, type ClickBatchSnapshot, type DamageSlots } from '../src/utils/clickBatcher';
@@ -50,7 +50,7 @@ function fixture(send: (request: ClickRequest) => Promise<ClickResponse> = async
     time = until;
     for (let i = 0; i < 12; i++) await Promise.resolve();
   }
-  return { controller, sent, accepted, snapshots, advance, tasks, suspend: (ms: number) => { time += ms; } };
+  return { controller, sent, accepted, snapshots, advance, tasks, now: () => time, suspend: (ms: number) => { time += ms; } };
 }
 
 test('randomUUID 없는 환경의 기본 제출 ID는 UUID v4다', async () => {
@@ -81,9 +81,13 @@ const restoringError = () => new ApiError({ kind: 'http', status: 503, code: 'RE
 
 test('복구 503: 대기 후 같은 배치와 ID로 성공하고 뒤의 대기분도 전송한다', async () => {
   let calls = 0;
-  const f = fixture(async () => { if (++calls === 1) throw restoringError(); return response; });
-  for (let i = 0; i < 25; i++) f.controller.enqueue(2);
+  let reject!: (error: unknown) => void;
+  const f = fixture(async () => ++calls === 1 ? new Promise((_resolve, fail) => { reject = fail; }) : response);
+  for (let i = 0; i < 20; i++) f.controller.enqueue(2);
   await f.advance(1000);
+  for (let i = 0; i < 5; i++) f.controller.enqueue(2);
+  reject(restoringError());
+  await f.advance(0);
   assert.equal(f.controller.getSnapshot().pendingClicks, 25);
   assert.equal(f.controller.enqueue(2), false);
   assert.equal((f.controller.getSnapshot() as ClickBatchSnapshot & { restoring: boolean }).restoring, true);
@@ -236,15 +240,45 @@ test('첫 클릭부터 1초 모으며 연속 클릭은 타이머를 미루지 �
   assert.equal(f.sent.length, 1);
 });
 
-test('20회 상한을 넘으면 20/20/5로 나누고 각 배치는 1초 이상 간격과 다른 ID를 쓴다', async () => {
+test('1초 안의 25회는 자르지 않고 하나의 요청으로 보낸다', async () => {
   const f = fixture();
-  for (let i = 0; i < 45; i++) f.controller.enqueue(2);
+  for (let i = 0; i < 25; i++) f.controller.enqueue(2);
   await f.advance(1000);
-  assert.deepEqual(f.sent.map((request) => request.clickCount), [20]);
-  assert.equal(f.accepted[0][1], 50, '나머지 25회 낙관적 점수를 서버 보정 위에 남긴다');
+  assert.deepEqual(f.sent.map((request) => request.clickCount), [25]);
+});
+
+test('느린 응답 중 다른 윈도우의 클릭은 분리한다', async () => {
+  let release!: (value: ClickResponse) => void;
+  const f = fixture(() => new Promise((resolve) => { release = resolve; }));
+  for (let i = 0; i < 25; i++) f.controller.enqueue(2);
+  await f.advance(1000);
+  for (let i = 0; i < 5; i++) f.controller.enqueue(2);
+  await f.advance(1200);
+  release(response);
+  await f.advance(0);
+  await f.advance(0);
+  assert.deepEqual(f.sent.map((request) => request.clickCount), [25, 5]);
+  assert.notEqual(f.sent[0].submissionId, f.sent[1].submissionId);
+});
+
+test('방어적 1000회 상한을 초과하면 나머지를 별도 전송한다', async () => {
+  const f = fixture();
+  for (let i = 0; i < 1005; i++) f.controller.enqueue(1);
   await f.advance(2000);
-  assert.deepEqual(f.sent.map((request) => request.clickCount), [20, 20, 5]);
-  assert.equal(new Set(f.sent.map((request) => request.submissionId)).size, 3);
+  assert.deepEqual(f.sent.map((request) => request.clickCount), [1000, 5]);
+});
+
+test('500ms 응답 지연에도 초당 14회는 각 윈도우에서 20회를 넘지 않는다', async () => {
+  const replies: Array<{ at: number; resolve: (value: ClickResponse) => void }> = [];
+  const f = fixture(() => new Promise((resolve) => { replies.push({ at: f.now() + 500, resolve }); }));
+  for (let ms = 0; ms < 5000; ms += 10) {
+    if (ms < 4000 && Math.floor((ms % 1000) * 14 / 1000) !== Math.floor(((ms % 1000) - 10) * 14 / 1000)) f.controller.enqueue(1);
+    await f.advance(10);
+    while (replies.length && replies[0].at <= f.now()) replies.shift()!.resolve(response);
+    await f.advance(0);
+  }
+  assert.equal(f.sent.reduce((sum, request) => sum + request.clickCount, 0), 56);
+  assert.ok(f.sent.every((request) => request.clickCount <= 20));
 });
 
 test('clickIntervals는 한 배치 안 연속 클릭 사이 간격(초)이고 개수는 클릭 수 − 1이다', async () => {
@@ -314,9 +348,7 @@ test('느린 응답 중 새 클릭을 보존하고 병렬 요청이나 역순 �
   resolve(response);
   await f.advance(0);
   assert.deepEqual(f.accepted, [[response, 6]]);
-  await f.advance(999);
-  assert.equal(f.sent.length, 1);
-  await f.advance(1);
+  await f.advance(0);
   assert.equal(f.sent[1].clickCount, 2);
 });
 
@@ -332,6 +364,21 @@ test('통신 실패 1회는 같은 submissionId와 clickCount로 재시도하며
   assert.deepEqual(f.accepted, [[response, 2]]);
   await f.advance(1000);
   assert.notEqual(f.sent[2].submissionId, f.sent[0].submissionId);
+});
+
+test('느린 통신 실패 뒤에도 재시도 전에 1초를 기다린다', async () => {
+  let reject!: (error: unknown) => void;
+  const f = fixture(() => new Promise((_resolve, fail) => { reject = fail; }));
+  f.controller.enqueue(1);
+  await f.advance(1000);
+  await f.advance(2500);
+  reject(network());
+  await f.advance(0);
+  await f.advance(999);
+  assert.equal(f.sent.length, 1);
+  await f.advance(1);
+  assert.deepEqual(f.sent[1], f.sent[0]);
+  f.controller.dispose();
 });
 
 test('통신 재시도도 실패하면 전송을 멈추고 원래 배치와 대기 클릭을 모두 보존한다', async () => {
@@ -368,17 +415,18 @@ for (const [status, code] of [
 
 test('최초 403은 확인 뒤 같은 ID·횟수로 재개하고 20회 뒤의 대기 클릭도 보존한다', async () => {
   let calls = 0;
-  const f = fixture(async () => {
-    if (++calls === 1) throw new ApiError({ kind: 'http', status: 403, code: 'ABUSE_VERIFICATION_REQUIRED' });
-    return response;
-  });
-  for (let i = 0; i < 25; i++) f.controller.enqueue(2);
+  let reject!: (error: unknown) => void;
+  const f = fixture(async () => ++calls === 1 ? new Promise((_resolve, fail) => { reject = fail; }) : response);
+  for (let i = 0; i < 20; i++) f.controller.enqueue(2);
   await f.advance(1000);
+  for (let i = 0; i < 5; i++) f.controller.enqueue(2);
+  reject(new ApiError({ kind: 'http', status: 403, code: 'ABUSE_VERIFICATION_REQUIRED' }));
+  await f.advance(0);
   assert.equal(f.controller.getSnapshot().recoverable, true);
   assert.equal(f.controller.getSnapshot().pendingClicks, 25);
   await f.advance(20000); // Solving the challenge may outlive the original dedupe window: 403 consumed no ID.
   assert.equal(f.controller.resumeAfterVerification(), true);
-  await f.advance(1000);
+  await f.advance(0);
   assert.deepEqual(f.sent[1], f.sent[0]);
   assert.equal(f.controller.getSnapshot().pendingClicks, 5);
   await f.advance(1000);
@@ -390,12 +438,13 @@ test('최초 403은 확인 뒤 같은 ID·횟수로 재개하고 20회 뒤의 �
 for (const code of ['CLICK_TOO_FREQUENT', 'CLICK_COUNT_EXCEEDED']) {
   test(`${code}: 명시적 재개는 거절 배치만 제외하고 후속 대기분을 새 배치로 전송한다`, async () => {
     let calls = 0;
-    const f = fixture(async () => {
-      if (++calls === 1) throw new ApiError({ kind: 'http', status: 429, code });
-      return response;
-    });
-    for (let i = 0; i < 25; i++) f.controller.enqueue(2);
+    let reject!: (error: unknown) => void;
+    const f = fixture(async () => ++calls === 1 ? new Promise((_resolve, fail) => { reject = fail; }) : response);
+    for (let i = 0; i < 20; i++) f.controller.enqueue(2);
     await f.advance(1000);
+    for (let i = 0; i < 5; i++) f.controller.enqueue(2);
+    reject(new ApiError({ kind: 'http', status: 429, code }));
+    await f.advance(0);
     assert.equal(f.controller.resumeAfterVerification(), false);
     assert.deepEqual(f.controller.discardRateLimitedBatch(), { clicks: 20, score: 40 });
     assert.equal(f.controller.getSnapshot().pendingClicks, 5);
@@ -529,8 +578,9 @@ test('클릭 응답 필드·입력 상한·중복 TTL 센서: Java 계약 변경
   assert.deepEqual(records.get('ClickUniversityResponse'), Object.keys(response.university), fix);
   assert.deepEqual(records.get('ClickDepartmentResponse'), Object.keys(response.department), fix);
   const requestSource = readJava(new URL('dto/ClickRequest.java', javaRoot));
-  assert.match(requestSource, new RegExp(`@Max\\(value = ${MAX_CLICK_BATCH_SIZE},`), fix);
+  assert.match(requestSource, new RegExp(`@Max\\(value = ${MAX_CLICK_REQUEST_CAP},`), fix);
   assert.match(requestSource, /@Min\(value = 1,/, fix);
+  assert.match(readJava(new URL('service/ClickCountLimiter.java', javaRoot)), new RegExp(`MAX_CLICKS_PER_BATCH = ${MAX_CLICK_BATCH_SIZE}`), fix);
   // clickIntervals is required (an empty array for one click); location remains optional so declining it never blocks clicks.
   assert.match(requestSource, /Integer clickCount,\s*@NotNull\([^)]*\)\s*double\[\] clickIntervals,\s*Double latitude,\s*Double longitude\s*\)/, fix);
   // The batcher sends clickCount - 1 gaps in seconds; the guard rejects any other count and gaps of 0.01s or less.
@@ -568,7 +618,7 @@ test('크리티컬·배율: 응답 뒤 탭은 응답이 정한 0번부터 차례
   assert.equal(f.controller.getSnapshot().pendingScore, 35);
 });
 
-test('크리티컬·배율: 21번째 탭은 다음 배치로 넘어가 아직 알 수 없다', async () => {
+test('크리티컬·배율: 21번째 탭은 서버 칸 범위를 넘어 아직 알 수 없다', async () => {
   const f = await slotFixture(withSlots([], Array<number>(20).fill(130)));
   for (let i = 0; i < MAX_CLICK_BATCH_SIZE; i++) assert.equal(f.controller.enqueueTap(10)?.known, true);
   assert.deepEqual(f.controller.enqueueTap(10), { points: 10, isCrit: false, known: false });

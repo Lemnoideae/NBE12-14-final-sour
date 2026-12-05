@@ -3,8 +3,7 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MAX_VOICES, PITCH_JITTER, SampleBank, jitterRate, pickSampleIndex, type SampleContext } from '../src/utils/sfxSamples';
-import { ATTACK_CRIT_PUNCH_GAIN, ATTACK_PUNCH_GAIN, RetroSoundManager } from '../src/utils/sound';
-import { SAMPLE_GAIN } from '../src/utils/sfxSamples';
+import { RetroSoundManager } from '../src/utils/sound';
 
 class FakeParam {
   value = 1;
@@ -156,9 +155,9 @@ test('a SampleBank stops the oldest clip once MAX_VOICES ring at once', async ()
 function managerOnFakeWindow() {
   (globalThis as { window?: unknown }).window = { AudioContext: FakeAudioContext };
   const bank = new SampleBank(['a.mp3', 'b.mp3'], { fetch: fakeFetch().fetch });
-  const punch = new SampleBank(['punch.mp3'], { fetch: fakeFetch().fetch, gain: ATTACK_PUNCH_GAIN });
-  const critPunch = new SampleBank(['heavy.mp3'], { fetch: fakeFetch().fetch, gain: ATTACK_CRIT_PUNCH_GAIN });
-  return { manager: new RetroSoundManager(bank, punch, critPunch), bank, punch, critPunch };
+  const whoosh = new SampleBank(['whoosh-a', 'whoosh-b', 'whoosh-c'], { fetch: fakeFetch().fetch, random: sequence(0.5, 0.25) });
+  const thud = new SampleBank(['thud-a', 'thud-b'], { fetch: fakeFetch().fetch, random: sequence(0.75, 0.75) });
+  return { manager: new RetroSoundManager(bank, whoosh, thud), bank, whoosh, thud };
 }
 
 test('playPopSound plays the synthesized blip until the clips are decoded', () => {
@@ -202,28 +201,28 @@ test('playTapSound keeps its synthesized blip and chime for other UI sounds', ()
   assert.deepEqual(ctx.oscillators.map((osc) => osc.type), ['square', 'triangle']);
 });
 
-test('playAttackSound plays the synthesized blast until the punch clips are decoded', () => {
+test('attack launch skips unloaded samples; impact falls back to blast and critical chime', () => {
   const { manager } = managerOnFakeWindow();
-  manager.playAttackSound(false);
+  manager.playAttackLaunchSound();
   const [ctx] = FakeAudioContext.instances;
-  assert.deepEqual(ctx.oscillators.map((osc) => osc.type), ['sine']);
-  assert.ok(ctx.sources.length > 0 && ctx.sources.every((source) => source.buffer === ctx.buffers[0]), 'noise only, no clip yet');
+  assert.equal(ctx.sources.length, 0);
+  manager.playAttackImpactSound(true);
+  assert.deepEqual(ctx.oscillators.map((osc) => osc.type), ['sine', 'triangle']);
+  assert.ok(ctx.sources.every((source) => source.buffer === ctx.buffers[0]));
 });
 
-test('playAttackSound plays the punch clip, and a critical hit plays the heavy punch instead, 3 dB lower', async () => {
-  const { manager, punch, critPunch } = managerOnFakeWindow();
-  manager.playAttackSound(false); // creates the context and starts decoding
+test('attack launch and impact select clips with pitch jitter and critical impact layers chime', async () => {
+  const { manager, whoosh, thud } = managerOnFakeWindow();
+  manager.playAttackLaunchSound();
   const [ctx] = FakeAudioContext.instances;
-  await Promise.all([punch.load(asContext(ctx)), critPunch.load(asContext(ctx))]);
-  ctx.sources = [];
-  ctx.oscillators = [];
-
-  manager.playAttackSound(false);
-  manager.playAttackSound(true);
-  assert.deepEqual(ctx.sources.map((source) => source.buffer), [{ name: 'punch.mp3' }, { name: 'heavy.mp3' }]);
-  assert.equal(ctx.oscillators.length, 0, 'no synthesized blast or chime once the clips play');
-  assert.equal(ATTACK_PUNCH_GAIN, SAMPLE_GAIN);
-  assert.ok(Math.abs(20 * Math.log10(ATTACK_CRIT_PUNCH_GAIN / ATTACK_PUNCH_GAIN) + 3) < 1e-9, 'the heavy punch is 3 dB below the punch');
+  await Promise.all([whoosh.load(asContext(ctx)), thud.load(asContext(ctx))]);
+  manager.playAttackLaunchSound();
+  manager.playAttackImpactSound(false);
+  manager.playAttackImpactSound(true);
+  assert.deepEqual(ctx.sources.map((source) => source.buffer), [{ name: 'whoosh-b' }, { name: 'thud-b' }, { name: 'thud-b' }]);
+  assert.equal(ctx.sources[0].playbackRate.value, jitterRate(() => 0.25));
+  assert.equal(ctx.sources[1].playbackRate.value, jitterRate(() => 0.75));
+  assert.deepEqual(ctx.oscillators.map((osc) => osc.type), ['triangle']);
 });
 
 test('playAssistSound is a rising four-note heal, and a critical assist adds the chime', () => {
@@ -237,10 +236,11 @@ test('playAssistSound is a rising four-note heal, and a critical assist adds the
   assert.equal(ctx.oscillators.length, 9);
 });
 
-test('playAttackSound and playAssistSound are silent while sound is off', () => {
+test('attack and assist sounds are silent while sound is off', () => {
   const { manager } = managerOnFakeWindow();
   manager.enabled = false;
-  manager.playAttackSound(true);
+  manager.playAttackLaunchSound();
+  manager.playAttackImpactSound(true);
   manager.playAssistSound(true);
   assert.equal(FakeAudioContext.instances.length, 0);
 });

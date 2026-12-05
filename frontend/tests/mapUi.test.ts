@@ -287,7 +287,16 @@ test('전국 지도의 권역 버블은 계산된 학교 수를 보이고 누른
 
 test('내 학교 태그는 공통 순위의 순위를 보인다', () => {
   mount();
-  assert.equal(screen.getByTestId('my-school-tag').textContent, '내 학교 한양대 · 18위');
+  const tag = screen.getByTestId('my-school-tag');
+  assert.equal(tag.textContent, '내 학교 한양대 · 18위');
+  for (const name of ['font-pixel', 'text-[11px]', 'sm:text-xs', 'font-black', 'tracking-tight', 'leading-tight']) {
+    assert.ok(tag.classList.contains(name), name);
+  }
+  assert.equal(tag.classList.contains('text-[8px]'), false);
+  const badge = tag.closest('.game-map-own-tag');
+  assert.ok(badge);
+  for (const name of ['px-1.5', 'py-0.5', 'gap-1']) assert.ok(badge.classList.contains(name), name);
+  assert.ok(badge.querySelector('.w-2.h-2.shrink-0'));
   assert.ok(screen.getByRole('button', { name: /^서울 대학 34개/ }));
 });
 

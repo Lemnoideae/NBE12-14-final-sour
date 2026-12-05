@@ -151,11 +151,11 @@ def verify(page, url, touch, standalone, snapshot):
         hall.get_by_role('button', name='1위 이전').click()
     expect(current).to_contain_text(LONG_NAME)
     assert current.evaluate('el => el.scrollWidth === el.clientWidth')
-    assert current.locator('.game-hall-score').evaluate('''el => {
-        const digits = el.querySelector('.game-score-digits').getBoundingClientRect();
-        const unit = el.querySelector('.font-maple').getBoundingClientRect();
-        return digits.right <= unit.left + 1 && digits.top < unit.bottom && unit.top < digits.bottom;
-    }'''), 'The score digits and unit must remain on the same line'
+    assert current.locator('[data-ranking-score]').evaluate('el => getComputedStyle(el).fontFamily.includes("NeoDunggeunmo")')
+    name = current.locator('.game-hall-name.marquee-box')
+    expect(name).to_have_attribute('data-overflowing', 'true')
+    assert name.evaluate('el => el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight) + 1')
+    assert current.locator('.game-hall-score').evaluate('el => el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight) + 1')
     if snapshot:
         current.first.scroll_into_view_if_needed()
         page.screenshot(path=snapshot, animations='disabled')
@@ -193,6 +193,33 @@ def verify(page, url, touch, standalone, snapshot):
     assert image_failures == [broken_image, broken_image]
 
 
+def verify_huge(page, url, touch):
+    def fixture(route):
+        path = urlsplit(route.request.url).path.removeprefix('/api/v1')
+        data = {'/auth/reissue': {'accessToken': 'test', 'expiresInSeconds': 3600}, '/users/me': PROFILE,
+                '/map/universities': [], '/clickers': [], '/items/me/active': None, '/alliances/me': None,
+                '/rankings/universities': {'items': [school(701, LONG_NAME, 1, 999_999_999_999_999)],
+                                           'myUniversity': None, 'page': 0, 'size': 20, 'totalCount': 1, 'hasNext': False}}
+        route.fulfill(json={'code': 'SUCCESS', 'message': '', 'data': data.get(path)})
+
+    page.route('**/api/v1/**', fixture)
+    page.goto(url, wait_until='networkidle')
+    if touch:
+        page.get_by_role('navigation', name='주요 메뉴').get_by_role('button', name='순위', exact=True).tap()
+    else:
+        page.get_by_role('complementary', name='전국 경쟁 패널').get_by_role('tab', name='순위', exact=True).click()
+    current = page.locator('[data-hall-current]')
+    expect(current).to_have_count(1)
+    name = current.locator('.game-hall-name.marquee-box')
+    score = current.locator('[data-ranking-score]')
+    expect(score).to_have_text('999,999,999,999,999점')
+    expect(name).to_have_attribute('data-overflowing', 'true')
+    expect(score).to_have_attribute('data-overflowing', 'true')
+    assert current.evaluate('el => el.scrollWidth === el.clientWidth')
+    for element in (name, score):
+        assert element.evaluate('el => el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight) + 1')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('url')
@@ -209,6 +236,12 @@ def main():
             try:
                 verify(page, args.url, touch, standalone, args.out / f'{width}x{height}.png' if args.out else None)
                 print(f'PASS {width}×{height}: ranks, page boundary/retry, controls, image fallback and listing')
+            finally:
+                page.close()
+            page = browser.new_page(viewport={'width': width, 'height': height}, has_touch=touch, reduced_motion='reduce')
+            try:
+                verify_huge(page, args.url, touch)
+                print(f'PASS {width}×{height}: long name and huge score overflow independently')
             finally:
                 page.close()
         browser.close()

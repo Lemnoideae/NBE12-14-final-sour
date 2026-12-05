@@ -1,6 +1,6 @@
 # Sound effect credits
 
-All clips below are free for use under the [Pixabay Content License](https://pixabay.com/service/license-summary/) (checked on each item's page: bubblepop/ on 2026-11-26, punch/ on 2026-11-27). The license does not require attribution; this list keeps each file traceable to its source.
+Bubble-pop clips are covered by the [Pixabay Content License](https://pixabay.com/service/license-summary/) (item pages checked 2026-11-26). Attack clip source details below are inferred from the supplied filenames and require confirmation against their source pages. The license does not require attribution; this list keeps each file traceable to its source.
 
 The committed files are edited versions made by `scripts/sfx/normalize-sfx.sh`: mono, leading silence removed, cut to 0.6 s with a fade-out, and level-matched. The raw downloads are not committed.
 
@@ -16,11 +16,17 @@ The committed files are edited versions made by `scripts/sfx/normalize-sfx.sh`: 
 | universfield-bubble-pop-04-323580.mp3 | Bubble Pop 04 | Universfield | https://pixabay.com/sound-effects/bubble-pop-04-323580/ |
 | universfield-bubble-pop-06-351337.mp3 | Bubble Pop 06 | Universfield | https://pixabay.com/sound-effects/bubble-pop-06-351337/ |
 
-## punch/ (attack tap on another school)
-
-`freesound_community-punch-2-37333.mp3` is the normal attack, `universfield-punch-02-123106.mp3` the critical attack.
+## whoosh/ (attack launch)
 
 | File | Title | Contributor | Source |
 | --- | --- | --- | --- |
-| freesound_community-punch-2-37333.mp3 | Punch 2 | freesound_community | https://pixabay.com/sound-effects/film-special-effects-punch-2-37333/ |
-| universfield-punch-02-123106.mp3 | Punch 02 | Universfield | https://pixabay.com/sound-effects/film-special-effects-punch-02-123106/ |
+| dragon-studio-clean-whoosh-382726.mp3 | Clean Whoosh | DRAGON-STUDIO | https://pixabay.com/sound-effects/clean-whoosh-382726/ |
+| dragon-studio-simple-whoosh-382724.mp3 | Simple Whoosh | DRAGON-STUDIO | https://pixabay.com/sound-effects/simple-whoosh-382724/ |
+| dragon-studio-whoosh-effect-382717.mp3 | Whoosh Effect | DRAGON-STUDIO | https://pixabay.com/sound-effects/whoosh-effect-382717/ |
+
+## thud/ (attack impact)
+
+| File | Title | Contributor | Source |
+| --- | --- | --- | --- |
+| universfield-impact-thud-291047.mp3 | Impact Thud | Universfield | https://pixabay.com/sound-effects/impact-thud-291047/ |
+| virtual_vibes-thud-impact-sound-sfx-379990.mp3 | Thud Impact Sound SFX | virtual_vibes | https://pixabay.com/sound-effects/thud-impact-sound-sfx-379990/ |

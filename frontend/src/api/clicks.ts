@@ -3,6 +3,7 @@ import type { ApiClient } from './client';
 
 export const CLICK_BATCH_WINDOW_MS = 1000;
 export const MAX_CLICK_BATCH_SIZE = 20;
+export const MAX_CLICK_REQUEST_CAP = 1000;
 
 export interface ClickCoordinates { latitude: number; longitude: number }
 /** SCRUM-185: optional real-world coordinates; only the server decides whether the library bonus applies. */

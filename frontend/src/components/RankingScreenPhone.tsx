@@ -1,6 +1,7 @@
 import React, { useState, useId, useRef } from 'react';
 import { ALLIANCE_INVITATIONS_ENABLED } from '../api/alliances';
 import { RankingHall } from './RankingHall';
+import { MarqueeText } from './MarqueeText';
 import { RankingSchoolAccordionPanel, RankingSchoolTrigger, type RankingSchool, type RankingSchoolNavigation } from './RankingSchoolMenu';
 import { SchoolActionDropdown } from './SchoolActionMenu';
 import { PhoneShell } from './PhoneShell';
@@ -91,7 +92,7 @@ export const RankingScreenPhone: React.FC<RankingScreenPhoneProps> = ({
     const trend = rankTrend(change);
     return (
       <span
-        className={`text-[8px] font-mono px-1 py-0.2 border border-[#261608] flex items-center gap-0.5 font-bold ${RANK_TREND_TONE[trend]}`}
+        className={`text-[8px] font-mono px-1 py-0.2 border border-[#261608] flex items-center gap-0.5 font-bold shrink-0 ${RANK_TREND_TONE[trend]}`}
       >
         {trend === 'up' ? <ArrowUp className="w-2.5 h-2.5" /> : trend === 'down' ? <ArrowDown className="w-2.5 h-2.5" /> : <Minus className="w-2.5 h-2.5" />}
         {change.replace(/[▲▼]/g, '') || '-'}
@@ -104,43 +105,43 @@ export const RankingScreenPhone: React.FC<RankingScreenPhoneProps> = ({
     const first = place === 1;
     const regionTone = place === 1 ? 'text-[#fef9c3]' : place === 2 ? 'text-[#e0f2fe]' : 'text-[#dcfce7]';
     return (
-      <div className={`flex flex-col items-center ${first ? '-mt-2.5' : ''}`}>
+      <div className={`flex flex-col items-center min-w-0 ${first ? '-mt-2.5' : ''}`}>
         {first && (
           <div className="animate-bounce flex flex-col items-center mb-0.5">
             <Crown className="w-5 h-5 text-[#facc15] fill-[#facc15] drop-shadow-[1px_1px_0px_#261608]" />
           </div>
         )}
-        <div className="flex flex-col items-center mb-1">
-          <RankingSchoolTrigger row={item} open={openDropdown(`podium:${item.key}`, 'bottom')} expanded={dropdownExpanded(`podium:${item.key}`)} controlsId={dropdownId} className="flex min-w-0 flex-col items-center">
+        <div className="flex flex-col items-center w-full min-w-0 mb-1">
+          <RankingSchoolTrigger row={item} open={openDropdown(`podium:${item.key}`, 'bottom')} expanded={dropdownExpanded(`podium:${item.key}`)} controlsId={dropdownId} className="flex w-full min-w-0 flex-col items-center">
             {renderBadge(item, first ? 'lg' : 'md')}
-            <span className={`font-maple drop-shadow-[1px_1px_0px_#261608] text-center truncate mt-0.5 ${
-              first ? 'text-xs font-black text-[#fef08a] max-w-[100px]' : 'text-[11px] font-bold text-white max-w-[85px]'
-            }`}>{item.name}</span>
+            <MarqueeText text={item.name} className={`font-maple drop-shadow-[1px_1px_0px_#261608] text-center w-full mt-0.5 ${
+              first ? 'text-xs font-black text-[#fef08a]' : 'text-[11px] font-bold text-white'
+            }`} />
           </RankingSchoolTrigger>
           <span className={`text-[8px] font-pixel drop-shadow-[1px_1px_0px_#261608] ${regionTone}`}>
             {item.subtitle}
           </span>
-          <RankingScoreValue score={item.score} className={`text-[#fef08a] drop-shadow-[1px_1px_0px_#261608] mt-0.5 ${first ? 'text-[9px] font-black' : 'text-[8px]'}`} />
+          <RankingScoreValue score={item.score} className={`text-[#fef08a] drop-shadow-[1px_1px_0px_#261608] mt-0.5 text-center w-full ${first ? 'text-xs font-black' : 'text-[11px]'}`} />
         </div>
 
         {/* Podium Block: Gold (tallest), Silver, Bronze. The block shows the server's rank (ties share one). */}
         {place === 1 ? (
           <div className="w-full h-20 bg-[#facc15] border-3 border-[#261608] shadow-[2px_2px_0px_#261608] flex flex-col items-center justify-center relative">
-            <div className="w-6 h-6 bg-[#ca8a04] border-2 border-[#261608] flex items-center justify-center font-press-start text-xs font-black text-[#fef08a] shadow-[1px_1px_0px_#261608]">
+            <div className="w-6 h-6 bg-[#ca8a04] border-2 border-[#261608] flex items-center justify-center font-neodgm text-xs font-black text-[#fef08a] shadow-[1px_1px_0px_#261608]">
               {item.rank}
             </div>
             <span className="font-pixel text-[9px] text-[#261608] font-black mt-0.5">CHAMPION</span>
           </div>
         ) : place === 2 ? (
           <div className="w-full h-15 bg-[#cbd5e1] border-3 border-[#261608] shadow-[2px_2px_0px_#261608] flex flex-col items-center justify-center relative">
-            <div className="w-5 h-5 bg-[#94a3b8] border-2 border-[#261608] flex items-center justify-center font-press-start text-[10px] font-black text-white shadow-[1px_1px_0px_#261608]">
+            <div className="w-5 h-5 bg-[#94a3b8] border-2 border-[#261608] flex items-center justify-center font-neodgm text-[10px] font-black text-white shadow-[1px_1px_0px_#261608]">
               {item.rank}
             </div>
             <span className="font-pixel text-[8px] text-[#261608] font-bold mt-0.5">SILVER</span>
           </div>
         ) : (
           <div className="w-full h-12 bg-[#d97706] border-3 border-[#261608] shadow-[2px_2px_0px_#261608] flex flex-col items-center justify-center relative">
-            <div className="w-5 h-5 bg-[#92400e] border-2 border-[#261608] flex items-center justify-center font-press-start text-[10px] font-black text-[#fde68a] shadow-[1px_1px_0px_#261608]">
+            <div className="w-5 h-5 bg-[#92400e] border-2 border-[#261608] flex items-center justify-center font-neodgm text-[10px] font-black text-[#fde68a] shadow-[1px_1px_0px_#261608]">
               {item.rank}
             </div>
             <span className="font-pixel text-[8px] text-white font-bold mt-0.5">BRONZE</span>
@@ -202,25 +203,25 @@ export const RankingScreenPhone: React.FC<RankingScreenPhoneProps> = ({
       {activeRankingTab === 'school' && scrollTop > 175 && stickyLeader && (
         <div className="w-full px-2 py-1 bg-[#faecc7]/95 border-b border-[#261608]/40 shrink-0 z-20 animate-fadeIn">
           <div className="rpg-box px-2 py-1 bg-[#fef08a] border border-[#261608] flex items-center justify-between shadow-[1px_1px_0px_#261608]">
-            <div className="flex items-center gap-1.5 min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0 flex-1">
               <span className="text-xs">👑</span>
-              <span className="font-press-start text-[9px] text-[#b45309] font-black">
+              <span className="font-neodgm text-[9px] text-[#b45309] font-black">
                 1
               </span>
-              <RankingSchoolTrigger row={stickyLeader} open={openDropdown(`sticky:${stickyLeader.key}`, 'bottom')} expanded={dropdownExpanded(`sticky:${stickyLeader.key}`)} controlsId={dropdownId} className="flex items-center gap-1.5 min-w-0">
+              <RankingSchoolTrigger row={stickyLeader} open={openDropdown(`sticky:${stickyLeader.key}`, 'bottom')} expanded={dropdownExpanded(`sticky:${stickyLeader.key}`)} controlsId={dropdownId} className="flex items-center gap-1.5 min-w-0 flex-1">
                 <span aria-hidden="true" className="w-4.5 h-4.5 bg-[#1d4ed8] border border-[#261608] flex items-center justify-center font-pixel text-[8px] text-white font-bold shrink-0">
                   <RankingRowImage row={stickyLeader} className="w-full h-full" />
                 </span>
-                <span className="font-maple text-[11px] font-black text-[#261608] truncate">{stickyLeader.name}</span>
+                <MarqueeText text={stickyLeader.name} className="font-maple text-[11px] font-black text-[#261608] flex-1" />
               </RankingSchoolTrigger>
-              <span className="text-[8px] font-pixel text-[#8b5327] hidden sm:inline">
+              <span className="text-[8px] font-pixel text-[#8b5327] hidden sm:inline shrink-0">
                 ({stickyLeader.subtitle})
               </span>
             </div>
 
-            <div className="flex items-center gap-1 shrink-0">
-              <span className="text-[9px] font-pixel text-[#8b5327] font-bold">현재 1위</span>
-              <RankingScoreValue score={stickyLeader.score} className="text-[9px] font-black text-[#261608]" />
+            <div className="flex items-center justify-end gap-1 min-w-0 shrink-0 max-w-[48%]">
+              <span className="text-[9px] font-pixel text-[#8b5327] font-bold shrink-0 whitespace-nowrap">현재 1위</span>
+              <RankingScoreValue score={stickyLeader.score} className="text-[11px] font-black text-[#261608] text-right" />
             </div>
           </div>
         </div>
@@ -279,14 +280,14 @@ export const RankingScreenPhone: React.FC<RankingScreenPhoneProps> = ({
             const interactive = row.schoolId !== undefined && !!onVisitSchool;
             const expanded = openMenu?.kind === 'accordion' && openMenu.key === row.key;
             const content = <>
-              <span className="flex items-center gap-2 min-w-0">
-                <span className={`font-press-start text-xs font-black w-6 text-center shrink-0 ${isMy ? 'text-[#b45309]' : 'text-[#261608]'}`}>{row.rank}</span>
+              <span className="flex items-center gap-2 min-w-0 flex-1">
+                <span className={`font-neodgm text-xs font-black w-6 text-center shrink-0 ${isMy ? 'text-[#b45309]' : 'text-[#261608]'}`}>{row.rank}</span>
                 {renderBadge(row, 'sm')}
-                <span className="min-w-0"><span className="block font-maple text-xs font-bold text-[#261608] truncate">{row.name}</span>
+                <span className="min-w-0 flex-1"><MarqueeText text={row.name} className="font-maple text-xs font-bold text-[#261608]" />
                   <span className="block text-[9px] text-[#8b5327] font-pixel truncate leading-none mt-0.5">{row.subtitle}</span></span>
                 {isMy && <span className="font-pixel text-[8px] text-[#261608] bg-[#facc15] border border-[#261608] px-1 font-black shrink-0">내 소속</span>}
               </span>
-              <span className="flex items-center gap-1.5 shrink-0"><RankingScoreValue score={row.score} className="text-[9px] text-[#261608] font-bold" />
+              <span className="flex items-center justify-end gap-1.5 min-w-0 shrink-0 max-w-[44%]"><RankingScoreValue score={row.score} className="text-xs text-[#261608] font-bold text-right" />
                 {renderChange(row.change)}{interactive && <ChevronDown aria-hidden="true" className="ranking-accordion-chevron" />}</span>
             </>;
             return <div key={row.key} className={`rpg-box transition-colors shrink-0 ${interactive ? 'ranking-accordion-row' : 'p-1.5 flex items-center justify-between'} ${isMy ? 'bg-[#fefce8] border-3 border-[#facc15] shadow-[0_0_8px_rgba(250,204,21,0.7)]' : 'bg-[#fdf5df] border-2 hover:bg-[#fffbeb]'}`}>
@@ -372,31 +373,31 @@ export const RankingScreenPhone: React.FC<RankingScreenPhoneProps> = ({
           </div>
 
           <div
-            className="p-1.5 border-3 border-[#facc15] bg-[#fef08a] shadow-[0_0_0_2px_#261608,2px_2px_0px_#261608] flex items-center justify-between transition-all"
+            className="p-1.5 border-3 border-[#facc15] bg-[#fef08a] shadow-[0_0_0_2px_#261608,2px_2px_0px_#261608] flex items-center justify-between gap-1.5 flex-nowrap transition-all"
             style={{
               boxShadow: '0 0 0 2px #261608, 2px 2px 0px #261608, 0 0 8px rgba(250, 204, 21, 0.85)',
             }}
           >
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="font-press-start text-xs font-black text-[#b45309] w-6 text-center shrink-0">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <span className="font-neodgm text-xs font-black text-[#b45309] w-6 text-center shrink-0">
                 {myItem.rank}
               </span>
 
-              <RankingSchoolTrigger row={myItem} open={openDropdown(`mine:${myItem.key}`, 'top')} expanded={dropdownExpanded(`mine:${myItem.key}`)} controlsId={dropdownId} className="flex items-center gap-2 min-w-0 text-left">
+              <RankingSchoolTrigger row={myItem} open={openDropdown(`mine:${myItem.key}`, 'top')} expanded={dropdownExpanded(`mine:${myItem.key}`)} controlsId={dropdownId} className="flex items-center gap-2 min-w-0 flex-1 text-left">
                 {renderBadge(myItem, 'sm')}
-                <span className="min-w-0">
-                  <span className="block font-maple text-xs font-black text-[#261608] truncate">{myItem.name}</span>
+                <span className="min-w-0 flex-1">
+                  <MarqueeText text={myItem.name} className="font-maple text-xs font-black text-[#261608]" />
                   <span className="block text-[8px] text-[#8b5327] font-pixel truncate">{myItem.subtitle}</span>
                 </span>
               </RankingSchoolTrigger>
               <span className="font-pixel text-[8px] text-[#261608] bg-[#facc15] border border-[#261608] px-1 font-black shrink-0">내 소속</span>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              <RankingScoreValue score={myItem.score} className="text-[9px] text-[#261608] font-black" />
+            <div className="flex items-center justify-end gap-1.5 min-w-0 shrink-0 max-w-[44%]">
+              <RankingScoreValue score={myItem.score} className="text-xs text-[#261608] font-black text-right" />
               {myItem.change !== null && (
                 <span data-testid="my-rank-change" data-trend={rankTrend(myItem.change)}
-                  className={`text-[8px] font-mono px-1 py-0.2 border border-[#261608] flex items-center gap-0.5 font-bold ${RANK_TREND_TONE[rankTrend(myItem.change)]}`}>
+                  className={`text-[8px] font-mono px-1 py-0.2 border border-[#261608] flex items-center gap-0.5 font-bold shrink-0 ${RANK_TREND_TONE[rankTrend(myItem.change)]}`}>
                   {myItem.change}
                 </span>
               )}

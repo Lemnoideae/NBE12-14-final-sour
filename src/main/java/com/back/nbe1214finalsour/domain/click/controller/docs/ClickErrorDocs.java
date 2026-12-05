@@ -8,7 +8,7 @@ package com.back.nbe1214finalsour.domain.click.controller.docs;
 final class ClickErrorDocs {
 
     static final String INVALID_INPUT = """
-            `COMMON_INVALID_INPUT` 요청 값 검증 실패 (submissionId 없음, clickCount가 1~20 밖 등)""";
+            `COMMON_INVALID_INPUT` 요청 값 검증 실패 (submissionId 없음, clickCount가 1~1000 밖 등)""";
 
     static final String UNAUTHORIZED = """
             `COMMON_UNAUTHORIZED` 토큰 없음 / `COMMON_INVALID_TOKEN` / `COMMON_EXPIRED_TOKEN` / \
@@ -24,7 +24,7 @@ final class ClickErrorDocs {
             `CLICK_DUPLICATE_SUBMISSION` 10초 안에 같은 submissionId로 다시 제출함""";
 
     static final String TOO_MANY_REQUESTS = """
-            `CLICK_TOO_FREQUENT` 10초에 12회 넘게 제출 / `CLICK_COUNT_EXCEEDED` 1분에 900클릭 넘게 제출. \
+            `CLICK_TOO_FREQUENT` 10초에 12회 넘게 제출 / `CLICK_COUNT_EXCEEDED` 단일 요청 20클릭 초과 또는 1분에 900클릭 초과 제출. \
             둘 다 어뷰징 의심 표시가 남아 다음 제출부터 403 `ABUSE_VERIFICATION_REQUIRED`가 된다""";
 
     static final String INVALID_UNIVERSITY_ID =

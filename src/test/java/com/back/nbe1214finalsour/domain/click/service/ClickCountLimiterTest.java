@@ -12,6 +12,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -24,7 +25,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 
 /**
  * 한도는 1분에 clickCount 합계 900이다. Lua({@code incrby-with-ttl.lua})가 INCRBY한 뒤의 값을 받아
@@ -60,6 +63,34 @@ class ClickCountLimiterTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.CLICK_COUNT_EXCEEDED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {21, 1000})
+    @DisplayName("단일 배치가 20을 넘으면 원자 Lua 스크립트로 순위를 기록하고 예외를 던진다")
+    void rejectsOversizedBatchWithAtomicLuaScript(int count) {
+        // given
+        String key = "rank:user:abuse:" + LocalDate.now(ZoneId.of("Asia/Seoul")).format(DateTimeFormatter.ofPattern("yyyyMMdd"));
+
+        // when & then
+        assertThatThrownBy(() -> clickCountLimiter.check(USER_ID, count))
+                .isInstanceOf(BusinessException.class).extracting("errorCode")
+                .isEqualTo(ErrorCode.CLICK_COUNT_EXCEEDED);
+
+        ArgumentCaptor<RedisScript<Long>> scriptCaptor = ArgumentCaptor.captor();
+        ArgumentCaptor<List<String>> keysCaptor = ArgumentCaptor.captor();
+        ArgumentCaptor<Object> argsCaptor = ArgumentCaptor.captor();
+        then(stringRedisTemplate).should().execute(
+                scriptCaptor.capture(),
+                keysCaptor.capture(),
+                argsCaptor.capture(),
+                argsCaptor.capture(),
+                argsCaptor.capture());
+        assertThat(scriptCaptor.getValue().getScriptAsString()).contains("ZINCRBY", "EXPIRE");
+        assertThat(keysCaptor.getValue()).containsExactly(key);
+        assertThat(argsCaptor.getAllValues()).containsExactly("1", "1", "259200");
+        then(stringRedisTemplate).should(never()).execute(any(), anyList(), any(), any(), any(), any(), any());
+        then(stringRedisTemplate).should(never()).opsForZSet();
     }
 
     @Test

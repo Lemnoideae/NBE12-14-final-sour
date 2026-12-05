@@ -388,6 +388,29 @@ def pin_metrics(area):
     }''')
 
 
+def own_tag_metrics(area, minimum_font):
+    tag = area.get_by_test_id('my-school-tag')
+    expect(tag).to_have_count(1)
+    metrics = tag.evaluate('''text => {
+        const badge = text.closest('.game-map-own-tag');
+        const area = text.closest('[data-testid="map-area"]');
+        const rect = badge.getBoundingClientRect();
+        const frame = area.getBoundingClientRect();
+        const owner = badge.closest('[data-cluster-region]');
+        const intersects = (a, b) => a.left < b.right - .1 && a.right > b.left + .1
+            && a.top < b.bottom - .1 && a.bottom > b.top + .1;
+        const obstacles = [...area.querySelectorAll('[data-cluster-region], .game-map-pin, .game-map-pin-name, .game-map-pin-rank, [data-top3-dot]')]
+            .filter(node => node !== owner && getComputedStyle(node).visibility === 'visible');
+        return {fontSize: parseFloat(getComputedStyle(text).fontSize),
+            clipped: rect.left < frame.left - .1 || rect.top < frame.top - .1
+                || rect.right > frame.right + .1 || rect.bottom > frame.bottom + .1,
+            collisions: obstacles.filter(node => intersects(rect, node.getBoundingClientRect()))
+                .map(node => node.outerHTML.slice(0, 180))};
+    }''')
+    assert metrics['fontSize'] >= minimum_font and not metrics['clipped'] and not metrics['collisions'], metrics
+    return metrics
+
+
 def map_caption_flow(page, panel, out):
     regions = panel.get_by_role('group', name='권역 선택')
     area = panel.get_by_test_id('map-area')
@@ -515,6 +538,7 @@ def mock_case(browser, args, width, height, dpr):
         area = panel.get_by_test_id('map-area')
         expect(area.locator('[data-top-rank]')).to_have_count(3)
         marker = pin_metrics(area)
+        own_tag = own_tag_metrics(area, 12)
         layout = map_layout_metrics(panel)
         assert 1.219 <= layout['ratio'] <= 1.391 and layout['visibleList'] >= 0, layout
         assert marker['ranked'] == 3
@@ -549,7 +573,7 @@ def mock_case(browser, args, width, height, dpr):
             regions.get_by_role('button', name='전체', exact=True).click()
             menus += mock_menu_flow(page, panel, args.out / f'{name}-visit-shop.png')
         return {'name': name, 'viewport': viewport, 'dpr': dpr, 'fonts': fonts, 'chips': chips,
-                'top3': marker, 'regionalPins': pins, 'regionFlow': region_flow, 'searchFlow': search_flow,
+                'top3': marker, 'ownTag': own_tag, 'regionalPins': pins, 'regionFlow': region_flow, 'searchFlow': search_flow,
                 'captionWidths': caption_widths, 'mockShop': shop, 'menus': menus}
     finally:
         page.close()
@@ -570,7 +594,7 @@ def compact_ribbons(page):
 
 
 def compact_scope(browser, url):
-    for width, height, query, variant in ((390, 844, '?device=full', 'full'), (1440, 900, '?device=framed', 'framed'),
+    for width, height, query, variant in ((360, 800, '?device=full', 'full'), (393, 852, '?device=full', 'full'), (390, 844, '?device=full', 'full'), (1440, 900, '?device=framed', 'framed'),
                                           (1023, 720, '', 'full')):
         page = browser.new_page(viewport={'width': width, 'height': height})
         try:
@@ -590,6 +614,9 @@ def compact_scope(browser, url):
             nav.get_by_role('button', name='지도', exact=True).click()
             area = page.get_by_test_id('map-area')
             expect(area).to_have_attribute('data-region', '전체')
+            page.evaluate('async () => { await document.fonts.ready; }')
+            tag_metrics = own_tag_metrics(area, 12 if width >= 640 else 11)
+            print(f'PASS own-school tag {width}x{height}: {tag_metrics}')
             regions = page.get_by_role('group', name='권역 선택')
             expect(regions.get_by_role('button')).to_have_count(7)
             assert regions.evaluate('''group => {
@@ -655,19 +682,21 @@ def api_ranking_layout(page, panel, data, shot):
     scroll = container.get_by_role('region', name='순위 목록')
     own = container.locator('.game-ranking-self')
     badge = own.locator('.game-ranking-self-badge')
-    score = own.get_by_text('12,345,678,901', exact=True)
+    score = own.locator('[data-ranking-score]')
     expect(badge).to_have_text('내 학교')
+    expect(score).to_have_text('12,345,678,901점')
     expect(score).to_be_in_viewport(ratio=1)
     expect(own.get_by_text('12345', exact=True)).to_be_in_viewport(ratio=1)
     expect(own).to_be_in_viewport(ratio=1)
     badge_box, score_box = badge.bounding_box(), score.bounding_box()
-    assert score_box['y'] >= badge_box['y'] + badge_box['height'], (badge_box, score_box)
+    assert score_box['x'] >= badge_box['x'] + badge_box['width'] - 1, (badge_box, score_box)
+    assert abs((score_box['y'] + score_box['height'] / 2) - (badge_box['y'] + badge_box['height'] / 2)) <= 6, (badge_box, score_box)
     snapshot(page, shot)
     before = own.bounding_box()
     rank = data['/rankings/universities']['myUniversity']
     rank['totalScore'] += 1
     page.clock.run_for(5100)
-    expect(own.get_by_text('12,345,678,902', exact=True)).to_be_visible()
+    expect(score).to_have_text('12,345,678,902점')
     assert own.bounding_box() == before
 
     container.get_by_role('button', name='교내 개인').click()
@@ -686,6 +715,49 @@ def api_ranking_layout(page, panel, data, shot):
         return Math.abs(panel.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom - gutter) < 1;
     }'''), 'Empty board must not reserve a self-rank slot'
     panel.get_by_role('tab', name='지도').click()
+
+
+def api_own_tag_cases(browser, url):
+    results = []
+    for width, height in ((1440, 900), (360, 800), (393, 852)):
+        for school_id, name in ((8, '한양대학교'), (30, '강원대학교'), (75, '제주대학교')):
+            page = browser.new_page(viewport={'width': width, 'height': height}, reduced_motion='reduce')
+            try:
+                profile = {'id': 501, 'nickname': '검증학생', 'role': 'USER', 'status': 'ACTIVE', 'profileImageUrl': None,
+                           'university': {'id': school_id, 'name': name, 'logoUrl': None},
+                           'department': {'id': 1, 'name': '공학과'},
+                           'clicker': {'level': 1, 'clickPower': 1, 'nextLevelRequiredScore': 200},
+                           'totalContribScore': 1000, 'totalAttackScore': 0, 'creditBalance': 0}
+                entries = [{'rank': 1, 'universityId': school_id, 'name': name, 'logoUrl': None,
+                            'totalScore': 1000, 'libraries': []}]
+                data = {'/auth/reissue': {'accessToken': 'layout-fixture', 'expiresInSeconds': 3600},
+                        '/users/me': profile, '/clickers': [], '/items/me/active': None, '/alliances/me': None,
+                        '/map/universities': entries,
+                        '/rankings/universities': {'items': [], 'myUniversity': None, 'hasNext': False,
+                                                  'page': 0, 'size': 20, 'totalCount': 0}}
+
+                def fixture(route, *, responses=data):
+                    path = urlsplit(route.request.url).path.removeprefix('/api/v1')
+                    if path in responses:
+                        route.fulfill(json={'code': 'SUCCESS', 'message': '', 'data': responses[path]})
+                    else:
+                        route.fulfill(status=404, json={'code': 'NOT_FOUND', 'message': 'No map test fixture'})
+
+                page.route('**/api/v1/**', fixture)
+                page.goto(url, wait_until='networkidle')
+                if width < 1024:
+                    page.get_by_role('navigation', name='주요 메뉴').get_by_role('button', name='지도', exact=True).click()
+                else:
+                    page.get_by_role('complementary', name='전국 경쟁 패널').get_by_role('tab', name='지도', exact=True).click()
+                area = page.get_by_test_id('map-area')
+                expect(area.locator('[data-top3-dot]')).to_have_count(1)
+                page.evaluate('async () => { await document.fonts.ready; }')
+                metrics = own_tag_metrics(area, 12 if width >= 640 else 11)
+                results.append({'viewport': f'{width}x{height}', 'school': name, **metrics})
+                print(f'PASS service own-school tag {width}x{height} {name}: {metrics}')
+            finally:
+                page.close()
+    return results
 
 
 def api_shelf(browser, args):
@@ -763,6 +835,7 @@ def main():
         compact_scope(browser, args.mock_url)
         print('PASS 1-column and framed modes retain bottom menu, scrolling map chips and existing mock shelf styling')
         api = api_shelf(browser, args) if args.api_url else None
+        api_own_tags = api_own_tag_cases(browser, args.api_url) if args.api_url else None
         version = browser.version
         browser.close()
 
@@ -791,7 +864,7 @@ def main():
             failures.append(f'{name}: API shelf card alignment and spacing')
         if not all(copy['fits'] and copy['lines'] >= 2 for copy in shop['copy']):
             failures.append(f'{name}: long API shelf name and description wrap without clipping')
-    report = {'chromium': version, 'cases': cases, 'apiShop': api, 'failures': failures}
+    report = {'chromium': version, 'cases': cases, 'apiShop': api, 'apiOwnTags': api_own_tags, 'failures': failures}
     (args.out / 'report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     for failure in failures:
         print(f'FAIL {failure}')

@@ -241,6 +241,26 @@ class AbuseVerificationIntegrationTest {
     }
 
     @Test
+    @DisplayName("단일 요청 20회 초과 후 Turnstile 확인을 통과하면 다시 클릭할 수 있다")
+    void oversizedBatchRequiresVerification() throws Exception {
+        click("sub-over-21", 21).andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("CLICK_COUNT_EXCEEDED"));
+        assertThat(redis.getExpire(flagKey, TimeUnit.HOURS)).isBetween(23L, 24L);
+        String abuseKey = RedisKey.RANK_USER_ABUSE.of(today());
+        assertThat(redis.opsForZSet().score(abuseKey, String.valueOf(user.getId()))).isEqualTo(1.0);
+        assertThat(redis.getExpire(abuseKey)).isPositive();
+        assertThat(redis.opsForZSet().score(RedisKey.RANK_UNIV.of(), String.valueOf(universityId))).isNull();
+        assertThat(redis.opsForZSet().score(RedisKey.RANK_USER.of(universityId), String.valueOf(user.getId()))).isNull();
+        assertThat(redis.hasKey(RedisKey.RATELIMIT_CLICK.of(user.getId()))).isFalse();
+        click("sub-blocked", 1).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ABUSE_VERIFICATION_REQUIRED"));
+        given(turnstileVerifier.verify("real-token", ACTION, "127.0.0.1")).willReturn(TurnstileResult.PASSED);
+        verification("{\"turnstileToken\":\"real-token\"}").andExpect(status().isNoContent());
+        assertThat(redis.hasKey(flagKey)).isFalse();
+        click("sub-after", 1).andExpect(status().isOk());
+    }
+
+    @Test
     @DisplayName("확인을 통과하면 204, 표시와 클릭 한도 카운터가 지워져 바로 클릭할 수 있다")
     void passedClearsFlagAndClickWorks() throws Exception {
         flagAfterActionLimit();

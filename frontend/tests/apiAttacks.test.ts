@@ -182,14 +182,13 @@ test('서비스 방문 버튼은 공격을 발생시키지 않고 HUD 정보와 
   await settle();
 });
 
-test('20회 넘는 공격은 같은 대상으로 20/5로 직렬 전송하고 서로 다른 제출 ID를 쓴다', async () => {
+test('1초 내 25회 공격은 하나의 요청으로 전송한다', async () => {
   const f = mount({ respond: (body) => ok({ ...ANSWER, acceptedClicks: body.clickCount }) });
   await waitFor(() => assert.ok(attackButton()));
   for (let i = 0; i < 25; i++) fireEvent.click(attackButton());
   await waitFor(() => assert.equal(attacks.pendingClicks, 0), { timeout: 3500 });
-  assert.deepEqual(f.calls.map(({ body }) => body.clickCount), [20, 5]);
+  assert.deepEqual(f.calls.map(({ body }) => body.clickCount), [25]);
   assert.ok(f.calls.every(({ body }) => body.targetUniversityId === SCHOOL_ID.pusan));
-  assert.notEqual(f.calls[0].body.submissionId, f.calls[1].body.submissionId);
   assert.equal(f.unlocks(), 1, '전체 큐가 빈 뒤에만 잠금을 푼다');
 });
 
@@ -306,17 +305,37 @@ test('HTTP 전송 전 지연 중 계정이 바뀌어도 이전 공격을 새 토
   assert.equal(f.locked(), false);
 });
 
-test('429는 자동 재전송하지 않고 명시적으로 거절 배치만 제외한다', async () => {
-  const f = mount({ respond: () => fail(429, 'CLICK_TOO_FREQUENT') });
-  await waitFor(() => assert.ok(attackButton()));
-  fireEvent.click(attackButton());
-  await waitFor(() => assert.equal(attacks.blocked, true), { timeout: 2500 });
-  assert.equal(f.calls.length, 1);
-  assert.equal(screen.getByTestId('visit-score').textContent, '1,000점');
-  assert.equal((attackButton() as HTMLButtonElement).disabled, true);
-  fireEvent.click(screen.getByRole('button', { name: '거절된 배치를 제외하고 공격 재개' }));
+for (const code of ['CLICK_TOO_FREQUENT', 'CLICK_COUNT_EXCEEDED']) {
+  test(`429 ${code}는 확인창을 열고 확인 후 거절된 25회만 폐기한다`, async () => {
+    const f = mount({ respond: () => fail(429, code) });
+    await waitFor(() => assert.ok(attackButton()));
+    for (let i = 0; i < 25; i++) fireEvent.click(attackButton());
+    await waitFor(() => assert.equal(attacks.botCheck?.open, true), { timeout: 2500 });
+    assert.equal(f.calls.length, 1);
+    assert.equal(f.calls[0].body.clickCount, 25);
+    assert.equal(attacks.retryLimited, null);
+    assert.equal(screen.getByTestId('visit-score').textContent, '1,000점');
+    assert.equal((attackButton() as HTMLButtonElement).disabled, true);
+    act(() => attacks.botCheck!.onVerified());
+    assert.equal(attacks.pendingClicks, 0);
+    assert.equal(f.locked(), false);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1100)));
+    assert.equal(f.calls.length, 1);
+  });
+}
+
+test('지원 429도 확인 뒤 거절 배치를 재전송하지 않는다', async () => {
+  const f = mount({ allies: [SCHOOL_ID.pusan], respond: () => fail(429, 'CLICK_COUNT_EXCEEDED') });
+  await waitFor(() => assert.ok(assistButton()));
+  for (let i = 0; i < 25; i++) fireEvent.click(assistButton());
+  await waitFor(() => assert.equal(attacks.botCheck?.open, true), { timeout: 2500 });
+  assert.equal(f.assistCalls[0].body.clickCount, 25);
+  assert.equal(attacks.retryLimited, null);
+  act(() => attacks.botCheck!.onVerified());
   assert.equal(attacks.pendingClicks, 0);
   assert.equal(f.locked(), false);
+  await act(() => new Promise((resolve) => setTimeout(resolve, 1100)));
+  assert.equal(f.assistCalls.length, 1);
 });
 
 test('봇 확인 완료 뒤 같은 제출 ID와 대상으로 재개한다', async () => {
@@ -348,7 +367,8 @@ test('계약 센서: 공격 경로·필드·자기 학교 거절·공유 한도�
   const root = new URL('../../src/main/java/com/back/nbe1214finalsour/domain/click/', import.meta.url);
   const request = readFileSync(new URL('dto/AttackRequest.java', root), 'utf8');
   for (const field of ['submissionId', 'clickCount', 'targetUniversityId']) assert.match(request, new RegExp(`\\b${field}\\b`));
-  assert.match(request, /@Max\(value = 20/);
+  assert.match(request, /@Max\(value = 1000/);
+  assert.match(readFileSync(new URL('service/ClickCountLimiter.java', root), 'utf8'), /MAX_CLICKS_PER_BATCH = 20/);
   const response = readFileSync(new URL('dto/AttackResponse.java', root), 'utf8');
   for (const field of ['acceptedClicks', 'damage', 'multiplier', 'isRival', 'targetUniversity', 'myAttackScore']) assert.match(response, new RegExp(`\\b${field}\\b`));
   assert.match(response, /isRival \? 1\.1 : 1\.0/);
@@ -597,7 +617,7 @@ test('계약 센서: 지원 경로·필드·동맹 거절·0.3배·기여도는 
   const root = new URL('../../src/main/java/com/back/nbe1214finalsour/domain/click/', import.meta.url);
   const request = readFileSync(new URL('dto/AssistRequest.java', root), 'utf8');
   for (const field of ['submissionId', 'clickCount', 'targetUniversityId']) assert.match(request, new RegExp(`\\b${field}\\b`));
-  assert.match(request, /@Max\(value = 20/);
+  assert.match(request, /@Max\(value = 1000/);
   const response = readFileSync(new URL('dto/AssistResponse.java', root), 'utf8');
   for (const field of ['acceptedClicks', 'assistScore', 'targetUniversity', 'myContribScore']) assert.match(response, new RegExp(`\\b${field}\\b`));
   const controller = readFileSync(new URL('controller/AssistController.java', root), 'utf8');
@@ -647,6 +667,70 @@ test('공격 탭을 누르면 화면 밖에서 돌멩이가 날아가고, 돌멩
   fireEvent.animationEnd(pebble);
   assert.deepEqual(tapNumbers(), ['-3'], '도착하면 탭 데미지를 띄운다');
   assert.equal(screen.queryAllByTestId('attack-pebble').length, 0, '도착한 돌멩이는 사라진다');
+});
+
+test('공격 발사와 착탄 소리는 실제 비행과 착탄에 맞고 상한에서는 착탄만 재생한다', async () => {
+  const events: string[] = [];
+  const launch = soundManager.playAttackLaunchSound;
+  const impact = soundManager.playAttackImpactSound;
+  soundManager.playAttackLaunchSound = () => { events.push('launch'); };
+  soundManager.playAttackImpactSound = (crit = false) => { events.push(`impact:${crit}`); };
+  try {
+    mount();
+    await waitFor(() => assert.ok(attackButton()));
+    for (let i = 0; i < 8; i++) fireEvent.click(attackButton());
+    assert.deepEqual(events, Array(8).fill('launch'));
+    fireEvent.click(attackButton());
+    assert.deepEqual(events.slice(-1), ['impact:false']);
+    fireEvent.animationEnd(screen.getAllByTestId('attack-pebble')[0]);
+    assert.deepEqual(events.slice(-2), ['impact:false', 'impact:false']);
+  } finally {
+    soundManager.playAttackLaunchSound = launch;
+    soundManager.playAttackImpactSound = impact;
+  }
+});
+
+test('크리티컬 공격은 착탄할 때만 크리티컬 착탄음을 요청한다', async () => {
+  const events: string[] = [];
+  const launch = soundManager.playAttackLaunchSound;
+  const impact = soundManager.playAttackImpactSound;
+  soundManager.playAttackLaunchSound = () => { events.push('launch'); };
+  soundManager.playAttackImpactSound = (crit = false) => { events.push(`impact:${crit}`); };
+  try {
+    mount({ respond: () => ok({ ...ANSWER, criticalIndex: [0], damageRateIndex: SLOT_RATES }) });
+    await waitFor(() => assert.ok(attackButton()));
+    attackTap();
+    await settle();
+    events.length = 0;
+    fireEvent.click(attackButton());
+    assert.deepEqual(events, ['launch']);
+    fireEvent.animationEnd(screen.getByTestId('attack-pebble'));
+    assert.deepEqual(events, ['launch', 'impact:true']);
+  } finally {
+    soundManager.playAttackLaunchSound = launch;
+    soundManager.playAttackImpactSound = impact;
+  }
+});
+
+test('reduced motion 공격은 발사음 없이 즉시 착탄음만 재생한다', async () => {
+  const events: string[] = [];
+  const original = dom.window.matchMedia;
+  const launch = soundManager.playAttackLaunchSound;
+  const impact = soundManager.playAttackImpactSound;
+  dom.window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList);
+  soundManager.playAttackLaunchSound = () => { events.push('launch'); };
+  soundManager.playAttackImpactSound = () => { events.push('impact'); };
+  try {
+    mount();
+    await waitFor(() => assert.ok(attackButton()));
+    fireEvent.click(attackButton());
+    assert.deepEqual(events, ['impact']);
+    assert.equal(screen.queryAllByTestId('attack-pebble').length, 0);
+  } finally {
+    dom.window.matchMedia = original;
+    soundManager.playAttackLaunchSound = launch;
+    soundManager.playAttackImpactSound = impact;
+  }
 });
 
 test('돌멩이가 이미 8개 날아가는 중이면 9번째 공격 탭은 돌멩이 없이 바로 데미지를 띄운다', async () => {

@@ -11,6 +11,7 @@ import com.back.nbe1214finalsour.global.redis.RedisKey;
 import com.back.nbe1214finalsour.global.security.AuthUser;
 import com.back.nbe1214finalsour.global.security.Role;
 import com.back.nbe1214finalsour.global.security.jwt.JwtProvider;
+import com.back.nbe1214finalsour.global.turnstile.TurnstileVerifier;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +35,7 @@ import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -62,6 +64,7 @@ class AssistIntegrationTest {
     @Autowired private JwtProvider jwtProvider;
     @Autowired private ClickerService clickerService;
     @Autowired private UniversityCache universityCache;
+    @Autowired private TurnstileVerifier turnstileVerifier;
 
     private long universityId;
     private long departmentId;
@@ -99,6 +102,9 @@ class AssistIntegrationTest {
 
     @AfterEach
     void tearDown() {
+        redis.delete(RedisKey.ABUSE_VERIFY_USER.of(user.getId()));
+        redis.opsForZSet().remove(RedisKey.RANK_USER_ABUSE.of(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"))
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd"))), String.valueOf(user.getId()));
         redis.opsForZSet().remove(RedisKey.RANK_UNIV.of(),
                 String.valueOf(universityId), String.valueOf(allyId), String.valueOf(strangerId));
         redis.opsForSet().remove(RedisKey.DIRTY_UNIV.of(),
@@ -323,16 +329,29 @@ class AssistIntegrationTest {
     }
 
     @Test
-    @DisplayName("로그인 없이 지원하면 401, 클릭 수가 20을 넘으면 400")
+    @DisplayName("로그인 없이 지원하면 401, 클릭 수가 1000을 넘으면 400")
     void authAndValidation() throws Exception {
         mockMvc.perform(post("/api/v1/assists")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"submissionId":"sub-1","targetUniversityId":%d,"clickCount":10,"clickIntervals":[0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1]}""".formatted(allyId)))
                 .andExpect(status().isUnauthorized());
-        assist("sub-1", allyId, 21)
+        assist("sub-1", allyId, 1001)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"));
+    }
+
+    @Test
+    @DisplayName("단일 지원 20회 초과는 점수를 올리지 않고 이후 확인을 요구한다")
+    void oversizedAssistFlagsWithoutScore() throws Exception {
+        given(turnstileVerifier.enabled()).willReturn(true);
+        givenScore(allyId, 100);
+        assist("oversized", allyId, 21).andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("CLICK_COUNT_EXCEEDED"));
+        assertThat(redis.opsForZSet().score(RedisKey.RANK_UNIV.of(), String.valueOf(allyId))).isEqualTo(100.0);
+        assertThat(redis.opsForZSet().score(RedisKey.RANK_USER.of(universityId), String.valueOf(user.getId()))).isNull();
+        assist("after", allyId, 1).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ABUSE_VERIFICATION_REQUIRED"));
     }
 
     @Test

@@ -4,6 +4,7 @@
 import { BGM_TRACKS, type BgmTrack } from '../data/bgmTracks';
 import type { CampusPhase } from '../data/campusAmbience';
 import { AudioEngine, audioEngine } from './audioEngine';
+import { defaultBgmCache, type BgmCache } from './bgmCache';
 
 /** Duration of the initial fade-in, in seconds. */
 export const BGM_FADE_IN_S = 2;
@@ -24,7 +25,8 @@ function equalPowerCurve(direction: 'in' | 'out', amplitude = 1): Float32Array {
 type PlayerOptions = {
   engine?: Pick<AudioEngine, 'context' | 'bus'>;
   tracks?: Readonly<Record<CampusPhase, BgmTrack>>;
-  fetch?: (url: string) => Promise<Pick<Response, 'ok' | 'arrayBuffer'>>;
+  fetch?: (url: string) => Promise<Pick<Response, 'ok' | 'arrayBuffer'> & Partial<Pick<Response, 'clone'>>>;
+  cache?: BgmCache | null;
   warn?: (...args: unknown[]) => void;
 };
 type Voice = { phase: CampusPhase; source: AudioBufferSourceNode; gain: GainNode; ended: Promise<void> };
@@ -38,6 +40,10 @@ export class BgmPlayer {
   private readonly cache = new Map<CampusPhase, ArrayBuffer>();
   private readonly pending = new Map<CampusPhase, Promise<ArrayBuffer>>();
   private readonly warned = new Set<CampusPhase>();
+  private readonly bgmCache: BgmCache | null;
+  private readonly decoded = new Map<CampusPhase, AudioBuffer>();
+  private readonly decodePending = new Map<CampusPhase, Promise<AudioBuffer | null>>();
+  private decodedCtx: AudioContext | null = null;
   private voices: Voice[] = [];
   private generation = 0;
   private decoding: Promise<void> = Promise.resolve();
@@ -48,6 +54,7 @@ export class BgmPlayer {
     this.tracks = options.tracks ?? BGM_TRACKS;
     this.fetchBytes = options.fetch ?? ((url) => fetch(url));
     this.warn = options.warn ?? ((...args) => console.warn(...args));
+    this.bgmCache = options.cache === undefined ? defaultBgmCache : options.cache;
   }
 
   /** The last valid requested target; on failure it returns to the track actually playing. */
@@ -62,23 +69,57 @@ export class BgmPlayer {
       this.cache.set(phase, cached);
       return cached;
     }
+    const data = await this.loadBytes(phase);
+    this.cache.delete(phase);
+    this.cache.set(phase, data);
+    while (this.cache.size > 2) this.cache.delete(this.cache.keys().next().value!);
+    return data;
+  }
+
+  /** Share cache lookup and download between priority prefetch and background warming. */
+  private loadBytes(phase: CampusPhase): Promise<ArrayBuffer> {
     const existing = this.pending.get(phase);
     if (existing) return existing;
     const request = (async () => {
-      const response = await this.fetchBytes(this.tracks[phase].url);
+      const url = this.tracks[phase].url;
+      let stored: ArrayBuffer | null = null;
+      try { stored = await this.bgmCache?.match(url) ?? null; } catch { /* Cache is optional. */ }
+      if (stored) return stored;
+      const response = await this.fetchBytes(url);
       if (!response.ok) throw new Error(`BGM fetch failed: ${phase}`);
+      let clone: Response | null = null;
+      if (this.bgmCache && typeof response.clone === 'function') {
+        try { clone = response.clone(); } catch { /* Playback can still use the response. */ }
+      }
       const data = await response.arrayBuffer();
-      this.cache.delete(phase);
-      this.cache.set(phase, data);
-      while (this.cache.size > 2) this.cache.delete(this.cache.keys().next().value!);
+      if (this.bgmCache) {
+        try {
+          const copy = clone ?? (typeof Response !== 'undefined' ? new Response(data.slice(0)) : null);
+          if (copy) await this.bgmCache.put(url, copy);
+        } catch { /* Cache writes never prevent playback. */ }
+      }
       return data;
     })();
     this.pending.set(phase, request);
+    void request.finally(() => { if (this.pending.get(phase) === request) this.pending.delete(phase); }).catch(() => {});
+    return request;
+  }
+
+  async warmCache(phase: CampusPhase): Promise<void> {
+    if (!this.bgmCache || this.cache.has(phase)) return;
+    try { await this.loadBytes(phase); } catch (error) { this.failed(phase, error); }
+  }
+
+  async pruneCache(): Promise<void> {
+    try { await this.bgmCache?.prune(new Set(Object.values(this.tracks).map((track) => track.url))); }
+    catch { /* Cache is optional. */ }
+  }
+
+  async predecode(phase: CampusPhase): Promise<void> {
     try {
-      return await request;
-    } finally {
-      this.pending.delete(phase);
-    }
+      const ctx = this.engine.context();
+      if (ctx) await this.decodedBuffer(ctx, phase);
+    } catch (error) { this.failed(phase, error); }
   }
 
   private failed(phase: CampusPhase, error: unknown): void {
@@ -116,14 +157,41 @@ export class BgmPlayer {
     voice.source.stop(now + duration);
   }
 
-  private async decode(ctx: AudioContext, bytes: ArrayBuffer, generation: number): Promise<AudioBuffer | null> {
-    // Serializing decodes prevents stale requests from allocating additional buffers concurrently.
-    const task = this.decoding.then(async () => {
-      if (generation !== this.generation) return null;
-      const buffer = await ctx.decodeAudioData(bytes.slice(0));
-      return generation === this.generation ? buffer : null;
+  private decodedBuffer(ctx: AudioContext, phase: CampusPhase): Promise<AudioBuffer | null> {
+    if (this.decodedCtx !== ctx) {
+      this.decoded.clear();
+      this.decodePending.clear();
+      this.decodedCtx = ctx;
+    }
+    const cached = this.decoded.get(phase);
+    if (cached) {
+      this.decoded.delete(phase);
+      this.decoded.set(phase, cached);
+      return Promise.resolve(cached);
+    }
+    const existing = this.decodePending.get(phase);
+    if (existing) return existing;
+    // Download independently; serialize only allocations, so a slow download cannot block a later target.
+    const task = this.bytes(phase).then((data) => {
+      const allocation = this.decoding.then(async () => {
+        while (this.voices.length >= 2) await this.voices[0].ended;
+        if (this.decodedCtx !== ctx) return null;
+        const active = new Set(this.voices.map((voice) => voice.source.buffer));
+        for (const [key, value] of this.decoded) {
+          const total = new Set([...active, ...this.decoded.values()]);
+          if (total.size < 2) break;
+          if (!active.has(value)) this.decoded.delete(key);
+        }
+        const buffer = await ctx.decodeAudioData(data.slice(0));
+        if (this.decodedCtx !== ctx) return null;
+        this.decoded.set(phase, buffer);
+        return buffer;
+      });
+      this.decoding = allocation.then(() => {}, () => {});
+      return allocation;
     });
-    this.decoding = task.then(() => {}, () => {});
+    this.decodePending.set(phase, task);
+    void task.finally(() => { if (this.decodePending.get(phase) === task) this.decodePending.delete(phase); }).catch(() => {});
     return task;
   }
 
@@ -151,14 +219,7 @@ export class BgmPlayer {
     if (!ctx || !bus) return;
     this.current = phase;
     try {
-      const bytes = await this.bytes(phase);
-      if (generation !== this.generation) return;
-      // Let the oldest fade finish before decoding a third buffer, keeping the two-buffer memory bound.
-      while (this.voices.length > 1) {
-        await this.voices[0].ended;
-        if (generation !== this.generation) return;
-      }
-      const buffer = await this.decode(ctx, bytes, generation);
+      const buffer = await this.decodedBuffer(ctx, phase);
       if (!buffer || generation !== this.generation) return;
       const now = ctx.currentTime;
       const source = ctx.createBufferSource();

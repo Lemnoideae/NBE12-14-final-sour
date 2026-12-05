@@ -261,7 +261,7 @@ test('메인 상점 → 독립 상점 → 교내 개인 순위 → 캠퍼스에�
   assert.equal(latest.normalPower, 80);
   clickTestView('🏆 랭킹 화면 (Single Phone)');
   clickButton('교내 개인');
-  assert.ok(screen.getAllByText('16,940').length > 0);
+  assert.ok(screen.getAllByText('16,940점').length > 0);
   clickTestView('🎮 메인 게임 화면');
   assert.match(screen.getByTestId('clicker-summary-bar').textContent ?? '', /보유 기여도 16,940점/);
   assert.equal(latest.state.clickerId, 4);
