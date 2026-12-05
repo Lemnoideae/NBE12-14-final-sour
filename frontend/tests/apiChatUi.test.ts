@@ -292,6 +292,41 @@ test('연합 탭은 처음 열 때 내 연합을 조회하고, 소속 연합이 
   assert.equal(f.callbacks.length, 1, '연합이 없으면 연합 소켓을 만들지 않는다');
 });
 
+test('남의 메시지에만 아바타를 띄운다: 교내 채팅은 개인 프로필 이미지, 없으면 학교 로고, 연합 채팅은 늘 보낸 학교 로고', async () => {
+  const HY = 'https://cdn.example/hanyang.png';
+  const f = await mount({ profile: { ...ME, university: { ...ME.university, logoUrl: HY } },
+    alliance: () => success({ id: 9, name: '서울', totalScore: 0, status: 'ACTIVE', durationHours: 24, expiredAt: '2026-11-20T13:00:00+09:00' }) });
+  act(() => {
+    f.callbacks[0].onMessage(message(1, { userId: 7, content: '프로필 있음', profileImageUrl: 'https://cdn.example/me.png', universityLogoUrl: HY }));
+    f.callbacks[0].onMessage(message(2, { userId: 7, content: '프로필 없음', profileImageUrl: null, universityLogoUrl: HY }));
+    // 이전 서버는 이미지 필드를 보내지 않는다: 교내방이라 내 학교 로고로 대신한다
+    f.callbacks[0].onMessage(message(3, { userId: 7, content: '필드 없음' }));
+    f.callbacks[0].onMessage(message(6, { content: '내 메시지', profileImageUrl: 'https://cdn.example/me.png', universityLogoUrl: HY }));
+  });
+  const schoolLog = screen.getByRole('log', { name: '교내 메시지' });
+  const avatarOf = (log: HTMLElement, text: string) => {
+    const row = within(log).getByText(text).closest('li')!;
+    const avatar = within(row).getByTestId('chat-avatar');
+    return { kind: avatar.dataset.avatar, src: avatar.querySelector('img')?.getAttribute('src') ?? null };
+  };
+  assert.deepEqual(avatarOf(schoolLog, '프로필 있음'), { kind: 'profile', src: 'https://cdn.example/me.png' });
+  assert.deepEqual(avatarOf(schoolLog, '프로필 없음'), { kind: 'school', src: HY });
+  assert.deepEqual(avatarOf(schoolLog, '필드 없음'), { kind: 'school', src: HY });
+  assertAbsent(within(within(schoolLog).getByText('내 메시지').closest('li')!).queryByTestId('chat-avatar'));
+  fireEvent.click(screen.getByRole('button', { name: /연합 채널로 전환/ }));
+  await waitFor(() => assert.equal(f.callbacks.length, 2));
+  act(() => { f.callbacks[1].onStatus('connected'); f.callbacks[1].onReady(); });
+  const allianceLog = await screen.findByRole('log', { name: '연합 메시지' });
+  act(() => {
+    f.callbacks[1].onMessage(message(4, { userId: 7, roomId: 'ALLIANCE#9', universityName: '연세대학교', content: '연합 프로필',
+      profileImageUrl: 'https://cdn.example/yonsei-student.png', universityLogoUrl: 'https://cdn.example/yonsei.png' }));
+    f.callbacks[1].onMessage(message(5, { userId: 7, roomId: 'ALLIANCE#9', universityName: '연세대학교', content: '연합 로고 없음' }));
+  });
+  assert.deepEqual(avatarOf(allianceLog, '연합 프로필'), { kind: 'school', src: 'https://cdn.example/yonsei.png' }, '연합방은 개인 프로필 대신 학교 로고');
+  assert.deepEqual(avatarOf(allianceLog, '연합 로고 없음'), { kind: 'none', src: null }, '다른 학교 로고를 내 학교 것으로 대신하지 않는다');
+  assert.equal(within(within(allianceLog).getByText('연합 로고 없음').closest('li')!).getByRole('img', { hidden: true }).textContent, '연');
+});
+
 test('연합 탭은 연합 방 소켓·이력을 따로 열고, 탭을 오가도 두 방의 메시지와 전송 대상이 섞이지 않는다', async () => {
   const f = await mount({ alliance: () => success({ id: 9, name: '서울', totalScore: 0, status: 'ACTIVE', durationHours: 24, expiredAt: '2026-11-20T13:00:00+09:00' }) });
   screen.getByRole('heading', { name: '한양대학교 · 교내 채팅' });

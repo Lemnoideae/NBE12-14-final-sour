@@ -8,7 +8,9 @@ import com.back.nbe1214finalsour.domain.chat.repository.AllianceChatRoomReposito
 import com.back.nbe1214finalsour.domain.chat.relay.ChatMessagePublisher;
 import com.back.nbe1214finalsour.domain.chat.repository.ChatMessageRepository;
 import com.back.nbe1214finalsour.domain.forbiddenword.service.ForbiddenWordFilter;
+import com.back.nbe1214finalsour.domain.university.entity.University;
 import com.back.nbe1214finalsour.domain.university.repository.UniversityCache;
+import com.back.nbe1214finalsour.domain.university.repository.UniversityRepository;
 import com.back.nbe1214finalsour.domain.user.entity.User;
 import com.back.nbe1214finalsour.domain.user.entity.UserStatus;
 import com.back.nbe1214finalsour.domain.user.repository.UserRepository;
@@ -47,6 +49,7 @@ public class ChatMessageService {
 
     private final UserRepository userRepository;
     private final UniversityCache universityCache;
+    private final UniversityRepository universityRepository;
     private final ForbiddenWordFilter forbiddenWordFilter;
     private final ChatMessageRepository chatMessageRepository;
     private final ChatMessagePublisher chatMessagePublisher;
@@ -69,7 +72,8 @@ public class ChatMessageService {
 
         long universityId = authUser.universityId();
         ChatMessage message = ChatMessage.toUniversity(universityId, user.getId(), user.getNickname(),
-                this.universityCache.getName(universityId), this.forbiddenWordFilter.mask(text));
+                this.universityCache.getName(universityId), this.forbiddenWordFilter.mask(text))
+                .withImages(user.getLogoUrl(), logoOf(universityId));
         return saveAndPublish(message, response -> this.chatMessagePublisher.publishToUniversity(universityId, response));
     }
 
@@ -88,8 +92,14 @@ public class ChatMessageService {
 
         long allianceId = alliance.getId();
         ChatMessage message = ChatMessage.toAlliance(allianceId, user.getId(), user.getNickname(),
-                this.universityCache.getName(authUser.universityId()), this.forbiddenWordFilter.mask(text));
+                this.universityCache.getName(authUser.universityId()), this.forbiddenWordFilter.mask(text))
+                .withImages(user.getLogoUrl(), logoOf(authUser.universityId()));
         return saveAndPublish(message, response -> this.chatMessagePublisher.publishToAlliance(allianceId, response));
+    }
+
+    /** 학교 로고는 상점 구매로 실행 중에 바뀌므로 서버 시작 때 채우는 {@code UniversityCache}가 아니라 DB에서 읽는다. */
+    private @Nullable String logoOf(long universityId) {
+        return this.universityRepository.findById(universityId).map(University::getLogoUrl).orElse(null);
     }
 
     private ChatMessageResponse saveAndPublish(ChatMessage message, Consumer<ChatMessageResponse> publish) {

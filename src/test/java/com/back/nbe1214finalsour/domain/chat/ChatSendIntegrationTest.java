@@ -200,6 +200,27 @@ class ChatSendIntegrationTest {
     }
 
     @Test
+    @DisplayName("보낸 시점의 개인 프로필 이미지와 학교 로고를 함께 남기고, 프로필이 없으면 null로 보낸다")
+    void send_carriesProfileImageAndSchoolLogo() throws Exception {
+        sendContent("프로필 없음");
+        JsonNode bare = nextMessage(ROOM_SUBSCRIPTION);
+        assertThat(bare.get("profileImageUrl").isNull()).isTrue();
+        assertThat(bare.get("universityLogoUrl").asString()).isEqualTo("https://cdn.test/u/logo.png");
+
+        resetRateLimit();
+        this.jdbcTemplate.update("UPDATE users SET logo_url = 'https://cdn.test/me.png' WHERE id = ?", this.user.getId());
+        sendContent("프로필 있음");
+        JsonNode pictured = nextMessage(ROOM_SUBSCRIPTION);
+        assertThat(pictured.get("profileImageUrl").asString()).isEqualTo("https://cdn.test/me.png");
+        assertThat(pictured.get("universityLogoUrl").asString()).isEqualTo("https://cdn.test/u/logo.png");
+
+        // 기록 조회도 저장된 값을 그대로 돌려준다
+        assertThat(stored()).extracting(ChatMessage::getProfileImageUrl)
+                .containsExactly("https://cdn.test/me.png", null);
+        assertNoMoreFrames();
+    }
+
+    @Test
     @DisplayName("금칙어는 ** 하나로 가려 저장·전달하고 원문은 어디에도 남기지 않는다")
     void forbiddenWords_masked() throws Exception {
         sendContent("너 바보야 BadWord");
