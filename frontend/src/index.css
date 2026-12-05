@@ -33,6 +33,16 @@
   font-display: swap;
 }
 
+/* NeoDunggeunmo (SIL OFL 1.1) */
+@font-face {
+  font-family: 'NeoDunggeunmo';
+  src: url('https://cdn.jsdelivr.net/gh/neodgm/neodgm-webfont@1.601/neodgm/neodgm.woff2') format('woff2'),
+       url('https://cdn.jsdelivr.net/gh/neodgm/neodgm-webfont@1.601/neodgm/neodgm.woff') format('woff');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
 @layer base {
   :root {
     --pixel-font: 'Maplestory', 'Galmuri11', 'Press Start 2P', sans-serif;
@@ -849,6 +859,7 @@
 }
 [data-desktop-game] :is(.font-press-start, .font-mono) { font-family: var(--pixel-font); font-variant-numeric: tabular-nums; }
 .game-score-digits, [data-desktop-game] .game-score-digits { font-family: 'Press Start 2P', 'Maplestory', 'Galmuri11', monospace; font-variant-numeric: tabular-nums; }
+.font-neodgm, [data-desktop-game] .font-neodgm { font-family: 'NeoDunggeunmo', 'Maplestory', 'Galmuri11', monospace; font-variant-numeric: tabular-nums; }
 [data-desktop-game] :is(.game-workspace-side > h2, .game-school-summary h2, .game-campus-hud h1) { font-size: var(--desktop-title); line-height: 1.25; }
 [data-desktop-game] :is(.game-workspace-action:not(.game-top-bar .game-workspace-action), .game-school-summary, .game-map-list, .game-map-preview, .game-campus-score) { font-size: var(--desktop-text); }
 [data-desktop-game] :is(.game-map-preview p, .game-brand-caption, .game-school-summary > p, .game-map-list small, [data-testid='map-search-box'] input, .game-campus-score-label, .game-school-summary-label) {
@@ -1126,11 +1137,11 @@
 }
 [data-desktop-game] .game-ranking-scroll:focus-visible { outline: 2px solid #49331d; outline-offset: -2px; }
 [data-desktop-game] .game-ranking-list { flex: none; max-height: none; overflow: visible; padding: 0; }
-[data-desktop-game] .game-ranking-self { margin-block-start: 0; flex-wrap: wrap; gap: .25rem; }
-[data-desktop-game] .game-ranking-self-meta { max-inline-size: 100%; }
+[data-desktop-game] .game-ranking-self { margin-block-start: 0; flex-wrap: nowrap; gap: .375rem; }
+[data-desktop-game] .game-ranking-self-meta { flex: 1 1 auto; min-inline-size: 0; }
 [data-desktop-game] .game-ranking-self-rank { inline-size: auto; min-inline-size: 1.25rem; }
 [data-desktop-game] .game-ranking-self-badge { font-size: .625rem; white-space: nowrap; }
-[data-desktop-game] .game-ranking-self-score { margin-inline-start: auto; }
+[data-desktop-game] .game-ranking-self-score { margin-inline-start: auto; min-inline-size: 0; max-inline-size: min(46%, 10.5rem); }
 
 .game-hall { flex: none; min-inline-size: 0; margin: .25rem .25rem .5rem 0; padding: .625rem; font-family: var(--pixel-font); }
 .game-hall button { font-family: inherit; }
@@ -1145,7 +1156,7 @@
 .game-hall-entry { display: block; inline-size: 100%; }
 .game-hall-content {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) fit-content(44%);
   align-items: center;
   column-gap: .375rem;
   min-block-size: 2.75rem;
@@ -1154,9 +1165,8 @@
 }
 /* Fixed tracks: with auto tracks a tall logo's height: 100% resolves against its own height and spills out */
 .game-hall-image { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; inline-size: 2rem; block-size: 2rem; border: 2px solid #261608; color: #fff; }
-.game-hall-name { text-align: start; overflow-wrap: anywhere; font-size: .8125rem; font-weight: 800; font-family: 'Maplestory', sans-serif; letter-spacing: -0.02em; }
-.game-hall-score { display: flex; justify-content: end; align-self: center; text-align: end; white-space: nowrap; font-size: .75rem; line-height: 1.2; font-weight: 700; }
-.game-hall-score[data-wide-score] { grid-column: 2 / -1; white-space: normal; overflow-wrap: anywhere; }
+.game-hall-name { text-align: start; min-inline-size: 0; white-space: nowrap; font-size: .8125rem; font-weight: 800; font-family: 'Maplestory', sans-serif; letter-spacing: -0.02em; }
+.game-hall-score { display: flex; justify-content: end; align-self: center; min-inline-size: 0; max-inline-size: 8rem; text-align: end; white-space: nowrap; font-size: .8125rem; line-height: 1.2; font-weight: 700; }
 .game-hall-controls { display: flex; flex-wrap: wrap; gap: .75rem; padding: .375rem .375rem .5rem; }
 .game-hall-control { display: inline-flex; align-items: center; gap: .125rem; min-block-size: 2.75rem; padding-inline: .25rem; font-size: .6875rem; font-weight: 800; }
 .game-hall-control svg { inline-size: .875rem; block-size: .875rem; flex: none; }
@@ -1531,10 +1541,11 @@
 }
 
 /* 긴 텍스트 왕복 표시(MarqueeText): 넘칠 때만 양 끝 페이드 + 좌우 왕복. */
-.marquee-box { display: block; min-width: 0; overflow: hidden; white-space: nowrap; }
+.marquee-box { display: block; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; }
 .marquee-track { display: inline-block; }
 .marquee-label { display: inline-block; }
 .marquee-box[data-overflowing='true'] {
+  text-align: left;
   -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--marquee-fade), #000 calc(100% - var(--marquee-fade)), transparent 100%);
   mask-image: linear-gradient(to right, transparent 0, #000 var(--marquee-fade), #000 calc(100% - var(--marquee-fade)), transparent 100%);
 }

@@ -5,6 +5,7 @@ import { isHallRank } from '../api/rankingHall';
 import type { RankingBoard, RankingBoardRow, RankingTab } from '../hooks/useRankingBoard';
 import { ImageFallback, SharedImage } from './SharedImage.tsx';
 import { LoadNotice } from './LoadNotice';
+import { MarqueeText } from './MarqueeText';
 
 export type RankTrend = 'up' | 'down' | 'same';
 /** ▲ up, ▼ down, anything else ("-") unchanged. The server's rankChange can be a fall (SCRUM-184). */
@@ -24,12 +25,12 @@ export const RankingRowImage: React.FC<{ row: RankingBoardRow; className?: strin
     <ImageFallback url={row.image.url ?? undefined} defaultUrl={row.image.defaultUrl} name={row.name} fallback={fallback} className={className} />
   );
 
-export function RankingScoreValue({ score, className = '', digitsClassName = '', unitClassName = '' }: {
-  score: number; className?: string; digitsClassName?: string; unitClassName?: string;
+export function RankingScoreValue({ score, className = '', marquee = true }: {
+  score: number; className?: string; marquee?: boolean;
 }) {
-  return <span className={`inline-flex items-baseline gap-0.5 whitespace-nowrap ${className}`}>
-    <span className={`game-score-digits ${digitsClassName}`}>{score.toLocaleString('ko-KR')}</span><span className={`font-maple ${unitClassName}`}>점</span>
-  </span>;
+  const formatted = `${score.toLocaleString('ko-KR')}점`;
+  if (!marquee) return <span data-ranking-score="" className={`font-neodgm whitespace-nowrap ${className}`}>{formatted}</span>;
+  return <MarqueeText data-ranking-score="" text={formatted} className={`font-neodgm ${className}`} />;
 }
 
 /** Keep the usual list and load-more independent of the supplemental hall scan. */

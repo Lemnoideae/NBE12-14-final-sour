@@ -15,16 +15,15 @@ export function getMarqueeDurationSeconds(distancePx: number): number {
   return Math.max(MARQUEE_MIN_DURATION_S, distancePx / MARQUEE_SPEED_PX_PER_S / (1 - HOLD_RATIO));
 }
 
-interface MarqueeTextProps {
+interface MarqueeTextProps extends Omit<React.HTMLAttributes<HTMLSpanElement>, 'children' | 'title' | 'style'> {
   text: string;
-  className?: string;
 }
 
 /**
  * 한 줄 텍스트. 칸보다 길 때만 양 끝을 투명하게 흐리고 좌우로 느리게 왕복해 전체를 보여 준다.
  * 모션 줄이기 설정에서는 왕복 대신 말줄임으로 표시하고 title로 전체 이름을 제공한다.
  */
-export const MarqueeText: React.FC<MarqueeTextProps> = ({ text, className = '' }) => {
+export const MarqueeText: React.FC<MarqueeTextProps> = ({ text, className = '', ...rest }) => {
   const boxRef = useRef<HTMLSpanElement>(null);
   const labelRef = useRef<HTMLSpanElement>(null);
   const [distance, setDistance] = useState(0);
@@ -38,13 +37,14 @@ export const MarqueeText: React.FC<MarqueeTextProps> = ({ text, className = '' }
       const boxWidth = box.clientWidth;
       setDistance(labelWidth > boxWidth ? Math.ceil(labelWidth + MARQUEE_FADE_PX * 2 - boxWidth) : 0);
     };
+    let cancelled = false;
     measure();
-    if (typeof ResizeObserver === 'undefined') return;
+    document.fonts?.ready.then(() => { if (!cancelled) measure(); });
     // 웹폰트 로딩·화면 폭 변화로 크기가 바뀌면 다시 잰다.
-    const observer = new ResizeObserver(measure);
-    observer.observe(box);
-    observer.observe(label);
-    return () => observer.disconnect();
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
+    observer?.observe(box);
+    observer?.observe(label);
+    return () => { cancelled = true; observer?.disconnect(); };
   }, [text]);
 
   const overflowing = distance > 0;
@@ -58,6 +58,7 @@ export const MarqueeText: React.FC<MarqueeTextProps> = ({ text, className = '' }
 
   return (
     <span
+      {...rest}
       ref={boxRef}
       className={`marquee-box ${className}`}
       data-overflowing={overflowing ? 'true' : 'false'}

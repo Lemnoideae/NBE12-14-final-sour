@@ -2,6 +2,7 @@ import React, { useState, useId, useRef, type ReactNode, type UIEventHandler } f
 import { Building2, ChevronDown, Crown, GraduationCap, UserRound } from 'lucide-react';
 import { ALLIANCE_INVITATIONS_ENABLED } from '../api/alliances';
 import { RankingHall } from './RankingHall';
+import { MarqueeText } from './MarqueeText';
 import { RankingSchoolAccordionPanel, RankingSchoolTrigger, type RankingSchool, type RankingSchoolNavigation } from './RankingSchoolMenu';
 import { SchoolActionDropdown } from './SchoolActionMenu';
 import { soundManager } from '../utils/sound';
@@ -154,49 +155,49 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
         <div className="grid grid-cols-3 gap-1 items-end pt-5 relative z-10">
           {/* 2nd Place */}
           {top2 ? (
-            <div className="flex flex-col items-center">
-              <div className="flex flex-col items-center mb-0.5">
-                <RankingSchoolTrigger row={top2} open={openDropdown(`podium:${top2.key}`, 'bottom')} expanded={dropdownExpanded(`podium:${top2.key}`)} controlsId={dropdownId} className="flex min-w-0 flex-col items-center">
+            <div className="flex flex-col items-center min-w-0">
+              <div className="flex flex-col items-center w-full min-w-0 mb-0.5">
+                <RankingSchoolTrigger row={top2} open={openDropdown(`podium:${top2.key}`, 'bottom')} expanded={dropdownExpanded(`podium:${top2.key}`)} controlsId={dropdownId} className="flex w-full min-w-0 flex-col items-center">
                   {renderPixelCrest(top2, 'md')}
-                  <span className="font-maple text-[10px] font-bold text-[#ffffff] drop-shadow-[1px_1px_0px_#261608] text-center truncate max-w-[75px]">{top2.name}</span>
+                  <MarqueeText text={top2.name} className="font-maple text-[10px] font-bold text-[#ffffff] drop-shadow-[1px_1px_0px_#261608] text-center w-full" />
                 </RankingSchoolTrigger>
-                <RankingScoreValue score={top2.score} className="text-[7px] text-[#fef08a]" />
+                <RankingScoreValue score={top2.score} className="text-[11px] text-[#fef08a] text-center w-full" />
               </div>
               <div className="w-full h-12 bg-[#cbd5e1] border-2 border-[#261608] shadow-[1px_1px_0px_#261608] flex flex-col items-center justify-center">
-                <span className="font-press-start text-[10px] font-black text-[#261608]">{top2.rank}</span>
+                <span className="font-neodgm text-[10px] font-black text-[#261608]">{top2.rank}</span>
               </div>
             </div>
           ) : <div aria-hidden="true" />}
 
           {/* 1st Place */}
           {top1 ? (
-            <div className="flex flex-col items-center -mt-2">
+            <div className="flex flex-col items-center min-w-0 -mt-2">
               <Crown className="w-4 h-4 text-[#facc15] fill-[#facc15] drop-shadow-[1px_1px_0px_#261608] animate-bounce" />
-              <div className="flex flex-col items-center mb-0.5">
-                <RankingSchoolTrigger row={top1} open={openDropdown(`podium:${top1.key}`, 'bottom')} expanded={dropdownExpanded(`podium:${top1.key}`)} controlsId={dropdownId} className="flex min-w-0 flex-col items-center">
+              <div className="flex flex-col items-center w-full min-w-0 mb-0.5">
+                <RankingSchoolTrigger row={top1} open={openDropdown(`podium:${top1.key}`, 'bottom')} expanded={dropdownExpanded(`podium:${top1.key}`)} controlsId={dropdownId} className="flex w-full min-w-0 flex-col items-center">
                   {renderPixelCrest(top1, 'lg')}
-                  <span className="font-maple text-xs font-black text-[#fef08a] drop-shadow-[1px_1px_0px_#261608] text-center truncate max-w-[85px]">{top1.name}</span>
+                  <MarqueeText text={top1.name} className="font-maple text-xs font-black text-[#fef08a] drop-shadow-[1px_1px_0px_#261608] text-center w-full" />
                 </RankingSchoolTrigger>
-                <RankingScoreValue score={top1.score} className="text-[8px] text-[#fef08a] font-black" />
+                <RankingScoreValue score={top1.score} className="text-xs text-[#fef08a] font-black text-center w-full" />
               </div>
               <div className="w-full h-16 bg-[#facc15] border-2 border-[#261608] shadow-[1px_1px_0px_#261608] flex flex-col items-center justify-center">
-                <span className="font-press-start text-xs font-black text-[#261608]">{top1.rank}</span>
+                <span className="font-neodgm text-xs font-black text-[#261608]">{top1.rank}</span>
               </div>
             </div>
           ) : <div aria-hidden="true" />}
 
           {/* 3rd Place */}
           {top3 ? (
-            <div className="flex flex-col items-center">
-              <div className="flex flex-col items-center mb-0.5">
-                <RankingSchoolTrigger row={top3} open={openDropdown(`podium:${top3.key}`, 'bottom')} expanded={dropdownExpanded(`podium:${top3.key}`)} controlsId={dropdownId} className="flex min-w-0 flex-col items-center">
+            <div className="flex flex-col items-center min-w-0">
+              <div className="flex flex-col items-center w-full min-w-0 mb-0.5">
+                <RankingSchoolTrigger row={top3} open={openDropdown(`podium:${top3.key}`, 'bottom')} expanded={dropdownExpanded(`podium:${top3.key}`)} controlsId={dropdownId} className="flex w-full min-w-0 flex-col items-center">
                   {renderPixelCrest(top3, 'md')}
-                  <span className="font-maple text-[10px] font-bold text-[#ffffff] drop-shadow-[1px_1px_0px_#261608] text-center truncate max-w-[75px]">{top3.name}</span>
+                  <MarqueeText text={top3.name} className="font-maple text-[10px] font-bold text-[#ffffff] drop-shadow-[1px_1px_0px_#261608] text-center w-full" />
                 </RankingSchoolTrigger>
-                <RankingScoreValue score={top3.score} className="text-[7px] text-[#fef08a]" />
+                <RankingScoreValue score={top3.score} className="text-[11px] text-[#fef08a] text-center w-full" />
               </div>
               <div className="w-full h-10 bg-[#d97706] border-2 border-[#261608] shadow-[1px_1px_0px_#261608] flex flex-col items-center justify-center">
-                <span className="font-press-start text-[9px] font-black text-white">{top3.rank}</span>
+                <span className="font-neodgm text-[9px] font-black text-white">{top3.rank}</span>
               </div>
             </div>
           ) : <div aria-hidden="true" />}
@@ -212,15 +213,15 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
           const interactive = row.schoolId !== undefined && !!onVisitSchool;
           const expanded = openMenu?.kind === 'accordion' && openMenu.key === row.key;
           const content = <>
-            <span className="flex items-center gap-1.5 min-w-0">
-              <span className="font-press-start text-[10px] font-black text-[#261608] w-5 text-center shrink-0">{row.rank}</span>
+            <span className="flex items-center gap-1.5 min-w-0 flex-1">
+              <span className="font-neodgm text-[10px] font-black text-[#261608] w-5 text-center shrink-0">{row.rank}</span>
               {renderPixelCrest(row, 'sm')}
-              <span className="min-w-0"><span className="font-maple text-xs font-bold text-[#261608] truncate block">{row.name}</span>
+              <span className="min-w-0 flex-1"><MarqueeText text={row.name} className="font-maple text-xs font-bold text-[#261608]" />
                 <span className="text-[8px] text-[#8b5327] font-mono block -mt-0.5">{row.subtitle}</span></span>
             </span>
-            <span className="flex items-center gap-1 shrink-0">
-              <RankingScoreValue score={row.score} className="text-[9px] text-[#261608] font-bold" />
-              {row.change !== null && <span className={`text-[8px] font-mono px-0.5 py-0.2 border border-[#261608] font-bold ${RANK_TREND_TONE[rankTrend(row.change)]}`}>{row.change}</span>}
+            <span className="flex items-center justify-end gap-1 min-w-0 shrink-0 max-w-[44%]">
+              <RankingScoreValue score={row.score} className="text-xs text-[#261608] font-bold text-right" />
+              {row.change !== null && <span className={`text-[8px] font-mono px-0.5 py-0.2 border border-[#261608] font-bold shrink-0 ${RANK_TREND_TONE[rankTrend(row.change)]}`}>{row.change}</span>}
               {interactive && <ChevronDown aria-hidden="true" className="ranking-accordion-chevron" />}
             </span>
           </>;
@@ -250,29 +251,29 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
       {/* My Row: Outside the desktop scroll area, or just after the list in compact mode. */}
       {myRow && (
         <div
-          className="game-ranking-self p-1.5 border-3 border-[#facc15] bg-[#fef08a] shadow-[0_0_0_2px_#261608,2px_2px_0px_#261608] flex items-center justify-between mt-1"
+          className="game-ranking-self p-1.5 border-3 border-[#facc15] bg-[#fef08a] shadow-[0_0_0_2px_#261608,2px_2px_0px_#261608] flex items-center justify-between gap-1.5 flex-nowrap mt-1"
           style={{
             boxShadow: '0 0 0 2px #261608, 2px 2px 0px #261608, 0 0 8px rgba(250, 204, 21, 0.9)',
           }}
         >
-          <div className="game-ranking-self-meta flex items-center gap-1.5 min-w-0">
-            <span className="game-ranking-self-rank font-press-start text-xs font-black text-[#261608] w-5 text-center shrink-0">
+          <div className="game-ranking-self-meta flex items-center gap-1.5 min-w-0 flex-1">
+            <span className="game-ranking-self-rank font-neodgm text-xs font-black text-[#261608] w-5 text-center shrink-0">
               {myRow.rank}
             </span>
-            <RankingSchoolTrigger row={myRow} open={openDropdown(`mine:${myRow.key}`, 'top')} expanded={dropdownExpanded(`mine:${myRow.key}`)} controlsId={dropdownId} className="flex items-center gap-1.5 min-w-0">
+            <RankingSchoolTrigger row={myRow} open={openDropdown(`mine:${myRow.key}`, 'top')} expanded={dropdownExpanded(`mine:${myRow.key}`)} controlsId={dropdownId} className="flex items-center gap-1.5 min-w-0 flex-1">
               {renderPixelCrest(myRow, 'sm')}
-              <span className="font-maple text-xs font-black text-[#261608] truncate">{myRow.name}</span>
+              <MarqueeText text={myRow.name} className="font-maple text-xs font-black text-[#261608] flex-1" />
             </RankingSchoolTrigger>
             <span className="game-ranking-self-badge text-[8px] bg-[#e11d48] text-white font-mono px-0.5 border border-[#261608] shrink-0 font-black">
               {desktopPanel ? SELF_RANK_LABEL[activeRankingTab] : 'MY'}
             </span>
           </div>
 
-          <div className="game-ranking-self-score flex items-center gap-1 shrink-0">
-            <RankingScoreValue score={myRow.score} className="text-xs text-[#261608] font-black" />
+          <div className="game-ranking-self-score flex items-center justify-end gap-1 min-w-0 shrink-0 max-w-[46%]">
+            <RankingScoreValue score={myRow.score} className="text-xs text-[#261608] font-black text-right" />
             {myRow.change !== null && (
               <span data-testid="my-rank-change" data-trend={rankTrend(myRow.change)}
-                className={`text-[9px] font-mono px-1 py-0.2 border border-[#261608] font-black ${RANK_TREND_TONE[rankTrend(myRow.change)]}`}>
+                className={`text-[9px] font-mono px-1 py-0.2 border border-[#261608] font-black shrink-0 ${RANK_TREND_TONE[rankTrend(myRow.change)]}`}>
                 {myRow.change}
               </span>
             )}

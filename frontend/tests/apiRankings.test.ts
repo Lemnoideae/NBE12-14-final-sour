@@ -630,12 +630,14 @@ test('PC와 모바일 순위는 숨긴 제목과 아이콘 탭, 이름과 점수
     assert.ok(screen.getByRole('heading', { name: '순위' }).classList.contains('sr-only'));
     for (const text of ['전국 대항전', '전국 랭킹 대항전', '마우스 드래그 및 터치 스와이프로 스크롤']) assertAbsent(screen.queryByText(text));
     for (const name of ['학교 순위', '교내 학과', '교내 개인']) assert.ok(screen.getByRole('button', { name }).querySelector('svg[aria-hidden="true"]'));
-    const values = [...document.querySelectorAll('.game-score-digits')];
+    const values = [...document.querySelectorAll('[data-ranking-score]')];
     assert.ok(values.length > 3);
-    for (const digits of values) {
-      assert.equal(digits.nextElementSibling?.textContent, '점');
-      assert.equal(digits.nextElementSibling?.classList.contains('font-maple'), true);
+    for (const value of values) {
+      assert.ok(value.classList.contains('font-neodgm'));
+      assert.ok(value.classList.contains('marquee-box'));
+      assert.match(value.textContent ?? '', /점$/);
     }
+    assert.equal(document.querySelectorAll('.game-score-digits, .font-press-start').length, 0);
     cleanup();
   }
 });
@@ -672,12 +674,14 @@ test('API PC·모바일 명예의 전당, 목록, 내 순위는 이름과 점수
       const mineEntry = mine.closest('.game-ranking-self') ?? mine.closest('[class*="border-t"]')!;
       for (const [area, name, score] of [[hallEntry, '첫째학교', '1,234'], [listEntry, '넷째학교', '4,567'], [mineEntry, '한양대학교', '100']] as const) {
         const label = within(area as HTMLElement).getByText(name);
-        assert.equal(label.classList.contains('font-maple'), true, `${name} 폰트`);
-        const digits = area.querySelector('.game-score-digits');
-        assert.equal(digits?.textContent, score, `${name} 점수`);
-        assert.equal(digits?.nextElementSibling?.classList.contains('font-maple'), true);
-        assert.equal(digits?.nextElementSibling?.textContent, '점');
+        const nameBox = label.closest('.marquee-box');
+        assert.equal(nameBox?.classList.contains('font-maple'), true, `${name} 폰트`);
+        const scoreBox = area.querySelector('[data-ranking-score]');
+        assert.equal(scoreBox?.textContent, `${score}점`, `${name} 점수`);
+        assert.equal(scoreBox?.classList.contains('font-neodgm'), true);
+        assert.equal(scoreBox?.classList.contains('marquee-box'), true);
       }
+      assert.equal(document.querySelectorAll('.game-score-digits, .font-press-start').length, 0);
       cleanup();
     }
   } finally { hooks.deregister(); }

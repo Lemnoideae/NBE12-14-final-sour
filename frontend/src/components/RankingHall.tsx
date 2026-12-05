@@ -3,6 +3,7 @@ import { Building2, ChevronLeft, ChevronRight, Crown, GraduationCap, Pause, Play
 import type { RankingBoard, RankingBoardRow, RankingTab } from '../hooks/useRankingBoard';
 import { useReducedMotion } from './CampusAmbience';
 import { RankingRowImage, RankingScoreValue } from './RankingParts';
+import { MarqueeText } from './MarqueeText';
 import { RankingSchoolTrigger, type RankingSchoolTriggerHandler } from './RankingSchoolMenu';
 
 type Rank = 1 | 2 | 3;
@@ -14,13 +15,12 @@ const ICON_CONTROL = `${CONTROL} game-hall-control-icon`;
 
 function PlaqueContent({ row, tab }: { row: RankingBoardRow; tab: RankingTab }) {
   const Icon = SYMBOL[tab];
-  const score = row.score.toLocaleString('ko-KR');
   return <>
     <span className="game-hall-image" aria-hidden="true" style={{ backgroundColor: row.badgeColor }}>
       <RankingRowImage row={row} className="size-full" fallback={<Icon data-hall-symbol={tab} className="size-5" aria-hidden="true" />} />
     </span>
-    <span className="game-hall-name font-maple">{row.name}</span>
-    <span className="game-hall-score" data-wide-score={score.length > 12 || undefined}><RankingScoreValue score={row.score} /></span>
+    <MarqueeText className="game-hall-name font-maple" text={row.name} />
+    <span className="game-hall-score"><RankingScoreValue score={row.score} className="text-right" /></span>
   </>;
 }
 
@@ -62,8 +62,8 @@ function HallRank({ rank, tab, rows, reduced, menuOpen, openSchool, activeSchool
   return <li ref={rankRef} className="game-hall-rank" data-hall-rank={rank}>
     <div className="game-hall-rank-label">
       {rank === 1 && <Crown className="size-4" aria-hidden="true" />}
-      <h3>{tied ? '공동 ' : ''}{rank}위</h3>
-      {tied && <span> · {index + 1}/{rows.length}</span>}
+      <h3>{tied ? '공동 ' : ''}<span className="font-neodgm">{rank}</span>위</h3>
+      {tied && <span className="font-neodgm"> · {index + 1}/{rows.length}</span>}
     </div>
     <div className="game-hall-plaque">
       <RankingSchoolTrigger row={current} open={openSchool} expanded={openSchool !== undefined && activeSchoolId === current.schoolId} controlsId={controlsId} className="game-hall-entry">
