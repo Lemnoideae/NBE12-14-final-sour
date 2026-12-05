@@ -1267,7 +1267,7 @@
 }
 .game-map-pin-name, .game-map-pin-rank { position: absolute; inline-size: max-content; white-space: nowrap; }
 .game-map-pin-name[data-priority='true'] { background: #fef08a; }
-.game-map-pin-rank { display: flex; align-items: center; gap: .1875rem; padding: 0 .1875rem; letter-spacing: -.02em; background: #261608; color: #fff4cf; border-color: #facc15; }
+.game-map-pin-rank { display: flex; align-items: center; gap: .125rem; padding: 0 .125rem; letter-spacing: -.08em; background: #261608; color: #fff4cf; border-color: #facc15; }
 .game-map-pin-rank strong { color: #facc15; }
 .game-map-pin-lines { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; stroke: #261608; stroke-width: 1.5; }
 .game-map-pin-caption {
@@ -1421,6 +1421,16 @@
   width: min(36rem, calc(100% - 32px));
   height: min(90dvh, 48rem);
 }
+.bottom-sheet-dialog--auto {
+  width: min(32rem, calc(100% - 32px));
+  height: fit-content;
+  max-height: min(90dvh, 48rem);
+}
+.bottom-sheet-dialog--wide {
+  width: min(48rem, calc(100% - 32px));
+  height: fit-content;
+  max-height: min(90dvh, 52rem);
+}
 .bottom-sheet-dialog[open] { display: flex; flex-direction: column; }
 .bottom-sheet-dialog::backdrop { background: rgb(26 15 5 / 75%); }
 /* API purchase modal: native focus containment/Escape; no root scroll locking or manual focus trap. */
@@ -1429,6 +1439,10 @@
 .item-purchase-dialog::backdrop { background: rgb(26 15 5 / 75%); overflow: hidden; overscroll-behavior: contain; }
 /* At extremely short heights, allow the whole sheet body to scroll too. */
 .bottom-sheet-dialog > div > div { min-height: 240px; }
+.bottom-sheet-dialog--auto > div > div,
+.bottom-sheet-dialog--wide > div > div {
+  min-height: 0;
+}
 
 /* 긴 텍스트 왕복 표시(MarqueeText): 넘칠 때만 양 끝 페이드 + 좌우 왕복. */
 .marquee-box { display: block; min-width: 0; overflow: hidden; white-space: nowrap; }
@@ -1553,14 +1567,15 @@
 @media (prefers-reduced-motion: reduce) { .campus-progress-fill { transition: none; } }
 
 /* Service map: the list replaces the map content without changing the viewport size. */
-.game-map-service-viewport { position: relative; flex: 1 1 0; min-block-size: 0; inline-size: 100%; }
-.game-map-frame:not([data-phone-shell='embedded']) > [data-testid='map-scroll-body'] > .game-map-service-viewport { max-block-size: none; }
+.game-map-frame { font-family: var(--pixel-font); }
+.game-map-frame .font-mono { font-family: var(--pixel-font); font-variant-numeric: tabular-nums; }
+.game-map-service-viewport { position: relative; flex: 1 1 0; min-block-size: 0; max-block-size: none; inline-size: 100%; background: #61c5fa; }
 .game-map-service-viewport > .game-map-list-page { position: absolute; inset: 0; z-index: 30; background: #fdf5df; }
 .game-map-service-viewport > .game-map-panel-area { inline-size: min(100cqw, 100cqh * 392 / 530); }
 .game-map-service-list { flex: none; min-inline-size: 0; background: #fdf5df; border-top: 2px solid #261608; }
 .game-map-service-list[data-hidden='true'] { display: none; }
 .game-map-service-list [hidden] { display: none; }
-.game-map-list-toggle { display: flex; justify-content: space-between; align-items: center; gap: .5rem; width: 100%; min-height: 36px; padding: .25rem .5rem; font-weight: 700; color: #261608; background: #faecc7; cursor: pointer; }
+.game-map-list-toggle { display: flex; justify-content: space-between; align-items: center; gap: .5rem; width: 100%; min-height: 36px; padding: .25rem .5rem; font-size: 12px; font-weight: 700; white-space: nowrap; color: #261608; background: #faecc7; cursor: pointer; }
 .game-map-list-page { block-size: 100%; inline-size: 100%; min-block-size: 0; background: #fdf5df; }
 .game-map-list-page[hidden] { display: none; }
 .game-map-list-page .game-map-list { block-size: 100%; max-block-size: none; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
@@ -1569,7 +1584,7 @@
 [data-desktop-game] .game-map-action-bar .game-map-menu-trigger, [data-desktop-game] .game-map-clear-selection { min-inline-size: max(44px, 2.75rem); min-block-size: max(44px, 2.75rem); }
 .game-map-action-bar .game-map-menu-trigger:hover, .game-map-clear-selection:hover { background: #fef08a; }
 .game-map-action-bar .game-map-menu-trigger[aria-expanded='true'] { background: #fde9aa; }
-.game-map-service-action > .game-map-action-bar { min-block-size: 4.5rem; display: flex; flex-direction: column; justify-content: center; }
+.game-map-service-action > .game-map-action-bar { min-block-size: 6rem; display: flex; flex-direction: column; justify-content: center; }
 
 /* Leave space above the national region bubble for its decorative medals. */
 [data-has-top3="true"] .game-map-own-tag { margin-bottom: 1.5rem; }

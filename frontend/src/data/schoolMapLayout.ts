@@ -94,25 +94,25 @@ export interface MapCluster<R extends string = SchoolRegion> {
 
 /** National view bubbles, one per data region. School counts are derived, never stored. */
 export const MAP_CLUSTERS: readonly MapCluster[] = [
-  { id: 'seoul', region: '서울', x: 33, y: 22, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#fef08a', textColor: '#261608' },
-  { id: 'incheon', region: '인천', x: 21, y: 24, size: 'w-9 h-9', fontSize: 'text-[8px]', bg: '#dbeafe', textColor: '#1e3a8a' },
-  { id: 'gyeonggi', region: '경기', x: 44, y: 29, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#e0e7ff', textColor: '#312e81' },
-  { id: 'gangwon', region: '강원', x: 64, y: 21, size: 'w-9 h-9', fontSize: 'text-[8px]', bg: '#dcfce7', textColor: '#14532d' },
-  { id: 'chungbuk', region: '충북', x: 58, y: 38, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#fef3c7', textColor: '#78350f' },
-  { id: 'chungnam_daejeon', region: '충남·대전', x: 32, y: 41, size: 'w-13 h-13', fontSize: 'text-[9px]', bg: '#fed7aa', textColor: '#7c2d12' },
-  { id: 'jeolla', region: '전라', x: 33, y: 60, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#d1fae5', textColor: '#064e3b' },
-  { id: 'gyeongsang', region: '경상', x: 71, y: 53, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#fee2e2', textColor: '#7f1d1d' },
-  { id: 'jeju', region: '제주', x: 28, y: 92, size: 'w-8 h-8', fontSize: 'text-[8px]', bg: '#ffedd5', textColor: '#9a3412' },
+  { id: 'seoul', region: '서울', x: 30.762, y: 20.831, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#fef08a', textColor: '#261608' },
+  { id: 'incheon', region: '인천', x: 19.522, y: 22.704, size: 'w-9 h-9', fontSize: 'text-[8px]', bg: '#dbeafe', textColor: '#1e3a8a' },
+  { id: 'gyeonggi', region: '경기', x: 41.066, y: 27.388, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#e0e7ff', textColor: '#312e81' },
+  { id: 'gangwon', region: '강원', x: 59.800, y: 19.894, size: 'w-9 h-9', fontSize: 'text-[8px]', bg: '#dcfce7', textColor: '#14532d' },
+  { id: 'chungbuk', region: '충북', x: 54.180, y: 35.818, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#fef3c7', textColor: '#78350f' },
+  { id: 'chungnam_daejeon', region: '충남·대전', x: 29.825, y: 38.628, size: 'w-13 h-13', fontSize: 'text-[9px]', bg: '#fed7aa', textColor: '#7c2d12' },
+  { id: 'jeolla', region: '전라', x: 30.762, y: 56.426, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#d1fae5', textColor: '#064e3b' },
+  { id: 'gyeongsang', region: '경상', x: 66.357, y: 49.869, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#fee2e2', textColor: '#7f1d1d' },
+  { id: 'jeju', region: '제주', x: 24, y: 93, size: 'w-8 h-8', fontSize: 'text-[8px]', bg: '#ffedd5', textColor: '#9a3412' },
 ];
 
 // Service region bubbles use approximate representative-city points on the illustrated map.
 // They are independent of campus and library coordinates; the illustration is not georeferenced.
 const ADMINISTRATIVE_CENTERS: Readonly<Record<AdministrativeRegion, Point>> = {
-  서울: { x: 35, y: 22 }, 인천: { x: 22, y: 24 }, 경기: { x: 37, y: 30 }, 강원: { x: 58, y: 29 },
-  충북: { x: 48, y: 41 }, 충남: { x: 37, y: 36 }, 세종: { x: 40, y: 39 }, 대전: { x: 42, y: 48 },
-  전북: { x: 36, y: 57 }, 광주: { x: 31, y: 65 }, 전남: { x: 47, y: 70 },
-  경북: { x: 81, y: 51 }, 대구: { x: 68, y: 53 }, 울산: { x: 83, y: 61 },
-  경남: { x: 67, y: 67 }, 부산: { x: 77, y: 66 }, 제주: { x: 28, y: 95 },
+  서울: { x: 32.636, y: 20.831 }, 인천: { x: 20.458, y: 22.704 }, 경기: { x: 34.509, y: 28.325 }, 강원: { x: 54.180, y: 27.388 },
+  충북: { x: 44.813, y: 38.628 }, 충남: { x: 34.509, y: 33.945 }, 세종: { x: 37.319, y: 36.755 }, 대전: { x: 39.193, y: 45.185 },
+  전북: { x: 33.572, y: 53.616 }, 광주: { x: 28.889, y: 61.109 }, 전남: { x: 43.876, y: 65.793 },
+  경북: { x: 75.724, y: 47.996 }, 대구: { x: 63.547, y: 49.869 }, 울산: { x: 77.598, y: 57.363 },
+  경남: { x: 62.610, y: 62.983 }, 부산: { x: 71.977, y: 62.046 }, 제주: { x: 24, y: 93 },
 };
 
 const ADMINISTRATIVE_COLORS: Readonly<Record<AdministrativeRegion, { bg: string; textColor: string }>> = {
@@ -141,39 +141,39 @@ export const SERVICE_MAP_CLUSTERS: readonly MapCluster<AdministrativeRegion>[] =
 
 // Broad bubbles represent the whole region, not the location of a single city.
 export const SERVICE_BROAD_CLUSTERS: readonly MapCluster<BroadMapRegion>[] = [
-  { id: 'capital', region: '수도권', x: 35, y: 23, size: 'w-12 h-12', fontSize: 'text-[9px]', bg: '#eee1fa', textColor: '#494182' },
-  { id: 'gangwon', region: '강원', x: 58, y: 24, size: 'w-9 h-9', fontSize: 'text-[9px]', bg: '#dcf1dc', textColor: '#315e45' },
-  { id: 'chungcheong', region: '충청', x: 41, y: 43, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#f7dfbb', textColor: '#804925' },
-  { id: 'yeongnam', region: '영남', x: 71, y: 56, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#f2dede', textColor: '#883d39' },
-  { id: 'honam', region: '호남', x: 32, y: 65, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#d5ede0', textColor: '#315d4e' },
-  { id: 'jeju', region: '제주', x: 28, y: 95, size: 'w-9 h-9', fontSize: 'text-[9px]', bg: '#f8e8d2', textColor: '#984c2e' },
+  { id: 'capital', region: '수도권', x: 32.636, y: 21.768, size: 'w-12 h-12', fontSize: 'text-[9px]', bg: '#eee1fa', textColor: '#494182' },
+  { id: 'gangwon', region: '강원', x: 54.180, y: 22.704, size: 'w-9 h-9', fontSize: 'text-[9px]', bg: '#dcf1dc', textColor: '#315e45' },
+  { id: 'chungcheong', region: '충청', x: 38.256, y: 40.502, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#f7dfbb', textColor: '#804925' },
+  { id: 'yeongnam', region: '영남', x: 66.357, y: 52.679, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#f2dede', textColor: '#883d39' },
+  { id: 'honam', region: '호남', x: 29.825, y: 61.109, size: 'w-11 h-11', fontSize: 'text-[9px]', bg: '#d5ede0', textColor: '#315d4e' },
+  { id: 'jeju', region: '제주', x: 24, y: 93, size: 'w-9 h-9', fontSize: 'text-[9px]', bg: '#f8e8d2', textColor: '#984c2e' },
 ];
 
 // Hand-placed national points (percent of the map frame), carried over from the old universitiesData x/y.
 // hanyang, ajou, gachon, hknu, kunsan and woosuk moved 1–5 points for M1 so zoomed region markers do not overlap.
 const PLACED_POINTS: Readonly<Record<SchoolId, Point>> = {
-  [SCHOOL_ID.kaist]: { x: 41, y: 44 }, [SCHOOL_ID.pusan]: { x: 77, y: 66 }, [SCHOOL_ID.chonnam]: { x: 31, y: 65 }, [SCHOOL_ID.hanyang]: { x: 41, y: 22 },
-  [SCHOOL_ID.ajou]: { x: 36, y: 30 }, [SCHOOL_ID.gachon]: { x: 46, y: 29 }, [SCHOOL_ID.kau]: { x: 31, y: 18 }, [SCHOOL_ID.daejin]: { x: 40, y: 15 },
-  [SCHOOL_ID.suwon]: { x: 32, y: 33 }, [SCHOOL_ID.hknu]: { x: 44, y: 40 }, [SCHOOL_ID.kangwon]: { x: 54, y: 20 },
-  [SCHOOL_ID.sangji]: { x: 58, y: 29 }, [SCHOOL_ID.cbu]: { x: 48, y: 41 }, [SCHOOL_ID.ut]: { x: 56, y: 35 }, [SCHOOL_ID.semyung]: { x: 64, y: 32 },
-  [SCHOOL_ID.jungwon]: { x: 53, y: 38 }, [SCHOOL_ID.u1]: { x: 52, y: 49 }, [SCHOOL_ID.kut]: { x: 39, y: 38 }, [SCHOOL_ID.sch]: { x: 33, y: 39 },
-  [SCHOOL_ID.gongju]: { x: 36, y: 45 }, [SCHOOL_ID.konyang]: { x: 37, y: 49 }, [SCHOOL_ID.hanseo]: { x: 26, y: 38 }, [SCHOOL_ID.chungwoon]: { x: 30, y: 42 },
-  [SCHOOL_ID.jbnu]: { x: 36, y: 57 }, [SCHOOL_ID.wku]: { x: 33, y: 52 }, [SCHOOL_ID.kunsan]: { x: 27, y: 55 }, [SCHOOL_ID.scnu]: { x: 47, y: 70 },
-  [SCHOOL_ID.mokpo]: { x: 23, y: 74 }, [SCHOOL_ID.woosuk]: { x: 38, y: 54 }, [SCHOOL_ID.knu]: { x: 68, y: 53 }, [SCHOOL_ID.postech]: { x: 81, y: 51 },
-  [SCHOOL_ID.unist]: { x: 81, y: 61 }, [SCHOOL_ID.yu]: { x: 73, y: 56 }, [SCHOOL_ID.cwnu]: { x: 67, y: 67 }, [SCHOOL_ID.gnu]: { x: 56, y: 66 },
+  [SCHOOL_ID.kaist]: { x: 38.256, y: 41.439 }, [SCHOOL_ID.pusan]: { x: 71.977, y: 62.046 }, [SCHOOL_ID.chonnam]: { x: 28.889, y: 61.109 }, [SCHOOL_ID.hanyang]: { x: 38.256, y: 20.831 },
+  [SCHOOL_ID.ajou]: { x: 33.572, y: 28.325 }, [SCHOOL_ID.gachon]: { x: 42.939, y: 27.388 }, [SCHOOL_ID.kau]: { x: 28.889, y: 17.084 }, [SCHOOL_ID.daejin]: { x: 37.319, y: 14.274 },
+  [SCHOOL_ID.suwon]: { x: 29.825, y: 31.135 }, [SCHOOL_ID.hknu]: { x: 41.066, y: 37.692 }, [SCHOOL_ID.kangwon]: { x: 50.433, y: 18.958 },
+  [SCHOOL_ID.sangji]: { x: 54.180, y: 27.388 }, [SCHOOL_ID.cbu]: { x: 44.813, y: 38.628 }, [SCHOOL_ID.ut]: { x: 52.306, y: 33.008 }, [SCHOOL_ID.semyung]: { x: 59.800, y: 30.198 },
+  [SCHOOL_ID.jungwon]: { x: 49.496, y: 35.818 }, [SCHOOL_ID.u1]: { x: 48.560, y: 46.122 }, [SCHOOL_ID.kut]: { x: 36.382, y: 35.818 }, [SCHOOL_ID.sch]: { x: 30.762, y: 36.755 },
+  [SCHOOL_ID.gongju]: { x: 33.572, y: 42.375 }, [SCHOOL_ID.konyang]: { x: 34.509, y: 46.122 }, [SCHOOL_ID.hanseo]: { x: 24.205, y: 35.818 }, [SCHOOL_ID.chungwoon]: { x: 27.952, y: 39.565 },
+  [SCHOOL_ID.jbnu]: { x: 33.572, y: 53.616 }, [SCHOOL_ID.wku]: { x: 30.762, y: 48.932 }, [SCHOOL_ID.kunsan]: { x: 25.142, y: 51.742 }, [SCHOOL_ID.scnu]: { x: 43.876, y: 65.793 },
+  [SCHOOL_ID.mokpo]: { x: 21.395, y: 69.540 }, [SCHOOL_ID.woosuk]: { x: 35.446, y: 50.806 }, [SCHOOL_ID.knu]: { x: 63.547, y: 49.869 }, [SCHOOL_ID.postech]: { x: 75.724, y: 47.996 },
+  [SCHOOL_ID.unist]: { x: 75.724, y: 57.363 }, [SCHOOL_ID.yu]: { x: 68.230, y: 52.679 }, [SCHOOL_ID.cwnu]: { x: 62.610, y: 62.983 }, [SCHOOL_ID.gnu]: { x: 52.306, y: 62.046 },
   // 2026-11-10 (J1, docs/261110-2005-visit_ui_jeju_map_plan.md §3-2): 26,92 and 33,93 lay in the sea north of the
   // island. Both schools are in 제주시, so they sit inland of the north coast; tests check they are on the island.
-  [SCHOOL_ID.jejunu]: { x: 24.2, y: 97.4 }, [SCHOOL_ID.jeju_intl]: { x: 28.3, y: 98.1 },
+  [SCHOOL_ID.jejunu]: { x: 22.519, y: 91.459 }, [SCHOOL_ID.jeju_intl]: { x: 26.360, y: 92.114 },
   // 2026-11-09 (M1-D3): the second 강릉 slot ran off the right edge of the narrowest map area in the 강원 view.
-  [SCHOOL_ID.cku]: { x: 71, y: 25 },
+  [SCHOOL_ID.cku]: { x: 66.357, y: 23.641 },
 };
 
 // Base points for cities where no school has a hand-placed point (decision D3, 2026-11-08).
 const CITY_ANCHORS: Readonly<Record<string, Point>> = {
-  인천: { x: 22, y: 25 },
-  용인: { x: 39, y: 33 },
-  오산: { x: 33, y: 38 },
-  음성: { x: 50, y: 36 },
+  인천: { x: 20.458, y: 23.641 },
+  용인: { x: 36.382, y: 31.135 },
+  오산: { x: 30.762, y: 35.818 },
+  음성: { x: 46.686, y: 33.945 },
 };
 
 /**
@@ -237,9 +237,9 @@ export const SERVICE_NATIONAL_PLACEMENTS = buildServicePlacements();
 
 /** TOP 3 ribbons in the national view keep clear of the cluster bubbles; other schools use their own point. */
 const RIBBON_POINTS: Readonly<Record<SchoolId, Point>> = {
-  [SCHOOL_ID.kaist]: { x: 49, y: 52 }, // 44,50 → 49,52 (M1-D4): the ribbon covered the 충남·대전 school count
-  [SCHOOL_ID.pusan]: { x: 80, y: 66 },
-  [SCHOOL_ID.chonnam]: { x: 27, y: 73 }, // y 70→73 (M1-D4 check): the ribbon box overlapped the 전라 bubble edge
+  [SCHOOL_ID.kaist]: { x: 47.0, y: 49.0 }, // 908x1224 scale + M1-D4: clear 충남·대전 and 전라 bubbles
+  [SCHOOL_ID.pusan]: { x: 74.787, y: 63.0 }, // 908x1224 scale + M1-D4: clear 경상 bubble
+  [SCHOOL_ID.chonnam]: { x: 25.142, y: 69.6 }, // 908x1224 scale + M1-D4: clear 전라 bubble
 };
 
 export function nationalRibbonPoint(schoolId: SchoolId): Point | undefined {

@@ -374,13 +374,16 @@ def pin_metrics(area):
         const elements = [...pins, ...ranks, ...names.filter(visible)];
         const boxes = elements.map(node => node.getBoundingClientRect());
         const intersects = (a, b) => a.left < b.right - .1 && a.right > b.left + .1 && a.top < b.bottom - .1 && a.bottom > b.top + .1;
-        const overlap = boxes.some((box, index) => boxes.slice(index + 1).some(other => intersects(box, other))
-            || clusters.some(cluster => intersects(box, cluster.getBoundingClientRect())));
+        const collisions = elements.flatMap((node, index) => [
+            ...elements.slice(index + 1).filter(other => intersects(boxes[index], other.getBoundingClientRect())),
+            ...clusters.filter(other => intersects(boxes[index], other.getBoundingClientRect())),
+        ].map(other => ({first: node.outerHTML.slice(0, 180), second: other.outerHTML.slice(0, 180), firstBox: boxes[index].toJSON(), secondBox: other.getBoundingClientRect().toJSON()})));
+        const overlap = collisions.length > 0;
         const clipped = boxes.some(box => box.left < frame.left || box.top < frame.top || box.right > frame.right || box.bottom > frame.bottom);
         const sized = pins.every(pin => pin.getBoundingClientRect().width >= (pin.hasAttribute('data-top-rank') ? 31.9 : 27.9))
             && [...names.filter(visible), ...ranks].every(node => parseFloat(getComputedStyle(node).fontSize) >= 12);
         const priorities = names.filter(name => name.dataset.priority === 'true');
-        return {total: pins.length, ranked: ranks.length, labels: names.filter(visible).length, overlap, clipped,
+        return {total: pins.length, ranked: ranks.length, labels: names.filter(visible).length, overlap, collisions, clipped,
             passed: !overlap && !clipped && sized && [...pins, ...ranks, ...priorities].every(visible)};
     }''')
 

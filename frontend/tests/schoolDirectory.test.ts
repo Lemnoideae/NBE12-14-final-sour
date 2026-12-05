@@ -113,8 +113,8 @@ test('제주 학교는 제주도 육지 위에 있다 (J1)', () => {
   assert.ok(jeju.length > 0);
   const offIsland = jeju.filter((school) => !onJeju(NATIONAL_PLACEMENTS[school.id].point, ISLAND_MARGIN_PX)).map((school) => school.id);
   assert.deepEqual(offIsland, [], 'move these schools onto 제주도 (frame % in PLACED_POINTS, schoolMapLayout.ts)');
-  // The check itself: the old points (26,92) and (33,93) were in the sea north of the island.
-  assert.equal(onJeju({ x: 26, y: 92 }, 0), false);
+  // A point above the reframed island must not pass the land check.
+  assert.equal(onJeju({ x: JEJU_ISLAND_BOX.minX, y: JEJU_ISLAND_BOX.minY - 1 }, 0), false);
 });
 
 test('제주 확대 화면은 제주도를 가운데에 두고 섬 전체를 모든 지도 크기에서 보인다 (J2)', () => {

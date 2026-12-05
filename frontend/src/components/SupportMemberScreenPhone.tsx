@@ -8,6 +8,7 @@ import { getMySupports, getSupportDetail, safeSupportAttachment, supportKeys, ty
 import { useMyInfo, type MyInfo } from '../api/users';
 import { useMemberSupportSender } from '../hooks/useMemberSupportSender';
 import { SUPPORT_FORM_LIMITS, validateSupportForm } from '../utils/mockSupport';
+import { BottomNavFooter, type NavTab } from './BottomNav';
 import { LoadNotice } from './LoadNotice';
 import { PhoneShell } from './PhoneShell';
 
@@ -19,22 +20,37 @@ const format = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateSt
 const date = (value: string) => <time dateTime={value}>{format.format(new Date(value))} (KST)</time>;
 type View = { kind: 'list' } | { kind: 'write' } | { kind: 'detail'; id: number };
 
-export function SupportMemberScreenPhone({ onBack, onGoToLogin }: { onBack: () => void; onGoToLogin: () => void }) {
+export function SupportMemberScreenPhone({ onBack, onGoToLogin, embedded = false, onNavigateTab }: {
+  onBack: () => void;
+  onGoToLogin: () => void;
+  embedded?: boolean;
+  onNavigateTab?: (tab: NavTab) => void;
+}) {
   const signedIn = useAuthSession().status === 'signed-in';
   const me = useMyInfo();
-  if (signedIn && !me.data) return <LoadNotice status={me.isError ? 'failed' : 'loading'} name="내 정보" failureDetail={errorMessage(me.error)}
-    onRetry={() => void me.refetch()} onBack={onBack} backLabel="캠퍼스로 돌아가기" />;
+  if (signedIn && !me.data) {
+    return <LoadNotice status={me.isError ? 'failed' : 'loading'} name="내 정보" failureDetail={errorMessage(me.error)}
+      onRetry={() => void me.refetch()} variant={embedded ? 'panel' : 'phone'}
+      onBack={embedded ? undefined : onBack} backLabel="캠퍼스로 돌아가기" />;
+  }
+  const content = signedIn && me.data
+    ? <SupportWorkspace key={me.data.id} me={me.data} onBack={onBack} embedded={embedded} />
+    : <div className="p-4 font-pixel text-[#261608] flex flex-col gap-3">
+      <h1 className="text-sm font-black">내 문의</h1>
+      <p role="status" className="text-xs">회원 문의를 이용하려면 로그인해 주세요.</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={BUTTON} onClick={onGoToLogin}>로그인</button>
+        {!embedded && <button type="button" className={BUTTON} onClick={onBack}>캠퍼스로 돌아가기</button>}
+      </div>
+    </div>;
+  if (embedded) return content;
   return <PhoneShell statusBar={false}>
-    {signedIn && me.data ? <SupportWorkspace key={me.data.id} me={me.data} onBack={onBack} /> : <div className="p-4 font-pixel text-[#261608]">
-      <h1 className="text-sm font-black mb-3">내 문의</h1>
-      <p role="status" className="text-xs mb-3">회원 문의를 이용하려면 로그인해 주세요.</p>
-      <button type="button" className={BUTTON} onClick={onGoToLogin}>로그인</button>
-      <button type="button" className={BUTTON} onClick={onBack}>캠퍼스로 돌아가기</button>
-    </div>}
+    {content}
+    {onNavigateTab && <BottomNavFooter activeTab="none" onChangeTab={onNavigateTab} />}
   </PhoneShell>;
 }
 
-function SupportWorkspace({ me, onBack }: { me: MyInfo; onBack: () => void }) {
+function SupportWorkspace({ me, onBack, embedded = false }: { me: MyInfo; onBack: () => void; embedded?: boolean }) {
   const [view, setView] = useState<View>({ kind: 'list' });
   const [page, setPage] = useState(0);
   const [form, setForm] = useState<MemberSupportRequest>(() => ({ recipientEmail: me.email, title: '', content: '' }));
@@ -42,14 +58,15 @@ function SupportWorkspace({ me, onBack }: { me: MyInfo; onBack: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, [view]);
   const goList = () => setView({ kind: 'list' });
-  return <div className="flex-1 min-h-0 flex flex-col font-pixel text-[#261608]">
-    <header className="bg-[#faecc7] border-b-2 border-[#261608] p-2 flex items-center gap-3 shrink-0">
-      <button type="button" className={BUTTON} onClick={view.kind === 'list' ? onBack : goList}>
+  const showHeaderBack = !embedded || view.kind !== 'list';
+  return <div className={embedded ? 'flex flex-col font-pixel text-[#261608]' : 'flex-1 min-h-0 flex flex-col font-pixel text-[#261608]'}>
+    <header className={embedded ? 'bg-[#faecc7] border-b-2 border-[#261608] px-4 py-2.5 flex items-center gap-3 shrink-0' : 'bg-[#faecc7] border-b-2 border-[#261608] p-2 flex items-center gap-3 shrink-0'}>
+      {showHeaderBack && <button type="button" className={BUTTON} onClick={view.kind === 'list' ? onBack : goList}>
         {view.kind === 'list' ? '캠퍼스로 돌아가기' : '목록으로'}
-      </button>
+      </button>}
       <h1 ref={heading} tabIndex={-1} className="text-sm font-black">{view.kind === 'list' ? '내 문의' : view.kind === 'write' ? '회원 문의 등록' : '문의 상세'}</h1>
     </header>
-    <div className="flex-1 min-h-0 overflow-y-auto p-3 flex flex-col gap-3 text-xs">
+    <div className={embedded ? 'p-4 flex flex-col gap-3 text-xs' : 'flex-1 min-h-0 overflow-y-auto p-3 flex flex-col gap-3 text-xs'}>
       {sender.created && view.kind === 'list' && <p role="status" className={`${BOX} text-[#14532d]`}>문의 #{sender.created.supportId}가 접수되었습니다. 목록에서 내용을 확인해 주세요.</p>}
       {sender.phase === 'uncertain' && <p role="alert" className={`${BOX} text-[#7f1d1d]`}>접수 여부를 확인할 수 없습니다. 이미 접수되었을 수 있어 자동으로 다시 보내지 않습니다. 내 문의 목록을 먼저 확인해 주세요.</p>}
       {view.kind === 'list' ? <>
