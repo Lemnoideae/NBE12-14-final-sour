@@ -11,6 +11,7 @@ import { useMyInfo, type MyInfo } from '../api/users';
 import { useChatScroll } from '../hooks/useChatScroll';
 import type { AllianceEntry } from './ApiAllianceScreenPhone';
 import { ImageFallback } from './SharedImage';
+import { StudentProfileDialog } from './StudentProfileDialog';
 
 const BUTTON = 'pixel-plaque min-h-11 min-w-11 px-2 text-xs font-bold cursor-pointer disabled:opacity-50';
 const button = (color = 'plaque-parchment') => `${BUTTON} ${color}`;
@@ -132,6 +133,7 @@ function ChatRoomPanel({ me, room, noticePrefix, label, visible, connectionFacto
 function RoomPanelView({ chat, me, noticePrefix, label, visible, showSchool = false }: { chat: RoomChat; me: MyInfo; noticePrefix?: string; label: string; visible: boolean; showSchool?: boolean }) {
   const state = useSyncExternalStore(chat.subscribe, chat.getSnapshot, chat.getSnapshot);
   const [draft, setDraft] = useState('');
+  const [selected, setSelected] = useState<{ userId: number; trigger: HTMLButtonElement } | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const id = useId();
   const scroll = useChatScroll(state.messages, visible,
@@ -168,7 +170,9 @@ function RoomPanelView({ chat, me, noticePrefix, label, visible, showSchool = fa
           {message.userId !== me.id && <ChatAvatar message={message} me={me} schoolOnly={showSchool} />}
           <div className={`flex min-w-0 flex-1 flex-col gap-0.5 ${message.userId === me.id ? 'items-end' : 'items-start'}`}>
             <div className="flex flex-wrap gap-1 text-[10px] text-[#8b5327]">
-              <span className="font-bold">{message.nickname}</span>{showSchool && <span>({message.universityName})</span>}
+              <button type="button" aria-label={`${message.nickname} 학생 정보 보기`}
+                className="font-bold underline decoration-dotted underline-offset-2 cursor-pointer"
+                onClick={(event) => setSelected({ userId: message.userId, trigger: event.currentTarget })}>{message.nickname}</button>{showSchool && <span>({message.universityName})</span>}
               <time dateTime={message.createdAt}>{time.format(new Date(message.createdAt))}</time>
             </div>
             <p className={`max-w-[85%] min-w-0 border-2 border-[#261608] shadow-[2px_2px_0px_#261608] px-2.5 py-1.5 text-xs whitespace-pre-wrap [overflow-wrap:anywhere] ${message.userId === me.id ? 'bg-[#fef08a]' : 'bg-white'}`}>
@@ -198,6 +202,7 @@ function RoomPanelView({ chat, me, noticePrefix, label, visible, showSchool = fa
       </div>
       <p id={`${id}-help`} className="text-[10px] mt-1">{length}/200자 · 1초에 1개 · Enter 전송, Shift+Enter 줄바꿈</p>
     </form>
+    {selected && <StudentProfileDialog userId={selected.userId} trigger={selected.trigger} onClose={() => setSelected(null)} />}
   </>;
 }
 

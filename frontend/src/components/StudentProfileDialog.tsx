@@ -49,7 +49,7 @@ export function StudentProfileDialog({ userId, trigger, onClose, onGoToLogin }: 
         ? <p role="status">학생 정보를 불러오고 있어요.</p> : profile.isError
           ? notFound ? <p>탈퇴했거나 찾을 수 없는 학생이에요.</p> : <div role="alert"><p>{errorMessage(profile.error)}</p>
             <button type="button" className={button} onClick={() => void profile.refetch()}>다시 시도</button></div>
-          : <StudentProfileCard info={profile.data} label={`${profile.data.nickname} 학생 정보`} />}
+          : <StudentProfileCard info={profile.data} label={`${profile.data.nickname} 학생 정보`} clickPowerHidden />}
     </div>
     {!signedIn && onGoToLogin && <div className="flex flex-wrap gap-2">
       <button type="button" className={button} onClick={() => { onClose(); onGoToLogin(); }}>로그인</button>

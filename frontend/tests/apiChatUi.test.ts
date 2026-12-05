@@ -7,13 +7,15 @@ import type { ChatCallbacks, ChatConnectionFactory } from '../src/api/chatConnec
 import type { MyInfo } from '../src/api/users';
 import type { AllianceEntry } from '../src/components/ApiAllianceScreenPhone';
 import { flush, message, page, success } from './helpers/chat';
-import { assertAbsent } from './helpers/domAssert';
+import { installDialogStub } from './helpers/dialogStub';
+import { assertAbsent, assertSameNode } from './helpers/domAssert';
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost', pretendToBeVisual: true });
 for (const [key, value] of Object.entries({ window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
   HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true })) {
   Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 }
+installDialogStub(dom.window);
 const { render, screen, fireEvent, cleanup, waitFor, act, within } = await import('@testing-library/react');
 const { ApiProvider } = await import('../src/api/ApiProvider');
 const { createApiClient } = await import('../src/api/client');
@@ -43,6 +45,9 @@ async function mount(options: { signedOut?: boolean; history?: (url: URL) => Res
     if (parsed.pathname === '/api/v1/users/me') return success(options.profile ?? ME);
     if (parsed.pathname === '/api/v1/forbidden-words') return options.words?.() ?? success({ words: ['바보', 'badword'] });
     if (parsed.pathname === '/api/v1/alliances/me') return options.alliance?.() ?? success(null);
+    const profileOf = /^\/api\/v1\/users\/(\d+)\/profile$/.exec(parsed.pathname)?.[1];
+    if (profileOf) return success({ id: Number(profileOf), nickname: '다른 학생', profileImageUrl: null, university: { id: 1, name: '한양대학교', logoUrl: null },
+      department: { id: 8, name: '컴퓨터학과' }, clicker: { level: 2, clickPower: 20 }, totalContribScore: 1234, totalAttackScore: 567 });
     return options.history?.(parsed) ?? success(page([]));
   } });
   if (!options.signedOut) api.session.signIn('token');
@@ -325,6 +330,20 @@ test('남의 메시지에만 아바타를 띄운다: 교내 채팅은 개인 프
   assert.deepEqual(avatarOf(allianceLog, '연합 프로필'), { kind: 'school', src: 'https://cdn.example/yonsei.png' }, '연합방은 개인 프로필 대신 학교 로고');
   assert.deepEqual(avatarOf(allianceLog, '연합 로고 없음'), { kind: 'none', src: null }, '다른 학교 로고를 내 학교 것으로 대신하지 않는다');
   assert.equal(within(within(allianceLog).getByText('연합 로고 없음').closest('li')!).getByRole('img', { hidden: true }).textContent, '연');
+});
+
+test('채팅 닉네임을 누르면 학생 정보 모달이 열리고, 닫으면 닉네임으로 초점이 돌아간다', async () => {
+  const f = await mount();
+  act(() => f.callbacks[0].onMessage(message(1, { userId: 7, nickname: '다른 학생', content: '안녕' })));
+  const trigger = screen.getByRole('button', { name: '다른 학생 학생 정보 보기' });
+  trigger.focus(); fireEvent.click(trigger);
+  const dialog = await screen.findByRole('dialog', { name: '학생 정보' });
+  const card = await within(dialog).findByRole('region', { name: '다른 학생 학생 정보' });
+  for (const text of ['컴퓨터학과', 'Lv.2', '1,234점']) within(card).getByText(text);
+  assert.ok(f.calls.includes('/api/v1/users/7/profile'));
+  fireEvent.click(within(dialog).getByRole('button', { name: '닫기' }));
+  assertAbsent(screen.queryByRole('dialog', { name: '학생 정보' })); assertSameNode(document.activeElement, trigger);
+  screen.getByText('안녕');
 });
 
 test('연합 탭은 연합 방 소켓·이력을 따로 열고, 탭을 오가도 두 방의 메시지와 전송 대상이 섞이지 않는다', async () => {

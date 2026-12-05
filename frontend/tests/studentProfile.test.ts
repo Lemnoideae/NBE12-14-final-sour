@@ -56,7 +56,8 @@ test('프로필은 누를 때만 요청하고 로딩 후 비공개 필드 없는
   within(dialog).getByRole('status'); assert.deepEqual(f.paths, ['/api/v1/users/42/profile']);
   await act(async () => finish(ok(profile)));
   const card = await screen.findByRole('region', { name: '학생 학생 정보' });
-  for (const text of ['학생', '방문학교', '컴퓨터학과', 'Lv.2 · 클릭당 20점', '1,234점', '567점']) within(card).getByText(text);
+  for (const text of ['학생', '방문학교', '컴퓨터학과', 'Lv.2', '1,234점', '567점']) within(card).getByText(text);
+  assert.doesNotMatch(card.textContent ?? '', /클릭당/);
   assert.doesNotMatch(card.textContent ?? '', /학교 이메일|private@example/);
   // 닫기는 모달 오른쪽 위 모서리의 갈색 배경·테두리 X 버튼 하나뿐이다
   const close = within(dialog).getByRole('button', { name: '닫기' });
