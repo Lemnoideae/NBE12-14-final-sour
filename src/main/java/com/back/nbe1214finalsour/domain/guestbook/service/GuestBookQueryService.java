@@ -50,7 +50,7 @@ public class GuestBookQueryService {
                         row.id(), row.content(), row.likeCount(), finalLikedIds.contains(row.id()),
                         new GuestBookListResponse.Author(
                                 row.authorDeletedAt() != null || row.authorStatus() == UserStatus.WITHDRAWN ? null : row.authorId(),
-                                row.authorNickname(), row.authorUniversityName()),
+                                row.authorNickname(), row.authorUniversityName(), row.authorUniversityLogoUrl()),
                         row.createdAt()))
                 .toList();
 

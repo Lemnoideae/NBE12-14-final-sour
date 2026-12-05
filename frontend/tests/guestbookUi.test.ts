@@ -80,6 +80,19 @@ test('공개 빈 목록·비회원 작성 안내·로그인/닫기, 가짜 샘�
   assert.deepEqual(f.navigation, ['login', 'close']); assert.equal(f.posts().length, 0);
 });
 
+test('방명록 글마다 작성자 학교 로고를 띄우고, 로고가 없거나 이전 서버면 학교 이름 첫 글자를 띄운다', async () => {
+  const withLogo = { ...item(41, '로고 있음'), author: { ...item(41).author, universityLogoUrl: 'https://cdn.example/korea.png' } };
+  const noLogo = { ...item(42, '로고 없음'), author: { ...item(42).author, universityLogoUrl: null } };
+  mount({ initial: [withLogo, noLogo, item(43, '필드 없음')] });
+  await screen.findByText('로고 있음');
+  const logoOf = (text: string) => screen.getByText(text).closest('li')!.querySelector<HTMLElement>('[data-testid="guestbook-school-logo"]')!;
+  assert.equal(logoOf('로고 있음').querySelector('img')?.getAttribute('src'), 'https://cdn.example/korea.png');
+  for (const text of ['로고 없음', '필드 없음']) {
+    assertAbsent(logoOf(text).querySelector('img'));
+    assert.equal(logoOf(text).textContent, '한');
+  }
+});
+
 test('방명록은 글 수를 유지하고 새로고침과 안내 문구를 표시하지 않는다', async () => {
   mount({ initial: [item(31)] });
   await screen.findByText('응원 31');

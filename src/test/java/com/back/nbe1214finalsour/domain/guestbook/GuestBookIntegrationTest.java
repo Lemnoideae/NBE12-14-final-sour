@@ -46,7 +46,9 @@ class GuestBookIntegrationTest {
     @BeforeEach
     void setUp() {
         University target = universityRepository.saveAndFlush(new University("방명록조회대상대학교"));
-        University authorUniversity = universityRepository.saveAndFlush(new University("방명록작성자대학교"));
+        University authorUniversity = new University("방명록작성자대학교");
+        authorUniversity.changeLogoUrl("https://cdn.test/guestbook-author-logo.png");
+        authorUniversity = universityRepository.saveAndFlush(authorUniversity);
         targetUniversityId = target.getId();
         otherUniversityId = authorUniversity.getId();
         Department department = departmentRepository.saveAndFlush(new Department(authorUniversity, "테스트학과"));
@@ -82,6 +84,7 @@ class GuestBookIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].author.userId").value(author.getId()))
                 .andExpect(jsonPath("$.data.items[0].author.nickname").value("방명록작성자"))
                 .andExpect(jsonPath("$.data.items[0].author.universityName").value("방명록작성자대학교"))
+                .andExpect(jsonPath("$.data.items[0].author.universityLogoUrl").value("https://cdn.test/guestbook-author-logo.png"))
                 .andExpect(jsonPath("$.data.items[0].likedByMe").value(false))
                 .andExpect(jsonPath("$.data.items[0].createdAt").isString())
                 .andExpect(jsonPath("$.data.hasNext").value(false))
