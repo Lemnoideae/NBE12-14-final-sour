@@ -168,6 +168,13 @@ function SchoolAllianceActions({ userId, ownSchoolId, school, onBusy }: { userId
   </>;
 }
 
+const dismissedOutsideEvents = new WeakSet<Event>();
+
+/** True when `event` dismissed a `SchoolActionDropdown` on `pointerdown` outside capture. */
+export function isDropdownDismissEvent(event: Event): boolean {
+  return dismissedOutsideEvents.has(event);
+}
+
 type DropdownProps = SchoolActionNavigation & { id?: string; open: boolean; anchorEl: HTMLElement | null; school: SchoolActionTarget;
   source: 'mock' | 'api'; preferredPlacement?: 'top' | 'bottom'; showHeader?: boolean; onClose: () => void };
 
@@ -208,6 +215,7 @@ function OpenSchoolActionDropdown({ id, anchorEl, school, source, preferredPlace
     const outside = (event: PointerEvent) => {
       const target = event.target as Node;
       if (lock || panelRef.current?.contains(target) || anchorEl.contains(target)) return;
+      dismissedOutsideEvents.add(event);
       onClose();
     };
     document.addEventListener('keydown', escape);

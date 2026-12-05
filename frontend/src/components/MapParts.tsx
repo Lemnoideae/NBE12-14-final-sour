@@ -108,10 +108,11 @@ function MapRegionChips({ region, onRegionChange, disclosure }: {
     className={`game-map-regions min-w-0 ${disclosure ? 'game-map-regions--disclosure game-map-regions--administrative' : 'flex items-center gap-2 overflow-x-auto px-1 py-2.5 -mt-2.5 scrollbar-none'}`}>
     {items.map((item) => {
       const isActive = item === region || (!!disclosure && item === broad);
+      const inactiveStyle = disclosure && (MAP_REGIONS as readonly string[]).includes(item) ? 'plaque-wood' : 'plaque-parchment text-[#8b5327]';
       return <button type="button" key={item} aria-pressed={isActive}
         onClick={() => { soundManager.playTabSound(); onRegionChange(item); }}
         className={`pixel-plaque px-2 py-0.5 text-[9px] font-pixel font-bold whitespace-nowrap cursor-pointer transition-transform ${
-          isActive ? 'plaque-yellow' : 'plaque-parchment text-[#8b5327]'
+          isActive ? 'plaque-yellow' : inactiveStyle
         }`}>
         {item}
       </button>;

@@ -6,9 +6,9 @@ import { soundManager } from '../utils/sound';
 import { MapSearchStatus, SchoolBadge, formatWorkspaceSearchStatus } from './MapParts';
 import { WorkspaceMenuLabel } from './GameWorkspace';
 
-const NATIONAL_INSTRUCTIONS = [['지역', '클릭', '지역 확대'], ['TOP 3', '클릭', '학교 선택']] as const;
-const REGION_INSTRUCTIONS = [['학교', '클릭', '학교 선택'], ['선택 학교', '재클릭', '학교 메뉴'], ['빈 곳', '더블 클릭', '전체 지도']] as const;
-const REGION_VISIT_HINT = '선택한 학교를 한 번 더 누르면 메뉴가 열립니다';
+const NATIONAL_INSTRUCTIONS = [['지역', '클릭', '지역 확대'], ['TOP 3', '클릭', '학교 메뉴']] as const;
+const REGION_INSTRUCTIONS = [['학교', '클릭', '학교 메뉴'], ['빈 곳', '더블 클릭', '전체 지도']] as const;
+const REGION_VISIT_HINT = '학교를 클릭하거나 오른쪽 메뉴 버튼으로 학교 메뉴를 열 수 있습니다';
 
 function MapVisitButton({ school, onVisit, blocked, descriptionId }: {
   school: SchoolView; onVisit: (id: SchoolId) => void; blocked?: string; descriptionId?: string;
