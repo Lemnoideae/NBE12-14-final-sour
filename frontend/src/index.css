@@ -867,7 +867,8 @@
 @supports (container-type: size) and (font-size: 1cqb) {
   [data-campus-stage][data-campus-ui] {
     container-type: size;
-    --campus-label-size: clamp(.75rem, min(.5rem + .7cqi, 2.8cqb), .875rem);
+    /* Shrinks with the frame so the longest level name (Lv.3 · 확장된 벽돌 교사와 숲길) stays on one line in half the width */
+    --campus-label-size: clamp(.625rem, min(4.2cqi - .125rem, 3.4cqb), .875rem);
     --campus-btn-title: clamp(.875rem, min(.625rem + 1.1cqi, 3.8cqb), 1.125rem);
     --campus-btn-meta: clamp(.75rem, min(.5625rem + .85cqi, 3.2cqb), .9375rem);
     --campus-board-w: clamp(3.75rem, min(10.5cqi, 15cqb), 5.25rem);
@@ -884,18 +885,21 @@
   top: .75rem;
   font-size: var(--campus-label-size);
   line-height: 1.25;
-  padding: .25rem .5rem;
-  gap: .375rem;
+  padding: .25em .5em;
+  gap: .375em;
   max-inline-size: calc(50% - 1.25rem);
   box-shadow: 2px 2px 0 #261608;
 }
-[data-campus-stage][data-campus-ui] .game-campus-label-stack { top: .75rem; left: .75rem; max-inline-size: calc(50% - 1.25rem); }
+/* The level name is the long one (up to 19 characters), the feature at most 8: the left box gets the larger share */
+[data-campus-stage][data-campus-ui] .game-campus-label-stack { top: .75rem; left: .75rem; max-inline-size: calc(60% - 1.25rem); }
 [data-campus-stage][data-campus-ui] .game-campus-label-stack .game-campus-label { max-inline-size: 100%; }
-[data-campus-stage][data-campus-ui] .game-campus-label-feature { right: .75rem; }
-[data-campus-stage][data-campus-ui] .game-campus-label-dot { width: .5rem; height: .5rem; }
+[data-campus-stage][data-campus-ui] .game-campus-label-feature { right: .75rem; max-inline-size: calc(40% - 1.25rem); }
+[data-campus-stage][data-campus-ui] .game-campus-label-dot { width: .5em; height: .5em; }
 [data-campus-stage][data-campus-ui] .game-campus-label-text {
-  overflow-wrap: anywhere;
-  word-break: keep-all;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 [data-campus-stage][data-campus-ui] :is(.game-campus-sign-btn, .game-campus-guestbook-btn) {
   bottom: .75rem;

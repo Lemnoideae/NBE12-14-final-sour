@@ -17,6 +17,8 @@ def measurements(stage):
         const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
         const font = el => parseFloat(getComputedStyle(el).fontSize);
         const textFits = el => {
+            // Corner labels stay on one line and clip with an ellipsis instead of wrapping
+            if (getComputedStyle(el).textOverflow === 'ellipsis') return inside(box(el), box(el.parentElement));
             const range = document.createRange();
             range.selectNodeContents(el);
             return [...range.getClientRects()].every(line => inside(line, box(el)));
@@ -56,7 +58,15 @@ def verify(browser, url, width, height):
         page.add_style_tag(content='.game-campus-guestbook-tags { animation: none !important; }')
         m = measurements(stage)
         assert m['touches'] and m['cornersFit'] and m['textsFit'], m
-        assert 12 <= m['labelFont'] <= 14 and m['badgeFont'] >= 12, m
+        assert 10 <= m['labelFont'] <= 14 and m['badgeFont'] >= 12, m
+        # The labels shrink with the frame so the longest real level name stays whole on one line
+        level = stage.evaluate('''stage => {
+            const text = stage.querySelector('.game-campus-label-level .game-campus-label-text');
+            text.textContent = 'Lv.3 · 확장된 벽돌 교사와 숲길';
+            return {clipped: text.scrollWidth > text.clientWidth, lines: text.getClientRects().length,
+                    height: text.getBoundingClientRect().height, lineHeight: parseFloat(getComputedStyle(text).lineHeight)};
+        }''')
+        assert not level['clipped'] and level['height'] < level['lineHeight'] * 1.5, (width, level)
         expect(stage.get_by_test_id('campus-stats-button')).to_have_count(0)
         assert m['height'] <= (m['width'] - 8) * 392 / 358 + 9, m
         # Size containment must not alter the established flex height, width or frame aspect cap.
