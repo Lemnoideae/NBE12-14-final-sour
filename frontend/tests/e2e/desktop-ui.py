@@ -682,19 +682,21 @@ def api_ranking_layout(page, panel, data, shot):
     scroll = container.get_by_role('region', name='순위 목록')
     own = container.locator('.game-ranking-self')
     badge = own.locator('.game-ranking-self-badge')
-    score = own.get_by_text('12,345,678,901', exact=True)
+    score = own.locator('[data-ranking-score]')
     expect(badge).to_have_text('내 학교')
+    expect(score).to_have_text('12,345,678,901점')
     expect(score).to_be_in_viewport(ratio=1)
     expect(own.get_by_text('12345', exact=True)).to_be_in_viewport(ratio=1)
     expect(own).to_be_in_viewport(ratio=1)
     badge_box, score_box = badge.bounding_box(), score.bounding_box()
-    assert score_box['y'] >= badge_box['y'] + badge_box['height'], (badge_box, score_box)
+    assert score_box['x'] >= badge_box['x'] + badge_box['width'] - 1, (badge_box, score_box)
+    assert abs((score_box['y'] + score_box['height'] / 2) - (badge_box['y'] + badge_box['height'] / 2)) <= 6, (badge_box, score_box)
     snapshot(page, shot)
     before = own.bounding_box()
     rank = data['/rankings/universities']['myUniversity']
     rank['totalScore'] += 1
     page.clock.run_for(5100)
-    expect(own.get_by_text('12,345,678,902', exact=True)).to_be_visible()
+    expect(score).to_have_text('12,345,678,902점')
     assert own.bounding_box() == before
 
     container.get_by_role('button', name='교내 개인').click()
