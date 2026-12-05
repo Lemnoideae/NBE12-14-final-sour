@@ -162,9 +162,10 @@ test('서비스 방문 버튼은 공격을 발생시키지 않고 HUD 정보와 
   assertAbsent(within(header).queryByRole('button', { name: '지도로 돌아가기' }));
   const bar = screen.getByTestId('visit-attack-bar');
   assertAbsent(within(bar).queryByRole('button', { name: '내 학교로 돌아가기' }));
-  assert.match(bar.textContent ?? '', /캠퍼스를 누르면 공격 · 1초 단위 전송/);
+  assert.doesNotMatch(bar.textContent ?? '', /1초 단위 전송/, '전송 주기 안내는 보이지 않는다');
   assertAbsent(within(bar).queryByText(/기여도는 오르지 않아요|공격 결과를 받으면/));
   assert.equal(screen.getByTestId('attack-result').textContent, '');
+  assert.ok(screen.getByText('학교를 클릭해 공격해 보세요!'), '활동이 없으면 공격 안내');
   fireEvent.click(within(nav).getByRole('button', { name: '지도로 돌아가기' }));
   fireEvent.click(within(nav).getByRole('button', { name: '내 학교로 돌아가기' }));
   assert.equal(maps, 1);
@@ -172,7 +173,8 @@ test('서비스 방문 버튼은 공격을 발생시키지 않고 HUD 정보와 
   assert.equal(attacks.pendingClicks, 0);
   assert.equal(f.calls.length, 0);
   fireEvent.click(attackButton());
-  assert.match(bar.textContent ?? '', /미확정 공격 1회.*새로고침하지 마세요/);
+  assert.equal(attacks.pendingClicks, 1);
+  assert.equal(bar.textContent, '', '미확정 경고도 띄우지 않는다');
   await settle();
 });
 
@@ -407,6 +409,8 @@ test('연합 학교는 지원 버튼으로 바뀌어 /assists로 보내고, 서�
   await waitFor(() => assert.ok(assistButton()));
   assertAbsent(screen.queryByRole('button', { name: /캠퍼스 공격/ }), '연합 학교에는 공격 버튼이 없다');
   assert.equal(screen.getByTestId('visit-attack-bar').dataset.mode, 'assist');
+  assert.equal(screen.getByTestId('visit-attack-bar').textContent, '', '고정 안내 문구 없이 결과만 띄운다');
+  assert.ok(screen.getByText('연합 학교를 클릭해 지원해 주세요!'), '활동이 없으면 연합 학교 지원 안내');
   for (let i = 0; i < 4; i++) fireEvent.click(assistButton());
   assert.equal(f.locked(), true, '공격과 같은 잠금을 쓴다');
   assert.equal(screen.getByTestId('visit-score').textContent, '1,000점', '서버 응답 전 점수를 추측하지 않는다');
@@ -436,7 +440,7 @@ test('공격 응답의 대상 학교 활동으로 방문 화면에 클릭·공�
   await waitFor(() => assert.equal(seen.length, 2), { timeout: 2500 });
   stop();
   assert.deepEqual(f.calls.map(({ body }) => body.clickCount), [4, 2]);
-  assert.deepEqual(seen, [{ clicks: 3, attacks: 6, assists: 2 }, { clicks: 3, attacks: 6, assists: 2 }]);
+  assert.deepEqual(seen, [{ clicks: 3, attacks: 6, assists: 2, total: 11 }, { clicks: 3, attacks: 6, assists: 2, total: 15 }]);
 });
 
 test('지원 응답은 지원 수에서만 내 이전 지원을 빼고, 다른 학교를 보는 화면에는 파티클을 띄우지 않는다', async () => {
@@ -454,7 +458,7 @@ test('지원 응답은 지원 수에서만 내 이전 지원을 빼고, 다른 �
   stop();
   assert.deepEqual(f.assistCalls.map(({ body }) => body.clickCount), [4, 3]);
   // 9 assists include my first 4; the 4 attacks it received are someone else's.
-  assert.deepEqual(seen, [{ clicks: 0, attacks: 4, assists: 5 }, { clicks: 0, attacks: 4, assists: 5 }]);
+  assert.deepEqual(seen, [{ clicks: 0, attacks: 4, assists: 5, total: 9 }, { clicks: 0, attacks: 4, assists: 5, total: 13 }]);
   // Another school's screen drops this school's particles and ignores reports about it.
   f.navigate(SCHOOL_ID.snu);
   await waitFor(() => assert.ok(screen.getByTestId('visit-score')));

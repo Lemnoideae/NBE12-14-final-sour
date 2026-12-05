@@ -23,7 +23,7 @@ import { useCampusTimePhase } from '../hooks/useCampusTimePhase';
 import { useOtherClicks } from '../hooks/useMockOtherClicks';
 import { MOCK_REALTIME_CONFIG } from '../data/mockRealtime';
 import { useUniversityActivityFeed, useUniversityActivitySource } from '../hooks/useUniversityActivity';
-import { OtherActivityParticles } from './OtherActivityParticles';
+import { OtherActivityParticles, campusActivityMessage } from './OtherActivityParticles';
 import { CLICK_KEYS, INITIAL_KEY_GATE, keyPressDown, keyPressUp } from '../utils/clickGuard';
 import { useCampusGrowthRoom } from '../hooks/useCampusGrowthRoom';
 import { CompactCampusHud } from './CompactCampusHud';
@@ -106,7 +106,7 @@ export function VisitCampusScreen({
   // shows it, guests and spectators included; my own attack or assist answers stand in for the poll while I tap.
   // A mock visit has no source and so no particles.
   const visitFeed = useUniversityActivityFeed(useUniversityActivitySource(), school?.id ?? null);
-  const { particles: activityParticles } = useOtherClicks({ getMyClicksSinceLastTick: noOwnClicks, feed: visitFeed, mockPolling: false });
+  const { particles: activityParticles, activity: visitActivity } = useOtherClicks({ getMyClicksSinceLastTick: noOwnClicks, feed: visitFeed, mockPolling: false });
   const attackMode = !!attacks?.ready && !!school && !isMyUniversity && attacks.myUniversityId !== school.id;
   // The server decides who is an ally; an ally is assisted, never attacked.
   const actionKind: CampusActionKind = visit.isMyAlly ? 'assist' : 'attack';
@@ -241,7 +241,7 @@ export function VisitCampusScreen({
         bubbleHidden={wideApplied}
         bubbleActionSlot={wideEnabled}
         frameAction={wideExpandAction}
-        bubble={attackMode ? <span>{CAMPUS_ACTION_LABEL[actionKind]} 모드 · 서버 응답으로 점수 반영</span> : <LiveClicksEmpty />}
+        bubble={attackMode ? <span>{campusActivityMessage(visitActivity, actionKind)}</span> : <LiveClicksEmpty />}
         bubbleDot="#0284c7"
         sceneLabelPrefix={school.name}
         frameProps={{

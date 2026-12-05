@@ -41,7 +41,7 @@ const { UniversityActivityContext, useUniversityActivityFeed, ACTIVITY_POLL_MS, 
 const { getUniversityActivity } = await import('../src/api/activity');
 const { ApiPlayerSync } = await import('../src/components/ApiPlayerSync');
 const { CampusView } = await import('../src/components/CampusView');
-const { OtherActivityParticles, activitySummary } = await import('../src/components/OtherActivityParticles');
+const { OtherActivityParticles, activitySummary, campusActivityMessage } = await import('../src/components/OtherActivityParticles');
 const queryClients: Array<ReturnType<typeof createQueryClient>> = [];
 afterEach(() => {
   cleanup();
@@ -88,7 +88,7 @@ test('허브는 같은 초를 한 번만 내보내고, 이전 초와 second 없�
   assert.equal(hub.report(1, { second: 101, clicks: -3, attacks: Number.NaN }), true);
   // Another school has its own seconds.
   assert.equal(hub.report(2, { second: 50, clicks: 1, attacks: 0, assists: 0 }), true);
-  assert.deepEqual(seen, [{ clicks: 4, attacks: 1, assists: 0 }, { clicks: 0, attacks: 0, assists: 0 }]);
+  assert.deepEqual(seen, [{ clicks: 4, attacks: 1, assists: 0, total: 5 }, { clicks: 0, attacks: 0, assists: 0, total: 0 }]);
   // A report keeps the school fresh for ACTIVITY_FRESH_MS; one without a second does not count.
   assert.equal(hub.isFresh(1), true);
   time += ACTIVITY_FRESH_MS;
@@ -109,14 +109,14 @@ test('허브는 같은 학교·종류의 최근 내 배치만 빼고, 0 아래�
   hub.recordOwn(1, 'assist', 0, 9_500);
   hub.report(1, { second: 100, clicks: 10, attacks: 1, assists: 4 });
   // My 3 clicks and 2 attacks at school 1; school 2's batch and the empty assist are not taken out.
-  assert.deepEqual(seen.at(-1), { clicks: 7, attacks: 0, assists: 4 });
+  assert.deepEqual(seen.at(-1), { clicks: 7, attacks: 0, assists: 4, total: 15 }, '말풍선용 total은 내 배치도 센다');
   // A batch older than the window may no longer be in the reported second.
   time = 9_000 + OWN_CLICK_OVERLAP_MS;
   hub.report(1, { second: 101, clicks: 10, attacks: 1, assists: 4 });
-  assert.deepEqual(seen.at(-1), { clicks: 10, attacks: 0, assists: 4 });
+  assert.deepEqual(seen.at(-1), { clicks: 10, attacks: 0, assists: 4, total: 15 });
   hub.clearOwn();
   hub.report(1, { second: 102, clicks: 10, attacks: 1, assists: 4 });
-  assert.deepEqual(seen.at(-1), { clicks: 10, attacks: 1, assists: 4 });
+  assert.deepEqual(seen.at(-1), { clicks: 10, attacks: 1, assists: 4, total: 15 });
 });
 
 test('배치 전송기는 수락된 요청과 실제로 성공한 시도의 전송 시각을 넘긴다', async () => {
@@ -220,7 +220,7 @@ test('활동 폴링은 1초마다 그 학교를 묻고, 1초 안에 보고가 �
   await clock.advance(ACTIVITY_POLL_MS);
   await clock.advance(ACTIVITY_POLL_MS);
   assert.deepEqual(asked, [7, 7]);
-  assert.deepEqual(seen, [{ clicks: 2, attacks: 0, assists: 1 }, { clicks: 2, attacks: 0, assists: 1 }]);
+  assert.deepEqual(seen, [{ clicks: 2, attacks: 0, assists: 1, total: 3 }, { clicks: 2, attacks: 0, assists: 1, total: 3 }]);
   // An answer about this school (my click or attack) just reported it: no request this second.
   await clock.advance(ACTIVITY_POLL_MS - 1);
   hub.report(7, { second: 50, clicks: 0, attacks: 0, assists: 0 });
@@ -336,9 +336,9 @@ test('API 모드 캠퍼스는 클릭하지 않아도 폴링한 학교 활동으�
   render(React.createElement(ApiProvider, { client, queryClient, children: React.createElement(MockGameProvider, null,
     React.createElement(UniversityActivityContext.Provider, { value: source },
       React.createElement(CampusView, { onTap: () => null, clickPower: 1, basePower: 1, activeStudents: 37, otherClicksSource: mock }))) }));
-  assert.ok(screen.getByText('같은 학교의 직전 1초 클릭·공격·지원이 함께 보입니다.'));
+  assert.ok(screen.getByText('학교를 클릭해 성장시켜 보세요!'), '첫 응답 전에는 0과 같은 안내');
   assertAbsent(screen.queryByText(/\[시연\]/), 'API 모드에는 목업 시연 문구가 없어야 합니다.');
-  await waitFor(() => assert.ok(screen.getByText('직전 1초 다른 학생 약 5회 클릭 · 공격받음 2회')), { timeout: 2500 });
+  await waitFor(() => assert.ok(screen.getByText('지금 학생들이 7회 클릭했어요!')), { timeout: 2500 });
   await waitFor(() => assert.ok(screen.getAllByTestId('other-click-particle').some((el) => el.dataset.kind === 'attack')), { timeout: 1500 });
   assert.ok(asked.every((path) => path === '/api/v1/universities/1/activity'), asked.join());
   assert.equal(polled, 0);
@@ -388,12 +388,12 @@ test('클릭 응답에 second가 있으면 그 값을 쓰고 그동안 폴링하
   const area = screen.getByRole('button', { name: '캠퍼스 클릭 영역' });
   fireEvent.click(area);
   fireEvent.click(area);
-  await waitFor(() => assert.ok(screen.getByText('직전 1초 다른 학생 약 7회 클릭 · 공격받음 3회')), { timeout: 2500 });
+  await waitFor(() => assert.ok(screen.getByText('지금 학생들이 10회 클릭했어요!')), { timeout: 2500 });
   const answeredAt = Date.now();
   assert.deepEqual(sent.map((request) => request.clickCount), [2]);
-  // The next batch goes about 1s after this click, so the first batch's 2 own clicks are subtracted from 12.
+  // The bubble counts my own clicks too: 12 clicks + 2 assists, nothing subtracted (particles still leave mine out).
   fireEvent.click(area);
-  await waitFor(() => assert.ok(screen.getByText('직전 1초 다른 학생 약 10회 클릭 · 지원받음 2회')), { timeout: 2500 });
+  await waitFor(() => assert.ok(screen.getByText('지금 학생들이 14회 클릭했어요!')), { timeout: 2500 });
   assert.deepEqual(sent.map((request) => request.clickCount), [2, 1]);
   // Within a second of each answer the poll does not ask.
   assert.ok(asked.every((at) => at < answeredAt || at >= answeredAt + ACTIVITY_FRESH_MS - 50), asked.map((at) => at - answeredAt).join());
@@ -406,4 +406,15 @@ test('CampusView는 활동 소스가 없을 때만 목업을 폴링하고 App은
   const view = readFileSync(new URL('../src/components/CampusView.tsx', import.meta.url), 'utf8');
   assert.match(view, /useOtherClicks\(\{[^}]*feed: otherClicksFeed, mockPolling: !activitySource \}\)/);
   assert.doesNotMatch(view, /useMockOtherClicks\(/);
+});
+
+test('캠퍼스 말풍선은 클릭·받은 공격·받은 지원을 한 횟수로 합치고, 0이면 학교마다 다른 안내를 띄운다', () => {
+  assert.equal(campusActivityMessage({ clicks: 5, attacks: 2, assists: 1 }, 'own'), '지금 학생들이 8회 클릭했어요!');
+  assert.equal(campusActivityMessage({ clicks: 0, attacks: 3, assists: 0 }, 'attack'), '지금 학생들이 3회 클릭했어요!');
+  assert.equal(campusActivityMessage({ clicks: 0, attacks: 0, assists: 0, total: 4 }, 'own'), '지금 학생들이 4회 클릭했어요!', '내 클릭만 있어도 센다');
+  const idle = { clicks: 0, attacks: 0, assists: 0 };
+  assert.equal(campusActivityMessage(idle, 'own'), '학교를 클릭해 성장시켜 보세요!');
+  assert.equal(campusActivityMessage(idle, 'attack'), '학교를 클릭해 공격해 보세요!');
+  assert.equal(campusActivityMessage(idle, 'assist'), '연합 학교를 클릭해 지원해 주세요!');
+  assert.equal(campusActivityMessage(null, 'assist'), '연합 학교를 클릭해 지원해 주세요!', '첫 응답 전도 0과 같다');
 });

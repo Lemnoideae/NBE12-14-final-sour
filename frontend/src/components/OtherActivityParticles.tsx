@@ -36,3 +36,20 @@ export function activitySummary(activity: SchoolActivity, clickLabel: (count: nu
     activity.assists > 0 ? `지원받음 ${activity.assists}회` : null,
   ].filter(Boolean).join(' · ');
 }
+
+/** Whose campus the bubble is on: my school, a school I attack, or an allied school I assist. */
+export type CampusBubbleKind = 'own' | 'attack' | 'assist';
+const IDLE_PROMPT: Record<CampusBubbleKind, string> = {
+  own: '학교를 클릭해 성장시켜 보세요!',
+  attack: '학교를 클릭해 공격해 보세요!',
+  assist: '연합 학교를 클릭해 지원해 주세요!',
+};
+
+/**
+ * The campus bubble: clicks, attacks and assists of the last second as one count, my own included, or a prompt when
+ * there were none. Particles stay others-only; the bubble uses the server's whole count when the feed has it.
+ */
+export function campusActivityMessage(activity: SchoolActivity | null, kind: CampusBubbleKind): string {
+  const total = activity ? activity.total ?? activity.clicks + activity.attacks + activity.assists : 0;
+  return total > 0 ? `지금 학생들이 ${total}회 클릭했어요!` : IDLE_PROMPT[kind];
+}

@@ -15,6 +15,8 @@ export interface SchoolActivity {
   clicks: number;
   attacks: number;
   assists: number;
+  /** Everything the server counted in that second, my own clicks, attacks and assists included (the campus bubble). */
+  total?: number;
 }
 export type ActivityKind = 'click' | 'attack' | 'assist';
 

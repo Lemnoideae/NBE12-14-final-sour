@@ -26,7 +26,7 @@ interface OtherClicksOptions {
   /** Without a feed, poll the mock source (default). The visit screen turns it off: it has no mock activity. */
   mockPolling?: boolean;
 }
-const KINDS: ReadonlyArray<{ kind: ActivityKind; key: keyof SchoolActivity }> = [
+const KINDS: ReadonlyArray<{ kind: ActivityKind; key: 'clicks' | 'attacks' | 'assists' }> = [
   { kind: 'click', key: 'clicks' }, { kind: 'attack', key: 'attacks' }, { kind: 'assist', key: 'assists' },
 ];
 const wholeCount = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
@@ -52,7 +52,8 @@ export function useOtherClicks({ getMyClicksSinceLastTick, config = MOCK_REALTIM
     const show = (received: SchoolActivity) => {
       if (disposed) return;
       const counts = { clicks: wholeCount(received.clicks), attacks: wholeCount(received.attacks), assists: wholeCount(received.assists) };
-      setActivity(counts);
+      // The bubble's whole count (my own included) rides along; particles use the others-only counts
+      setActivity(received.total === undefined ? counts : { ...counts, total: wholeCount(received.total) });
       // Each kind is planned on its own, so a busy second of clicks cannot crowd out a few attacks or assists.
       for (const { kind, key } of KINDS) {
         const perTick = kind === 'click' ? config.maxParticlesPerTick : config.maxActionParticlesPerTick;
