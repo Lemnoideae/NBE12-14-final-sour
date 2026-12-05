@@ -4,7 +4,7 @@ import { useReducedMotion } from './CampusAmbience';
 import { useCampusTimePhase } from '../hooks/useCampusTimePhase';
 import { useOtherClicks, type OtherClickScheduler } from '../hooks/useMockOtherClicks';
 import { useUniversityActivityFeed, useUniversityActivitySource } from '../hooks/useUniversityActivity';
-import { OtherActivityParticles, activitySummary } from './OtherActivityParticles';
+import { OtherActivityParticles, activitySummary, campusActivityMessage } from './OtherActivityParticles';
 import { MOCK_REALTIME_CONFIG, type MockRealtimeConfig, type OtherClicksSource } from '../data/mockRealtime';
 import { useMockGame } from '../hooks/useMockGame';
 import { useMySchool } from '../hooks/useSchoolViews';
@@ -99,9 +99,7 @@ export const CampusView: React.FC<CampusViewProps> = ({
   const mockBubble = otherActivity === null ? '동시 접속 표시는 목업용 샘플입니다.'
     : `[시연] ${activeStudents}명 접속 · ${ambience.phase === 'night' ? '밤샘 ' : ''}${activitySummary(otherActivity, (n) => `다른 사용자 ${n}회 클릭`)} · 점수 미반영`;
   // The API click count is a lower bound: own clicks that may be in the server's previous-second bucket are subtracted.
-  // Attacks and assists my school received come from other schools, so they are shown as they are.
-  const apiBubble = otherActivity === null ? '같은 학교의 직전 1초 클릭·공격·지원이 함께 보입니다.'
-    : `직전 1초 ${activitySummary(otherActivity, (n) => `다른 학생 약 ${n}회 클릭`)}`;
+  const apiBubble = campusActivityMessage(otherActivity, 'own');
   const bubbleMessage = activitySource ? apiBubble : mockBubble;
   const [showDemoHand, setShowDemoHand] = useState<boolean>(true);
   const [studentWhisper, setStudentWhisper] = useState<{ text: string | null; x: number; y: number } | null>({

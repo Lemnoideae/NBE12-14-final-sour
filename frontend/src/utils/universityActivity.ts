@@ -54,6 +54,7 @@ export function createActivityHub({ now = Date.now, ownWindowMs = OWN_CLICK_OVER
         clicks: minus(activity?.clicks, 'click'),
         attacks: minus(activity?.attacks, 'attack'),
         assists: minus(activity?.assists, 'assist'),
+        total: activityCount(activity?.clicks) + activityCount(activity?.attacks) + activityCount(activity?.assists),
       });
       return true;
     },

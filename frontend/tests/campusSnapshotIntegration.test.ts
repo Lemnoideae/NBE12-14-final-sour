@@ -73,7 +73,7 @@ test('두 뷰가 하나의 첫 요청을 공유하고 활동·상세·효과에 
   await waitFor(() => assert.equal(h.effects.length, 1));
   assert.equal(h.calls.filter((path) => path.includes('/campus/me')).length, 1);
   assert.equal(h.calls.filter((path) => path.endsWith('/universities/7')).length, 0);
-  assert.deepEqual(h.activity, [{ clicks: 5, attacks: 0, assists: 0 }]);
+  assert.deepEqual(h.activity, [{ clicks: 5, attacks: 0, assists: 0, total: 5 }]);
   assert.equal(h.queryClient.getQueryData<UniversityDetail>(universityKeys.detail(7, 10))?.totalScore, 12);
   assert.equal(h.effects[0] && (h.effects[0] as { effect: null }).effect, null);
   await act(async () => h.rerender(0));
