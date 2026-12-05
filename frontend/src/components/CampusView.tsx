@@ -16,6 +16,8 @@ import { formatContribution } from '../utils/formatContribution';
 import { wobbleBuildings } from '../utils/campusWobble';
 import { useCampusGrowthRoom } from '../hooks/useCampusGrowthRoom';
 import { useTouchGate } from '../hooks/useTouchGate';
+import { useClickRateGauge } from '../hooks/useClickRateGauge';
+import { ClickRateGauge } from './ClickRateGauge';
 
 export interface CampusViewProps {
   /** `isCrit` is only a proposal: a returned outcome (API mode: decided by the server) overrides it. */
@@ -94,6 +96,8 @@ export const CampusView: React.FC<CampusViewProps> = ({
   const { particles: otherParticles, activity: otherActivity } = useOtherClicks({ getMyClicksSinceLastTick, config: realtimeConfig, source: otherClicksSource, scheduler: realtimeScheduler, feed: otherClicksFeed, mockPolling: !activitySource });
   const ambience = useCampusTimePhase();
   const reducedMotion = useReducedMotion();
+  const clickGauge = useClickRateGauge();
+  const recordClick = clickGauge.recordClick;
   const [floatingNumbers, setFloatingNumbers] = useState<FloatingNumber[]>([]);
   const [sparkles, setSparkles] = useState<Sparkle[]>([]);
   const mockBubble = otherActivity === null ? '동시 접속 표시는 목업용 샘플입니다.'
@@ -157,6 +161,7 @@ export const CampusView: React.FC<CampusViewProps> = ({
       const isCrit = outcome ? outcome.isCrit : proposedCrit;
       const finalPoints = outcome ? outcome.points : (result ?? Math.round(points));
       ownClicks.current += 1;
+      recordClick();
 
       soundManager.playPopSound(isCrit);
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
@@ -192,7 +197,7 @@ export const CampusView: React.FC<CampusViewProps> = ({
 
       setSparkles((prev) => [...prev.slice(-16), ...newSparkles]);
     },
-    [basePower, clickPower, onTap, showDemoHand, reducedMotion]
+    [basePower, clickPower, onTap, recordClick, showDemoHand, reducedMotion]
   );
 
   useEffect(() => {
@@ -248,6 +253,7 @@ export const CampusView: React.FC<CampusViewProps> = ({
       bubble={bubbleMessage}
       bubbleHidden={bubbleHidden}
       frameAction={frameAction}
+      rightGauge={<ClickRateGauge gauge={clickGauge} />}
       bubbleActionSlot={bubbleActionSlot}
       fill={fill}
       frameRef={containerRef}
