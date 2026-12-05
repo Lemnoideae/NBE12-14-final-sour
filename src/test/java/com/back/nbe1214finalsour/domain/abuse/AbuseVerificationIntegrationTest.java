@@ -1,5 +1,6 @@
 package com.back.nbe1214finalsour.domain.abuse;
 
+import com.back.nbe1214finalsour.domain.click.ClickIntervals;
 import com.back.nbe1214finalsour.IntegrationTest;
 import com.back.nbe1214finalsour.domain.abuse.service.AbuseVerificationService;
 import com.back.nbe1214finalsour.domain.clicker.service.ClickerService;
@@ -255,7 +256,7 @@ class AbuseVerificationIntegrationTest {
         return mockMvc.perform(post("/api/v1/clicks")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"submissionId\":\"%s\",\"clickCount\":%d}".formatted(submissionId, clickCount)));
+                .content("{\"submissionId\":\"%s\",\"clickCount\":%d,\"clickIntervals\":%s}".formatted(submissionId, clickCount, ClickIntervals.json(clickCount))));
     }
 
     private ResultActions verification(String body) throws Exception {

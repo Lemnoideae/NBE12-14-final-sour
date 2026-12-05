@@ -525,7 +525,7 @@ class ClickIntegrationTest {
         mockMvc.perform(post("/api/v1/clicks")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"submissionId":"sub-1","clickCount":3}"""))
+                                {"submissionId":"sub-1","clickCount":3,"clickIntervals":[0.1,0.1]}"""))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
     }
@@ -767,8 +767,8 @@ class ClickIntegrationTest {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"submissionId":"%s","clickCount":%d,"latitude":%s,"longitude":%s}"""
-                        .formatted(submissionId, clickCount, latitude, longitude)));
+                        {"submissionId":"%s","clickCount":%d,"clickIntervals":%s,"latitude":%s,"longitude":%s}"""
+                        .formatted(submissionId, clickCount, ClickIntervals.json(clickCount), latitude, longitude)));
     }
 
     private ResultActions click(String submissionId, int clickCount) throws Exception {
@@ -780,7 +780,7 @@ class ClickIntegrationTest {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"submissionId":"%s","clickCount":%d}""".formatted(submissionId, clickCount)));
+                        {"submissionId":"%s","clickCount":%d,"clickIntervals":%s}""".formatted(submissionId, clickCount, ClickIntervals.json(clickCount))));
     }
 
     /** 회원 비밀번호는 {@code {noop}unused}라 "unused"가 맞는 비밀번호다 */

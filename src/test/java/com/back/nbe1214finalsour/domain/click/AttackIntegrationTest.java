@@ -386,7 +386,7 @@ class AttackIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"submissionId":"ally-attack","targetUniversityId":%d,"clickCount":10}"""
+                                {"submissionId":"ally-attack","targetUniversityId":%d,"clickCount":10,"clickIntervals":[0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1]}"""
                                 .formatted(targetUniversityId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.targetUniversity.totalScore").value(130))
@@ -503,7 +503,7 @@ class AttackIntegrationTest {
         mockMvc.perform(post("/api/v1/attacks")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"submissionId":"sub-1","targetUniversityId":%d,"clickCount":3}"""
+                                {"submissionId":"sub-1","targetUniversityId":%d,"clickCount":3,"clickIntervals":[0.1,0.1]}"""
                                 .formatted(targetUniversityId)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
@@ -525,7 +525,7 @@ class AttackIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"submissionId":"sub-3","clickCount":3}"""))
+                                {"submissionId":"sub-3","clickCount":3,"clickIntervals":[0.1,0.1]}"""))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"));
     }
@@ -567,8 +567,8 @@ class AttackIntegrationTest {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"submissionId":"%s","targetUniversityId":%d,"clickCount":%d}"""
-                        .formatted(submissionId, targetId, clickCount)));
+                        {"submissionId":"%s","targetUniversityId":%d,"clickCount":%d,"clickIntervals":%s}"""
+                        .formatted(submissionId, targetId, clickCount, ClickIntervals.json(clickCount))));
     }
 
     private ResultActions click(String submissionId, int clickCount) throws Exception {
@@ -576,6 +576,6 @@ class AttackIntegrationTest {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"submissionId":"%s","clickCount":%d}""".formatted(submissionId, clickCount)));
+                        {"submissionId":"%s","clickCount":%d,"clickIntervals":%s}""".formatted(submissionId, clickCount, ClickIntervals.json(clickCount))));
     }
 }

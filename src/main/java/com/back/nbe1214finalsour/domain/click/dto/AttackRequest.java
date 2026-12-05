@@ -15,6 +15,9 @@ public record AttackRequest(
         @Max(value = 20, message = "부정 행위를 감지했습니다.")
         @Schema(description = "이번에 제출하는 클릭 수 (1~20)", example = "15")
         Integer clickCount,
+        @NotNull(message = "클릭 간격 정보가 필요합니다.")
+        @Schema(description = "클릭 간격(0~19개)", example = "[0.02, 0.03, 0.02, 0.03, 0.02, ...]")
+        double[] clickIntervals,
         @NotNull(message = "공격할 학교의 ID를 입력해주세요.")
         @Schema(description = "공격할 학교 ID. 내 학교나 같은 연합의 학교는 안 된다", example = "2")
         Long targetUniversityId

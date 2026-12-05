@@ -1,5 +1,6 @@
 package com.back.nbe1214finalsour.domain.university;
 
+import com.back.nbe1214finalsour.domain.click.ClickIntervals;
 import com.back.nbe1214finalsour.IntegrationTest;
 import com.back.nbe1214finalsour.domain.alliance.service.AllianceMatchRedisSettlementService;
 import com.back.nbe1214finalsour.domain.click.service.ScoreFlushService;
@@ -252,7 +253,7 @@ class HiddenUniversityIntegrationTest {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"submissionId":"%s","clickCount":%d}""".formatted(submissionId, clickCount)));
+                        {"submissionId":"%s","clickCount":%d,"clickIntervals":%s}""".formatted(submissionId, clickCount, ClickIntervals.json(clickCount))));
     }
 
     private ResultActions target(String path, String submissionId, long targetId, int clickCount) throws Exception {
@@ -260,8 +261,8 @@ class HiddenUniversityIntegrationTest {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + publicToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"submissionId":"%s","targetUniversityId":%d,"clickCount":%d}"""
-                        .formatted(submissionId, targetId, clickCount)));
+                        {"submissionId":"%s","targetUniversityId":%d,"clickCount":%d,"clickIntervals":%s}"""
+                        .formatted(submissionId, targetId, clickCount, ClickIntervals.json(clickCount))));
     }
 
     /** 숨김 학교와 공개 테스트 학교를 같은 연합에 넣는다 */

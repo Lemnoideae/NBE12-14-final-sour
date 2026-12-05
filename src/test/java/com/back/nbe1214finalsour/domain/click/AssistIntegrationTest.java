@@ -311,7 +311,7 @@ class AssistIntegrationTest {
         mockMvc.perform(post("/api/v1/assists")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"submissionId":"sub-1","targetUniversityId":%d,"clickCount":10}""".formatted(allyId)))
+                                {"submissionId":"sub-1","targetUniversityId":%d,"clickCount":10,"clickIntervals":[0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1]}""".formatted(allyId)))
                 .andExpect(status().isUnauthorized());
         assist("sub-1", allyId, 21)
                 .andExpect(status().isBadRequest())
@@ -450,7 +450,7 @@ class AssistIntegrationTest {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"submissionId":"%s","targetUniversityId":%d,"clickCount":%d}"""
-                        .formatted(submissionId, targetId, clickCount)));
+                        {"submissionId":"%s","targetUniversityId":%d,"clickCount":%d,"clickIntervals":%s}"""
+                        .formatted(submissionId, targetId, clickCount, ClickIntervals.json(clickCount))));
     }
 }
