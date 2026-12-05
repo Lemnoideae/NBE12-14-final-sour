@@ -26,6 +26,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -115,7 +116,8 @@ class AbuseVerificationIntegrationTest {
                 RedisKey.USER_CLICKER.of(user.getId()),
                 RedisKey.USER_EFFECT.of(user.getId()),
                 RedisKey.RATELIMIT_ACTION.of(user.getId()),
-                RedisKey.RATELIMIT_CLICK.of(user.getId())));
+                RedisKey.RATELIMIT_CLICK.of(user.getId()),
+                RedisKey.RATELIMIT_SUSTAINED.of(user.getId())));
         long nowSec = Instant.now().getEpochSecond();
         redis.delete(LongStream.rangeClosed(nowSec - 30, nowSec + 2)
                 .mapToObj(sec -> RedisKey.CLICKS_UNIV_SECOND.of(universityId, sec))
@@ -172,6 +174,56 @@ class AbuseVerificationIntegrationTest {
                 .andExpect(jsonPath("$.code").value("CLICK_SHORT_INTERVAL"));
 
         assertThat(redis.hasKey(flagKey)).isTrue();
+    }
+
+    @Test
+    @DisplayName("12클릭 이상 요청이 3분 안에 150번을 넘으면 429 CLICK_SUSTAINED_HIGH_RATE와 함께 표시가 생긴다")
+    void sustainedHighRateFlags() throws Exception {
+        // 요청 한도(10초 12회) 안에서는 150번을 채울 수 없으므로 카운터를 미리 넣어 둔다
+        sustainedKeyHolds("150");
+
+        click("sub-1", 12)
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("CLICK_SUSTAINED_HIGH_RATE"));
+
+        assertThat(redis.hasKey(flagKey)).isTrue();
+        assertThat(redis.opsForValue().get(sustainedKey())).isEqualTo("151");
+    }
+
+    @Test
+    @DisplayName("150번째까지는 통과하고, 12클릭 미만 요청은 카운터를 올리지 않는다")
+    void sustainedCountsOnlyHighRateRequestsUpToLimit() throws Exception {
+        sustainedKeyHolds("149");
+
+        click("sub-1", 12).andExpect(status().isOk());
+        assertThat(redis.opsForValue().get(sustainedKey())).isEqualTo("150");
+
+        click("sub-2", 11).andExpect(status().isOk());
+        assertThat(redis.opsForValue().get(sustainedKey())).isEqualTo("150");
+        assertThat(redis.hasKey(flagKey)).isFalse();
+    }
+
+    @Test
+    @DisplayName("첫 12클릭 요청에서 3분 카운터에 180초 만료를 건다")
+    void sustainedFirstHighRateRequestSetsTtl() throws Exception {
+        click("sub-1", 12).andExpect(status().isOk());
+
+        assertThat(redis.opsForValue().get(sustainedKey())).isEqualTo("1");
+        assertThat(redis.getExpire(sustainedKey())).isBetween(170L, 180L);
+    }
+
+    @Test
+    @DisplayName("확인을 통과하면 3분 카운터도 지워져, 바로 12클릭 이상을 보내도 다시 걸리지 않는다")
+    void passedClearsSustainedCounter() throws Exception {
+        sustainedKeyHolds("150");
+        click("sub-1", 12).andExpect(status().isTooManyRequests());
+        given(turnstileVerifier.verify("real-token", ACTION, "127.0.0.1")).willReturn(TurnstileResult.PASSED);
+
+        verification("{\"turnstileToken\":\"real-token\"}").andExpect(status().isNoContent());
+
+        assertThat(redis.hasKey(sustainedKey())).isFalse();
+        click("sub-2", 12).andExpect(status().isOk());
+        assertThat(redis.hasKey(flagKey)).isFalse();
     }
 
     @Test
@@ -275,6 +327,14 @@ class AbuseVerificationIntegrationTest {
             click("pre-" + i, 1);
         }
         assertThat(redis.hasKey(flagKey)).isTrue();
+    }
+
+    private String sustainedKey() {
+        return RedisKey.RATELIMIT_SUSTAINED.of(user.getId());
+    }
+
+    private void sustainedKeyHolds(String count) {
+        redis.opsForValue().set(sustainedKey(), count, Duration.ofSeconds(180));
     }
 
     private ResultActions clickWithIntervals(String submissionId, int clickCount, String intervalsJson) throws Exception {
