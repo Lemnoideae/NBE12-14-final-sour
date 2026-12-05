@@ -514,6 +514,26 @@ test('모바일 지역 지도는 빈 곳 두 번 탭으로 전체로 돌아가�
   assert.equal(mapArea().getAttribute('data-region'), '전체');
 });
 
+test('모바일 서비스 지역 지도의 조작 안내는 2줄로 고정되고 동작 문구에 딥 테라코타 강조색을 쓴다', async () => {
+  mount();
+  await screen.findByRole('group', { name: '전국 TOP 3' });
+
+  const assertTwoLineHint = (firstLine: string, firstAction: string, secondLine: string, secondAction: string) => {
+    const overlay = mapArea().querySelector('[data-map-overlay]');
+    assert.ok(overlay, '모바일 지역 지도는 조작 안내 오버레이를 보여 준다');
+    const rows = [...overlay.querySelectorAll('div.flex-col > span')];
+    assert.deepEqual(rows.map((row) => row.textContent?.trim()), [firstLine, secondLine]);
+    assert.equal(rows[0].querySelector('span.text-\\[\\#9a3412\\]')?.textContent, firstAction);
+    assert.equal(rows[1].querySelector('span.text-\\[\\#9a3412\\]')?.textContent, secondAction);
+  };
+
+  pickRegion('충청');
+  assertTwoLineHint('지역 탭: 확대', '지역 탭', '빈 곳 더블탭: 전체 지도', '빈 곳 더블탭');
+
+  pickRegion('대전');
+  assertTwoLineHint('학교 탭: 메뉴', '학교 탭', '빈 곳 더블탭: 상위 지도', '빈 곳 더블탭');
+});
+
 // 4xx is not retried by the query client (queryClient.ts), so the failure shows at once.
 test('지도 조회가 실패하면 서버 문구와 다시 시도를 보이고, 다시 시도로 회복한다', async () => {
   mount({ signedIn: false, respond: (url, n) => (url.pathname.endsWith('/map/universities') && n === 1 ? fail(400, 'INVALID_INPUT', '지도 조회 조건이 올바르지 않습니다.') : undefined) });
