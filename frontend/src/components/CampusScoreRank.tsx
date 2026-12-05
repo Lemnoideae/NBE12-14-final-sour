@@ -10,11 +10,11 @@ interface ScoreProps {
 
 export function CampusScoreBox({ score, visiting = false, showProgress = false, reserveFormat = '', compact = false }: ScoreProps) {
   const formattedScore = score.toLocaleString('ko-KR');
-  return <div data-testid={visiting && !compact ? 'visit-score' : undefined} title={showProgress ? `${formattedScore}점` : undefined} className={`game-campus-score font-press-start text-xs sm:text-sm text-[#261608] font-black tracking-tight ${showProgress || compact ? 'whitespace-nowrap shrink-0' : 'truncate'} bg-[#fef08a] border-2 border-[#261608] px-1.5 py-0.5 shadow-[1px_1px_0px_#261608]`}>
+  return <div data-testid={visiting && !compact ? 'visit-score' : undefined} title={showProgress ? `${formattedScore}점` : undefined} className={`game-campus-score game-score-digits font-press-start text-xs sm:text-sm text-[#261608] font-black tracking-tight ${showProgress || compact ? 'whitespace-nowrap shrink-0' : 'truncate'} bg-[#fef08a] border-2 border-[#261608] px-1.5 py-0.5 shadow-[1px_1px_0px_#261608]`}>
     {showProgress ? <>
-      <span className="campus-score-value">{formattedScore}<span className="text-[10px] font-pixel font-bold ml-1 text-[#8b5327]">점</span></span>
+      <span className="campus-score-value">{formattedScore}<span className="text-[10px] font-maple font-bold ml-1 text-[#8b5327]">점</span></span>
       {Array.from('0123456789', (digit) => <span key={digit} aria-hidden="true" className="campus-score-reserve" data-score-sample={reserveFormat.replace(/\d/g, digit)} />)}
-    </> : <>{formattedScore}<span className="text-[10px] font-pixel font-bold ml-1 text-[#8b5327]">점</span></>}
+    </> : <>{formattedScore}<span className="text-[10px] font-maple font-bold ml-1 text-[#8b5327]">점</span></>}
   </div>;
 }
 
