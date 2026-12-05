@@ -150,6 +150,31 @@ class AbuseVerificationIntegrationTest {
     }
 
     @Test
+    @DisplayName("클릭 간격이 0.01초 이하면 400과 함께 24시간 표시가 생기고, 그 뒤 클릭은 403이다")
+    void shortIntervalFlagsAndBlocksClicks() throws Exception {
+        clickWithIntervals("sub-1", 3, "[0.1,0.005]")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CLICK_SHORT_INTERVAL"));
+
+        assertThat(redis.hasKey(flagKey)).isTrue();
+        assertThat(redis.getExpire(flagKey, TimeUnit.HOURS)).isBetween(23L, 24L);
+
+        click("sub-2", 1)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ABUSE_VERIFICATION_REQUIRED"));
+    }
+
+    @Test
+    @DisplayName("클릭 간격 개수가 클릭 수 − 1이 아니어도 표시가 생긴다")
+    void intervalCountMismatchFlags() throws Exception {
+        clickWithIntervals("sub-1", 20, "[0.5]")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CLICK_SHORT_INTERVAL"));
+
+        assertThat(redis.hasKey(flagKey)).isTrue();
+    }
+
+    @Test
     @DisplayName("클릭 수 한도를 넘어도 표시가 생기고, 부정행위 순위 기록은 지금과 같다")
     void clickCountLimitFlagsAndKeepsAbuseRank() throws Exception {
         redis.opsForValue().set(RedisKey.RATELIMIT_CLICK.of(user.getId()), "895");
@@ -250,6 +275,13 @@ class AbuseVerificationIntegrationTest {
             click("pre-" + i, 1);
         }
         assertThat(redis.hasKey(flagKey)).isTrue();
+    }
+
+    private ResultActions clickWithIntervals(String submissionId, int clickCount, String intervalsJson) throws Exception {
+        return mockMvc.perform(post("/api/v1/clicks")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"submissionId\":\"%s\",\"clickCount\":%d,\"clickIntervals\":%s}".formatted(submissionId, clickCount, intervalsJson)));
     }
 
     private ResultActions click(String submissionId, int clickCount) throws Exception {

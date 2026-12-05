@@ -498,6 +498,23 @@ class AttackIntegrationTest {
     }
 
     @Test
+    @DisplayName("공격도 클릭 간격이 0.01초 이하면 400 CLICK_SHORT_INTERVAL이고 대상 학교 점수는 그대로다")
+    void attackRejectsShortInterval() throws Exception {
+        givenTargetScore(100);
+
+        mockMvc.perform(post("/api/v1/attacks")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"submissionId":"sub-1","targetUniversityId":%d,"clickCount":3,"clickIntervals":[0.1,0.01]}"""
+                                .formatted(targetUniversityId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CLICK_SHORT_INTERVAL"));
+
+        assertThat(redis.opsForZSet().score(RedisKey.RANK_UNIV.of(), String.valueOf(targetUniversityId))).isEqualTo(100.0);
+    }
+
+    @Test
     @DisplayName("토큰이 없으면 401 COMMON_UNAUTHORIZED")
     void requiresToken() throws Exception {
         mockMvc.perform(post("/api/v1/attacks")
