@@ -123,7 +123,7 @@ class AbuseVerificationServiceTest {
 
             service.verify(USER_ID, "token", IP);
 
-            verify(redis).delete(List.of("ratelimit:action:7", "ratelimit:click:7"));
+            verify(redis).delete(List.of("ratelimit:action:7", "ratelimit:click:7", "ratelimit:sustained:7"));
         }
 
         @Test
@@ -136,7 +136,7 @@ class AbuseVerificationServiceTest {
 
             service.verify(USER_ID, null, IP);
 
-            verify(redis).delete(List.of("ratelimit:action:7", "ratelimit:click:7"));
+            verify(redis).delete(List.of("ratelimit:action:7", "ratelimit:click:7", "ratelimit:sustained:7"));
         }
 
         @Test
