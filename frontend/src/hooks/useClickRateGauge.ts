@@ -114,9 +114,7 @@ export function useClickRateGauge(maxCps = MAX_GAUGE_CPS) {
       lastTickRef.current = now;
       step(now, TICK_INTERVAL_MS);
       timerRef.current = setInterval(() => step(Date.now()), TICK_INTERVAL_MS);
-      return;
     }
-    step(now, Math.max(TICK_INTERVAL_MS, now - lastTickRef.current));
   }, [step]);
 
   useEffect(() => stopTimer, [stopTimer]);

@@ -104,8 +104,13 @@ test('useClickRateGauge는 슬라이딩 윈도우 상승 후 유휴 시 0으로 
       result.current.recordClick();
     }
   });
-  assert.ok(result.current.displayCps > 2);
+  assert.ok(result.current.displayCps > 0 && result.current.displayCps < 1, `expected only initial step (~0.30), got ${result.current.displayCps}`);
   assert.equal(result.current.active, true);
+
+  act(() => {
+    t.mock.timers.tick(50);
+  });
+  assert.ok(result.current.displayCps > 2, `expected EMA rise after 50ms tick, got ${result.current.displayCps}`);
 
   act(() => {
     t.mock.timers.tick(500);
