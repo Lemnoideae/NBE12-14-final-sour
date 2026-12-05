@@ -1,4 +1,11 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Loader2, ShieldCheck, ShieldOff, UserRound } from 'lucide-react';
+import { useAuthSession } from '../api/ApiProvider';
+import { useMyAlliance } from '../api/alliances';
+import { selectByMode } from '../api/mode';
+import { useMyInfo } from '../api/users';
+import { useMockAlliance } from '../hooks/useMockAlliance';
+import { GameMenuIcon } from './GameMenuIcon';
 import type { SchoolId } from '../data/schoolIds';
 import type { AllianceNavigation } from './ApiAllianceScreenPhone';
 import { GameAllianceFlow, type AllianceScreen } from './GameAllianceFlow';
@@ -29,11 +36,51 @@ interface Props {
   allianceNavigation?: AllianceNavigation;
 }
 
+function Header({ state, children, muted = false }: { state: string; children: ReactNode; muted?: boolean }) {
+  return <h2 data-testid="competition-panel-header" data-header-state={state} className={muted ? 'game-competition-header-muted' : undefined}>{children}</h2>;
+}
+
+function AllianceHeader({ name, onOpenAlliance }: { name: string; onOpenAlliance: () => void }) {
+  return <Header state="alliance"><button type="button" onClick={onOpenAlliance} title={name} className="game-competition-alliance-link"><GameMenuIcon name="alliance" className="size-4.5 shrink-0" /><span className="truncate">{name}</span></button></Header>;
+}
+
+function LoadingHeader() {
+  return <Header state="loading"><Loader2 className="size-4 shrink-0 animate-spin text-[#8b5327]" aria-hidden="true" /><span className="text-[#8b5327]">연합 확인 중…</span></Header>;
+}
+
+function EmptyHeader() {
+  return <Header state="none" muted><ShieldOff className="size-4 shrink-0" aria-hidden="true" />연합 무소속</Header>;
+}
+
+function MemberAllianceHeader({ userId, onOpenAlliance }: { userId: number; onOpenAlliance: () => void }) {
+  const membership = useMyAlliance(userId, { visible: false });
+  if (membership.isPending) return <LoadingHeader />;
+  if (membership.isSuccess && membership.data) return <AllianceHeader name={membership.data.name} onOpenAlliance={onOpenAlliance} />;
+  return <EmptyHeader />;
+}
+
+export function ApiCompetitionHeader({ onOpenAlliance }: { onOpenAlliance: () => void }) {
+  const session = useAuthSession();
+  const me = useMyInfo();
+  if (session.status !== 'signed-in') return <Header state="guest" muted><UserRound className="size-4 shrink-0" aria-hidden="true" />게스트 모드</Header>;
+  if (me.isPending) return <LoadingHeader />;
+  if (me.data?.role === 'ADMIN') return <Header state="admin"><ShieldCheck className="size-4 shrink-0" aria-hidden="true" />관리자 계정</Header>;
+  if (me.isError || !me.data) return <EmptyHeader />;
+  return <MemberAllianceHeader userId={me.data.id} onOpenAlliance={onOpenAlliance} />;
+}
+
+export function MockCompetitionHeader({ onOpenAlliance }: { onOpenAlliance: () => void }) {
+  const { currentAlliance } = useMockAlliance();
+  return currentAlliance ? <AllianceHeader name={currentAlliance.name} onOpenAlliance={onOpenAlliance} /> : <EmptyHeader />;
+}
+
+const CompetitionAllianceHeader = selectByMode({ api: ApiCompetitionHeader, mock: MockCompetitionHeader });
+
 export function GameCompetitionPanel({ tab, onTabChange, mapContext, onMapContextChange, onVisit, visitBlocked, schoolScore, rankingSchool, onGoToLogin, allianceNavigation }: Props) {
   const [allianceScreen, setAllianceScreen] = useState<AllianceScreen>('current_alliance');
 
   return <>
-    <h2>전국 경쟁</h2>
+    <CompetitionAllianceHeader onOpenAlliance={() => onTabChange('alliance')} />
     <GamePanelTabs label="전국 경쟁 메뉴" tabs={tabs} selected={tab} onSelect={onTabChange}>
       {(active, openAndFocus) => {
         switch (active) {

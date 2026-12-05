@@ -713,8 +713,13 @@
 .school-action-confirm-submit:hover:not(:disabled) { background-color: #fde047; }
 .school-action-note { margin: 0; font-size: .6875rem; line-height: 1.35; color: #49331d; }
 .school-action-error { margin: 0; font-size: .6875rem; line-height: 1.35; color: #991b1b; font-weight: 700; }
-.game-school-summary dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .125rem .5rem; margin-block-start: .25rem; }
+.game-school-summary dl { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .375rem .5rem; margin-block-start: .25rem; }
 .game-school-summary dd { text-align: end; font-weight: 700; }
+[data-testid='competition-panel-header'] { display: flex; align-items: center; gap: .375rem; min-inline-size: 0; }
+.game-competition-alliance-link { appearance: none; background: none; border: 0; padding: 0; font: inherit; color: inherit; display: inline-flex; align-items: center; gap: .375rem; min-inline-size: 0; max-inline-size: 100%; cursor: pointer; }
+.game-competition-alliance-link:hover { text-decoration: underline; }
+.game-competition-alliance-link:focus-visible { outline: 2px solid #49331d; outline-offset: 2px; }
+.game-competition-header-muted { color: #57534e; }
 .game-panel-tabs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr) minmax(0, 1.2fr); gap: .375rem; padding: .25rem; }
 .game-panel-content:focus-visible { outline: 2px solid #49331d; outline-offset: 2px; }
 .game-panel-content { flex: 1; min-block-size: 16rem; min-inline-size: 0; overflow: auto; overscroll-behavior: contain; border: 1px solid #bd9e65; }
@@ -846,7 +851,7 @@
 .game-score-digits, [data-desktop-game] .game-score-digits { font-family: 'Press Start 2P', 'Maplestory', 'Galmuri11', monospace; font-variant-numeric: tabular-nums; }
 [data-desktop-game] :is(.game-workspace-side > h2, .game-school-summary h2, .game-campus-hud h1) { font-size: var(--desktop-title); line-height: 1.25; }
 [data-desktop-game] :is(.game-workspace-action:not(.game-top-bar .game-workspace-action), .game-school-summary, .game-map-list, .game-map-preview, .game-campus-score) { font-size: var(--desktop-text); }
-[data-desktop-game] :is(.game-map-preview p, .game-brand-caption, .game-school-summary > p, .game-map-list small, [data-testid='map-search-box'] input, .game-campus-score-label) {
+[data-desktop-game] :is(.game-map-preview p, .game-brand-caption, .game-school-summary > p, .game-map-list small, [data-testid='map-search-box'] input, .game-campus-score-label, .game-school-summary-label) {
   font-size: var(--desktop-text-small);
   line-height: 1.45;
 }
@@ -1533,7 +1538,7 @@
     .campus-score-reserve::before { content: attr(data-score-sample); }
     .campus-score-reserve::after {
       content: '점';
-      font-family: var(--pixel-font);
+      font-family: 'Maplestory', sans-serif;
       font-size: 10px;
       font-weight: 700;
       letter-spacing: -0.02em;

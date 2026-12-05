@@ -492,8 +492,9 @@ def mock_case(browser, args, width, height, dpr):
         page.evaluate('async () => { await document.fonts.ready; }')
         fonts = {
             'brand': page.get_by_role('button', name='대대대 내 캠퍼스').evaluate('e => getComputedStyle(e).fontFamily'),
-            'heading': panel.get_by_role('heading', name='전국 경쟁', exact=True).evaluate('e => getComputedStyle(e).fontFamily'),
+            'heading': panel.get_by_test_id('competition-panel-header').evaluate('e => getComputedStyle(e).fontFamily'),
             'campusHud': page.locator('.game-campus-score').evaluate('e => getComputedStyle(e).fontFamily'),
+            'schoolSummaryScore': page.get_by_test_id('school-summary-score').evaluate('e => getComputedStyle(e).fontFamily'),
             'rankScore': panel.locator('.game-map-pin-rank span').first.evaluate('e => getComputedStyle(e).fontFamily'),
             'list': panel.get_by_role('region', name='학교 목록').evaluate('e => getComputedStyle(e).fontFamily'),
             'search': panel.get_by_role('textbox', name='학교 검색').evaluate('e => getComputedStyle(e).fontFamily'),
@@ -501,7 +502,8 @@ def mock_case(browser, args, width, height, dpr):
                 .map(({weight, status}) => ({weight, status}))'''),
         }
         fonts['consistent'] = all(fonts[key].split(',')[0].strip('\'" ') == 'Maplestory'
-                                  for key in ('brand', 'heading', 'campusHud', 'rankScore', 'list', 'search')) \
+                                  for key in ('brand', 'heading', 'rankScore', 'list', 'search')) \
+            and all(fonts[key].split(',')[0].strip('\'" ') == 'Press Start 2P' for key in ('campusHud', 'schoolSummaryScore')) \
             and any(face['status'] == 'loaded' for face in fonts['faces'])
         menus = menu_metrics(page.locator('.game-panel-tabs button, .game-center-nav button'))
         assert len(menus) == 8

@@ -13,7 +13,7 @@ import { CampusStatsSheet } from './CampusStatsSheet';
 import { ChatBottomSheet } from './ChatBottomSheet';
 import { GuestbookBottomSheet } from './GuestbookBottomSheet';
 import { OurSchoolGuestbookBottomSheet } from './OurSchoolGuestbookBottomSheet';
-import { VisitSchoolInfoSheet, formatScore, formatVisitRank } from './VisitingParts';
+import { VisitSchoolInfoSheet, formatVisitRank } from './VisitingParts';
 
 // Do not load STOMP until the school chat tab is opened.
 export const LazyApiChat = lazy(() => import('./ApiChatBottomSheet').then((module) => ({ default: module.ApiChatBottomSheet })));
@@ -62,25 +62,24 @@ export function GameSchoolPanel({ tab, onTabChange, mySchool, ranking, visit, on
   }
 }
 
-function SchoolSummary({ name, score, rank, change, children }: {
+export function SchoolSummary({ name, score, rank, change, children }: {
   name: string; score: number | null; rank: number | null; change: string | null; children?: ReactNode;
 }) {
   return <>
     <h2>{name}</h2>
     <dl>
-      <dt>학교 점수</dt><dd>{score === null ? '—' : formatScore(score)}</dd>
-      <dt>전국 순위</dt><dd>{children ?? formatVisitRank(rank, change)}</dd>
+      <dt className="game-school-summary-label text-[#8b5327] font-bold font-pixel">학교 점수</dt><dd>{score === null ? '—' : <span data-testid="school-summary-score" className="game-school-score-box game-score-digits font-press-start inline-flex items-baseline justify-end bg-[#fef08a] border-2 border-[#261608] px-1.5 py-0.5 shadow-[1px_1px_0px_#261608] text-xs text-[#261608] font-black tracking-tight whitespace-nowrap max-w-full">{score.toLocaleString('ko-KR')}<span className="text-[10px] font-maple font-bold ml-1 text-[#8b5327]">점</span></span>}</dd>
+      <dt className="game-school-summary-label text-[#8b5327] font-bold font-pixel">전국 순위</dt><dd>{children ?? formatVisitRank(rank, change)}</dd>
     </dl>
   </>;
 }
 
-function OwnSchoolSummary({ name, notice, ranking }: { name?: string; notice?: ReactNode; ranking: MySchoolRank }) {
+export function OwnSchoolSummary({ name, notice, ranking }: { name?: string; notice?: ReactNode; ranking: MySchoolRank }) {
   if (!name) return notice;
   const { scoreStatus, score, rank, change } = ranking;
   const rankLabel = { loading: '확인 중', failed: '조회 실패', unranked: '순위 없음', ready: undefined }[scoreStatus];
   return <>
     <SchoolSummary name={name} score={score} rank={rank} change={change}>{rankLabel}</SchoolSummary>
-    {API_MODE === 'api' && scoreStatus === 'ready' && <p className="text-xs">순위 집계 기준</p>}
     {scoreStatus === 'failed' && <button type="button" className="game-workspace-action" onClick={ranking.retry}>점수·순위 다시 조회</button>}
   </>;
 }
