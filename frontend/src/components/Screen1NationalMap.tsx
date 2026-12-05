@@ -105,9 +105,9 @@ export const Screen1NationalMap: React.FC<Screen1NationalMapProps> = ({
                   )}
                   {hasMySchool && mySchool && (
                     // Above the bubble: to the right it ran under the 강원 bubble and hid the rank (M1 browser check, 2026-11-08).
-                    <div className="game-map-own-tag absolute bottom-full mb-1.5 left-1/2 -translate-x-1/2 bg-[#e11d48] text-white border-2 border-[#261608] px-1 py-0.2 shadow-[2px_2px_0px_#261608] whitespace-nowrap flex items-center gap-0.5 z-40 animate-pulse">
-                      <span className="w-1.5 h-1.5 bg-[#facc15] border border-[#261608]" />
-                      <span className="font-pixel text-[8px] font-black tracking-tight" data-testid="my-school-tag">
+                    <div className="game-map-own-tag absolute bottom-full mb-1.5 left-1/2 -translate-x-1/2 bg-[#e11d48] text-white border-2 border-[#261608] px-1.5 py-0.5 shadow-[2px_2px_0px_#261608] whitespace-nowrap flex items-center gap-1 z-40 animate-pulse">
+                      <span className="w-2 h-2 shrink-0 bg-[#facc15] border border-[#261608]" />
+                      <span className="font-pixel text-[11px] sm:text-xs font-black tracking-tight leading-tight" data-testid="my-school-tag">
                         내 학교 {mySchool.shortName} · {mySchool.rank}위
                       </span>
                     </div>
