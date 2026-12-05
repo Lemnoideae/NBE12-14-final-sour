@@ -10,12 +10,14 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { selectMockScreen } from './cdp-mock-tools.mjs';
 
 const app = process.env.MAP_ART_APP_URL ?? process.env.M6_APP_URL ?? 'http://127.0.0.1:4173';
 const endpoint = process.env.MAP_ART_CDP_URL ?? process.env.M6_CDP_URL ?? 'http://127.0.0.1:9222';
 const out = path.resolve(process.env.MAP_ART_QA_OUT ?? '.agent-workflow/261110-t7-map-layers/e2e');
 const REGIONS = ['전체', '수도권', '강원', '충청', '영남', '호남', '제주'];
-const { jeju } = JSON.parse(await readFile(new URL('../../src/assets/images/map/layers.json', import.meta.url), 'utf8'));
+const layers = JSON.parse(await readFile(new URL('../../src/assets/images/map/layers.json', import.meta.url), 'utf8'));
+const { jeju } = layers;
 const JEJU_CENTER_TOLERANCE_PX = 8;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const results = [], failures = [], pending = new Map();
@@ -45,8 +47,8 @@ async function open({ reducedMotion }) {
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: reducedMotion ? 'reduce' : 'no-preference' }] });
   await send('Page.navigate', { url: app });
-  await waitFor(`document.readyState === 'complete' && [...document.querySelectorAll('button')].some(b => b.textContent.includes('단일 폰 지도'))`);
-  await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('단일 폰 지도')).click()`);
+  await waitFor(`document.readyState === 'complete'`);
+  await selectMockScreen(evaluate, '🗺️ 단일 폰 지도');
   await waitFor(`!!document.querySelector('[data-testid="map-area"] [data-map-art]')`);
 }
 async function selectRegion(region) {
@@ -71,6 +73,7 @@ const state = () => evaluate(`(() => {
     frame: [frame.offsetWidth, frame.offsetHeight], box: [box.offsetLeft, box.offsetTop, box.offsetWidth, box.offsetHeight],
     firstImg: land.dataset.mapLayerArt, landNatural: [land.naturalWidth, land.naturalHeight], landSize: [land.offsetWidth, land.offsetHeight],
     seaCovers: sea.left <= a.left + 0.5 && sea.top <= a.top + 0.5 && sea.right >= a.right - 0.5 && sea.bottom >= a.bottom - 0.5,
+    jejuBottomGap: (() => { const img = area.querySelector('img[data-map-layer-art="islands"]'); const r = img.getBoundingClientRect(); return a.bottom - (r.top + (${jeju.y1} + 1) * r.height / img.naturalHeight); })(),
     clouds, animations: animations.map(an => an.animationName ?? an.constructor.name).sort(),
     running: animations.filter(an => an.playState === 'running').length,
   };
@@ -118,14 +121,15 @@ try {
       await selectRegion(region);
       const name = `${region}${reducedMotion ? ' reduced' : ''}`;
       const s = await state();
-      await check(`${name}: first image is the land layer at the source size`, () => assert.deepEqual([s.firstImg, ...s.landNatural], ['land', 848, 1264]));
-      await check(`${name}: image box is the old object-cover box`, () => {
-        const [fw, fh] = s.frame, scale = Math.max(fw / 848, fh / 1264);
-        const expected = [(fw - 848 * scale) / 2, (fh - 1264 * scale) / 2, 848 * scale, 1264 * scale];
+      await check(`${name}: first image is the land layer at the source size`, () => assert.deepEqual([s.firstImg, ...s.landNatural], ['land', layers.width, layers.height]));
+      await check(`${name}: image box covers the design frame`, () => {
+        const [fw, fh] = s.frame, scale = Math.max(fw / layers.width, fh / layers.height);
+        const expected = [(fw - layers.width * scale) / 2, (fh - layers.height * scale) / 2, layers.width * scale, layers.height * scale];
         assert.ok(s.box.every((v, i) => Math.abs(v - expected[i]) <= 1), JSON.stringify({ box: s.box, expected }));
         assert.deepEqual(s.landSize, [s.box[2], s.box[3]]);
       });
       await check(`${name}: sea covers the whole map area`, () => assert.ok(s.seaCovers));
+      if (region === '전체') await check(`${name}: 제주도 is not clipped`, () => assert.ok(s.jejuBottomGap >= -0.5, `bottom gap ${s.jejuBottomGap}`));
       if (region === '제주') {
         const j = await jejuState();
         await check(`${name}: 제주도 is centred in the map area`, () =>

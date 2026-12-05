@@ -1,13 +1,13 @@
 {
   "source": "korea_pixel_map_1793879803724.jpg",
-  "width": 848,
-  "height": 1264,
+  "width": 908,
+  "height": 1224,
   "sea": [97, 197, 250],
   "clouds": [
     {
       "id": "clouds-right",
-      "x": 742,
-      "y": 501,
+      "x": 802,
+      "y": 445,
       "width": 212,
       "height": 121,
       "mirrored": "right"
@@ -15,15 +15,15 @@
     {
       "id": "clouds-left",
       "x": -133,
-      "y": 587,
+      "y": 531,
       "width": 266,
       "height": 138,
       "mirrored": "left"
     },
     {
       "id": "clouds-bottom-right",
-      "x": 639,
-      "y": 958,
+      "x": 699,
+      "y": 902,
       "width": 418,
       "height": 163,
       "mirrored": "right"
@@ -31,9 +31,9 @@
   ],
   "jeju": {
     "x0": 141,
-    "y0": 1147,
+    "y0": 1091,
     "x1": 295,
-    "y1": 1244,
+    "y1": 1188,
     "rows": [
       [249, 259],
       [247, 261],
