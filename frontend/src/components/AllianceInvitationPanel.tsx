@@ -31,7 +31,7 @@ export function AllianceInvitationPanel({ userId, allianceId, visible }: {
   }, [decide.isSuccess, visible]);
 
   return <>
-    <h3 ref={heading} tabIndex={-1} className="text-sm font-black">연합 초대</h3>
+    <h2 ref={heading} tabIndex={-1} className="text-sm font-black">연합 초대</h2>
     <AllianceInvitationList userId={userId} visible={visible} busy={decide.isPending}
       onDecide={(item, decision) => setPending({ item, decision })} />
     {allianceId !== undefined && <AllianceInvitationList userId={userId} allianceId={allianceId} visible={visible} />}

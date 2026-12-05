@@ -78,8 +78,8 @@ export function useAllianceApplications(userId: number, visible: boolean, allian
   return usePages<ApplicationRow>(userId, allianceId === undefined ? '/alliances/applications/me' : `/alliances/${allianceId}/applications`, {}, visible);
 }
 
-export function useAllianceInvitations(userId: number, visible: boolean, allianceId?: number) {
-  return usePages<InvitationRow>(userId, allianceId === undefined ? '/alliances/invitations/me' : `/alliances/${allianceId}/invitations`, {}, visible);
+export function useAllianceInvitations(userId: number, visible: boolean, allianceId?: number, enabled = true) {
+  return usePages<InvitationRow>(userId, allianceId === undefined ? '/alliances/invitations/me' : `/alliances/${allianceId}/invitations`, {}, visible, enabled);
 }
 
 export type MatchFilters = { status?: AllianceMatch['status']; direction?: 'INCOMING' | 'OUTGOING' };

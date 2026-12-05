@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { soundManager } from '../utils/sound';
 import type { GameMenuIconName } from './GameMenuIcon';
 import { WorkspaceMenuLabel } from './GameWorkspace';
@@ -7,7 +7,7 @@ type TabTone = 'battle';
 
 interface Props<T extends string> {
   label: string;
-  tabs: readonly { id: T; label: string; icon?: GameMenuIconName; tone?: TabTone }[];
+  tabs: readonly { id: T; label: string; icon?: GameMenuIconName; tone?: TabTone; badge?: boolean; badgeLabel?: string }[];
   selected: T;
   onSelect: (tab: T) => void;
   compact?: boolean;
@@ -17,7 +17,8 @@ interface Props<T extends string> {
 }
 
 function compactTabClass(selected: boolean, tone?: TabTone) {
-  const palette = tone === 'battle' ? 'plaque-battle' : selected ? 'plaque-yellow' : 'plaque-wood';
+  let palette = selected ? 'plaque-yellow' : 'plaque-wood';
+  if (tone === 'battle') palette = 'plaque-battle';
   return `game-compact-tab pixel-plaque ${palette}`;
 }
 
@@ -57,12 +58,13 @@ export function GamePanelTabs<T extends string>({ label, tabs, selected, onSelec
   };
   return <>
     <div className={list} role="tablist" aria-label={label} {...listAttributes}
+      style={compact ? { '--compact-tab-count': tabs.length } as CSSProperties : undefined} data-compact-count={compact ? tabs.length : undefined}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(null); }}>
-      {tabs.map(({ id: tab, label: text, icon, tone }, index) => <button key={tab} ref={(node) => { buttons.current[index] = node; }}
+      {tabs.map(({ id: tab, label: text, icon, tone, badge, badgeLabel }, index) => <button key={tab} ref={(node) => { buttons.current[index] = node; }}
         type="button" role="tab" id={`${id}-${tab}`} aria-controls={`${id}-${tab}-panel`}
-        className={tabClass(selected === tab, tone)} aria-selected={selected === tab}
+        className={tabClass(selected === tab, tone)} aria-selected={selected === tab} data-has-badge={badge ? 'true' : undefined} aria-description={badge ? badgeLabel : undefined}
         tabIndex={(focused ?? selected) === tab ? 0 : -1} onFocus={() => setFocused(tab)} onKeyDown={(event) => navigate(event, index)}
-        onClick={() => { soundManager.playTabSound(); onSelect(tab); }}>{icon ? <WorkspaceMenuLabel icon={icon}>{text}</WorkspaceMenuLabel> : text}</button>)}
+        onClick={() => { soundManager.playTabSound(); onSelect(tab); }}>{badge && <span aria-hidden="true" data-testid={`tab-badge-${tab}`} className="game-compact-tab-badge" />}{icon ? <WorkspaceMenuLabel icon={icon}>{text}</WorkspaceMenuLabel> : text}</button>)}
     </div>
     {tabs.map(({ id: tab }) => <div key={tab} id={`${id}-${tab}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`} hidden={selected !== tab}
       tabIndex={selected === tab ? 0 : undefined} className={panel}>

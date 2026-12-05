@@ -9,7 +9,7 @@ import {
   type AllianceCreateRequest, type AllianceMatch, type ApplicationDecision, type MatchDecision, type MatchMemory,
 } from '../api/alliances';
 import { errorMessage, fieldErrorMap, isApiError } from '../api/errors';
-import { useAllianceSchools, useFilteredAllianceMatches, type AllianceSummary } from '../api/allianceLists';
+import { useAllianceInvitations, useAllianceSchools, useFilteredAllianceMatches, type AllianceSummary } from '../api/allianceLists';
 import { matchContributionView, matchScoreView } from '../utils/matchScoreView';
 import { useMyInfo } from '../api/users';
 import { kstDateTimeInput, validateMatchSchedule } from '../api/matchSchedule';
@@ -34,13 +34,13 @@ const INPUT = 'w-full min-h-12 border-2 border-[#261608] bg-white px-2 py-2 text
 const dateFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' });
 const defaultMatches = createMatchMemory();
 const ERROR_TEXT = 'text-[#7f1d1d]';
-const ALLIANCE_TABS = [
+const BASE_ALLIANCE_TABS = [
   { id: 'overview', label: '우리 연합', icon: 'alliance' },
   { id: 'applications', label: '가입 신청', icon: 'detail' },
   { id: 'matches', label: '대결', icon: 'swords', tone: 'battle' },
   { id: 'search', label: '연합 찾기', icon: 'search' },
 ] as const;
-type AllianceTab = typeof ALLIANCE_TABS[number]['id'];
+type AllianceTab = typeof BASE_ALLIANCE_TABS[number]['id'] | 'invitations';
 
 export function remainingTime(expiredAt: string, now: number): string {
   const diff = Date.parse(expiredAt) - now;
@@ -131,6 +131,9 @@ function AllianceHome({ userId, universityName, matches, now, invitationsEnabled
   const refresh = () => void membership.refetch({ cancelRefetch: false });
   const [notice, setNotice] = useState<string | null>(null);
   const { tab, setTab, overviewHeading, searchHeading, matchesHeading, createForm } = useAllianceEntry(navigation);
+  const invitations = useAllianceInvitations(userId, tab === 'invitations', undefined, invitationsEnabled);
+  const hasPendingInvitations = invitations.data?.pages[0]?.items.some(item => item.status === 'PENDING') ?? false;
+  const tabs = invitationsEnabled ? [...BASE_ALLIANCE_TABS, { id: 'invitations' as const, label: '초대', icon: 'mail' as const, badge: hasPendingInvitations, badgeLabel: '대기 중인 받은 초대가 있어요' }] : BASE_ALLIANCE_TABS;
 
   let mineContent: ReactNode;
   if (membership.isPending) {
@@ -168,8 +171,8 @@ function AllianceHome({ userId, universityName, matches, now, invitationsEnabled
         <h2 ref={overviewHeading} tabIndex={-1} className="text-sm font-black">우리 연합</h2>
         {notice && <p role="status" className="text-xs font-bold">{notice}</p>}
         {mineContent}
-        {invitationsEnabled && <AllianceInvitationPanel userId={userId} allianceId={mine?.id} visible={visible} />}
       </>;
+      case 'invitations': return invitationsEnabled ? <AllianceInvitationPanel userId={userId} allianceId={mine?.id} visible={visible} /> : null;
       case 'applications': return <>
         <h2 className="text-sm font-black">가입 신청</h2>
         {mine && <ApplicationDecisionForm key={mine.id} userId={userId} allianceId={mine.id} visible={visible} onShowSchool={onShowSchoolOnMap} />}
@@ -184,7 +187,7 @@ function AllianceHome({ userId, universityName, matches, now, invitationsEnabled
   };
 
   return <div className="flex flex-1 min-h-0 min-w-0 flex-col font-pixel text-[#261608]">
-    <GamePanelTabs label="연합 메뉴" compact keepVisitedMounted tabs={ALLIANCE_TABS} selected={tab} onSelect={setTab}>
+    <GamePanelTabs label="연합 메뉴" compact keepVisitedMounted tabs={tabs} selected={tab} onSelect={setTab}>
       {(panel, openAndFocus) => <div className="flex flex-col gap-3 p-3">{renderTab(panel, openAndFocus)}</div>}
     </GamePanelTabs>
   </div>;
