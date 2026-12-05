@@ -9,6 +9,11 @@ export interface ClickCoordinates { latitude: number; longitude: number }
 export interface ClickRequest extends Partial<ClickCoordinates> {
   submissionId: string;
   clickCount: number;
+  /**
+   * Seconds between consecutive clicks in this batch, so `clickCount - 1` values (`[]` for one click). The server
+   * treats any gap of 0.01s or less as a macro (ClickActionGuard), so send the measured gaps as they are.
+   */
+  clickIntervals: number[];
 }
 
 export interface ClickResponse {

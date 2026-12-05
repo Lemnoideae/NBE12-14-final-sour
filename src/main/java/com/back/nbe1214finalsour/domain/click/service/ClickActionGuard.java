@@ -35,6 +35,7 @@ public class ClickActionGuard {
     private final UserRepository userRepository;
     private final ActionRateLimiter actionRateLimiter;
     private final ClickCountLimiter clickCountLimiter;
+    private final SustainedClickLimiter sustainedClickLimiter;
     private final ClickerService clickerService;
     private final AbuseVerificationService abuseVerificationService;
     private final UserClickerLevelCache userClickerLevelCache;
@@ -47,7 +48,7 @@ public class ClickActionGuard {
     @Value("${click.max-damage-rate}")
     private int maxDamageRate;
 
-    public Score verifyAndGetBaseScore(Long userId, String submissionId, int clickCount, ClickType clickType) {
+    public Score verifyAndGetBaseScore(Long userId, String submissionId, int clickCount, double[] clickIntervals, ClickType clickType) {
         if (!scoreRestoreService.isReady()) {
             throw new BusinessException(ErrorCode.RESTORE_SCORE_RESTORING);
         }
@@ -56,12 +57,15 @@ public class ClickActionGuard {
             checkActive(userId);
             // 어뷰징 의심 표시가 있으면 봇 확인 전까지 막는다 (SCRUM-118). 중복 제출 확인보다 앞이라 막힌 요청은 submissionId를 쓰지 않는다
             abuseVerificationService.requireNotFlagged(userId);
+            checkInterval(clickCount, clickIntervals);
             checkDuplicate(userId, submissionId);
             actionRateLimiter.check(userId);
             clickCountLimiter.check(userId, clickCount);
+            sustainedClickLimiter.check(userId, clickCount);
         } catch (BusinessException e) {
             // 한도 초과를 어뷰징 의심 신호로 쓴다 (SCRUM-118). 넘은 요청 자체는 지금처럼 429
-            if (e.getErrorCode() == ErrorCode.CLICK_TOO_FREQUENT || e.getErrorCode() == ErrorCode.CLICK_COUNT_EXCEEDED) {
+            if (e.getErrorCode() == ErrorCode.CLICK_TOO_FREQUENT || e.getErrorCode() == ErrorCode.CLICK_COUNT_EXCEEDED
+                    || e.getErrorCode() == ErrorCode.CLICK_SHORT_INTERVAL || e.getErrorCode() == ErrorCode.CLICK_SUSTAINED_HIGH_RATE) {
                 abuseVerificationService.flag(userId);
             }
             throw e;
@@ -144,6 +148,13 @@ public class ClickActionGuard {
         if (Boolean.FALSE.equals(stringRedisTemplate.opsForValue()
                 .setIfAbsent(RedisKey.SUBMIT_DEDUPE.of(userId, submissionId), submissionId, Duration.ofSeconds(10L)))) {
             throw new BusinessException(ErrorCode.CLICK_DUPLICATE_SUBMISSION);
+        }
+    }
+
+    private void checkInterval(int clickCount, double[] clickIntervals) {
+        if (clickIntervals.length != clickCount - 1
+                || Arrays.stream(clickIntervals).anyMatch(interval -> interval <= 0.01)) {
+            throw new BusinessException(ErrorCode.CLICK_SHORT_INTERVAL);
         }
     }
 

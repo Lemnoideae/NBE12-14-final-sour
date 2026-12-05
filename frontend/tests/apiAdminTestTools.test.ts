@@ -145,7 +145,7 @@ test('클릭 거부를 켜면 POST /clicks만 서버 대신 429 CLICK_TOO_FREQUE
   assert.equal(f.faults.getClickRefusal(), true);
   assert.equal(notice(), '테스트 도구 켜짐: 클릭 거부모두 해제');
 
-  await assert.rejects(submitClicks(f.client, { submissionId: 's-1', clickCount: 3 }), (error) => {
+  await assert.rejects(submitClicks(f.client, { submissionId: 's-1', clickCount: 3, clickIntervals: [0.1, 0.1] }), (error) => {
     assert.ok(isClickLimitError(error), '기존 클릭 제한 안내 흐름을 그대로 탄다');
     assert.ok(isApiError(error) && error.kind === 'http' && error.serverMessage === '제출 요청이 너무 많습니다.');
     return true;
@@ -155,7 +155,7 @@ test('클릭 거부를 켜면 POST /clicks만 서버 대신 429 CLICK_TOO_FREQUE
   await waitFor(() => assert.match(screen.getByTestId('admin-probe-result').textContent ?? '', /^성공 /, '다른 요청은 그대로 간다'));
 
   fireEvent.click(screen.getByRole('checkbox', { name: '내 캠퍼스 클릭을 서버 대신 429로 거부' }));
-  assert.equal((await submitClicks(f.client, { submissionId: 's-2', clickCount: 3 })).acceptedClicks, 1);
+  assert.equal((await submitClicks(f.client, { submissionId: 's-2', clickCount: 3, clickIntervals: [0.1, 0.1] })).acceptedClicks, 1);
   assert.equal(f.count('POST /api/v1/clicks'), 1);
 });
 

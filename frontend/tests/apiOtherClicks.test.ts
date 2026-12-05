@@ -161,7 +161,7 @@ test('배치 전송기는 수락된 요청과 실제로 성공한 시도의 전�
   assert.equal(attempts, 1);
   await advance(1000);
   assert.equal(attempts, 2);
-  assert.deepEqual(accepted, [{ request: { submissionId: 'submission-1', clickCount: 2 }, sentAt: 2000 }]);
+  assert.deepEqual(accepted, [{ request: { submissionId: 'submission-1', clickCount: 2, clickIntervals: [0] }, sentAt: 2000 }]);
 });
 
 test('feed가 있으면 목업 소스를 폴링하지 않고 보고마다 파티클을 띄우며 3초 뒤 수치를 지운다', async () => {

@@ -66,6 +66,8 @@ class AttackServiceTest {
     @Mock
     private ClickCountLimiter clickCountLimiter;
     @Mock
+    private SustainedClickLimiter sustainedClickLimiter;
+    @Mock
     private ClickerService clickerService;
     @Mock
     private UserRepository userRepository;
@@ -92,7 +94,7 @@ class AttackServiceTest {
     void setUp() {
         ClickActionGuard clickActionGuard = new ClickActionGuard(
                 stringRedisTemplate, userStatusCache, userRepository,
-                actionRateLimiter, clickCountLimiter, clickerService, abuseVerificationService,
+                actionRateLimiter, clickCountLimiter, sustainedClickLimiter, clickerService, abuseVerificationService,
                 userClickerLevelCache, scoreRestoreService, objectMapper);
         attackService = new AttackService(clickActionGuard, stringRedisTemplate, rivalChecker, universityCache, allianceAllyChecker);
         ReflectionTestUtils.setField(clickActionGuard, "minDamageRate", 100);
@@ -102,7 +104,7 @@ class AttackServiceTest {
     }
 
     private AttackRequest request(Long targetUniversityId, int clickCount) {
-        return new AttackRequest(SUBMISSION_ID, clickCount, targetUniversityId);
+        return new AttackRequest(SUBMISSION_ID, clickCount, intervals(clickCount), targetUniversityId);
     }
 
     /** 대상 학교 있음 → 활성 회원 → 중복 아님 → 레벨 조회(loadIfAbsent)까지의 공통 경로 */
@@ -336,5 +338,12 @@ class AttackServiceTest {
 
     private static long epochSecond(String secondKey) {
         return Long.parseLong(secondKey.substring(secondKey.lastIndexOf(':') + 1));
+    }
+
+    /** 사람이 누를 수 있는 간격(0.1초)으로 채운 클릭 간격. 클릭 사이의 간격이라 클릭 수 − 1개다 */
+    private static double[] intervals(int clickCount) {
+        double[] intervals = new double[Math.max(clickCount - 1, 0)];
+        java.util.Arrays.fill(intervals, 0.1);
+        return intervals;
     }
 }

@@ -121,6 +121,8 @@ public enum RedisKey {
     RATELIMIT_SUPPORT_IP("ratelimit:support:ip:%s", Structure.STRING, ValueFormat.PLAIN),
     /** 클릭 봇 확인 API 한도 ({@code AbuseVerificationService}). of(userId). INCR, 처음 만들 때 TTL {@code abuse.verification.attempt-window} */
     RATELIMIT_ABUSE_VERIFY("ratelimit:abuse:verify:%s", Structure.STRING, ValueFormat.PLAIN),
+    /** 3분 요청 한도. INCR */
+    RATELIMIT_SUSTAINED("ratelimit:sustained:%s", Structure.STRING, ValueFormat.PLAIN),
 
     // 어뷰징 (Abuse)
     /**

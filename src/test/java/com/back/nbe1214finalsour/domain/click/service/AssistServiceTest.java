@@ -64,7 +64,7 @@ class AssistServiceTest {
     }
 
     private AssistRequest request(Long target, int clickCount) {
-        return new AssistRequest("sub-1", clickCount, target);
+        return new AssistRequest("sub-1", clickCount, intervals(clickCount), target);
     }
 
     @Test
@@ -98,7 +98,7 @@ class AssistServiceTest {
 
         assertThatThrownBy(() -> assistService.assist(USER_ID, UNIVERSITY_ID, request(ALLY_ID, 3)))
                 .extracting("errorCode").isEqualTo(ErrorCode.ASSIST_NOT_ALLY);
-        then(clickActionGuard).should(never()).verifyAndGetBaseScore(anyLong(), anyString(), anyInt(), any());
+        then(clickActionGuard).should(never()).verifyAndGetBaseScore(anyLong(), anyString(), anyInt(), any(), any());
         then(stringRedisTemplate).shouldHaveNoInteractions();
     }
 
@@ -108,7 +108,7 @@ class AssistServiceTest {
         given(universityCache.getName(ALLY_ID)).willReturn("서울시립대학교");
         given(allianceAllyChecker.areAllies(UNIVERSITY_ID, ALLY_ID)).willReturn(true);
         // clickCount 7 × clickPower 3
-        given(clickActionGuard.verifyAndGetBaseScore(USER_ID, "sub-1", 7, ClickActionGuard.ClickType.ASSIST)).willReturn(new ClickActionGuard.Score(21L, null, null));
+        given(clickActionGuard.verifyAndGetBaseScore(eq(USER_ID), eq("sub-1"), eq(7), any(double[].class), eq(ClickActionGuard.ClickType.ASSIST))).willReturn(new ClickActionGuard.Score(21L, null, null));
         given(redisHandler.getHash(RedisKey.USER_EFFECT.of(USER_ID), "multiplier", Double.class)).willReturn(Optional.of(1.5));
         given(stringRedisTemplate.<List>execute(any(), anyList(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .willReturn(List.of("5402322", "41", "12928", "9", "4", "7"));
@@ -169,7 +169,7 @@ class AssistServiceTest {
     private void givenAssistAllowed() {
         given(universityCache.getName(ALLY_ID)).willReturn("서울시립대학교");
         given(allianceAllyChecker.areAllies(UNIVERSITY_ID, ALLY_ID)).willReturn(true);
-        given(clickActionGuard.verifyAndGetBaseScore(USER_ID, "sub-1", 7, ClickActionGuard.ClickType.ASSIST)).willReturn(new ClickActionGuard.Score(21L, null, null));
+        given(clickActionGuard.verifyAndGetBaseScore(eq(USER_ID), eq("sub-1"), eq(7), any(double[].class), eq(ClickActionGuard.ClickType.ASSIST))).willReturn(new ClickActionGuard.Score(21L, null, null));
         given(redisHandler.getHash(RedisKey.USER_EFFECT.of(USER_ID), "multiplier", Double.class)).willReturn(Optional.empty());
         given(stringRedisTemplate.<List>execute(any(), anyList(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .willReturn(List.of("100", "3", "21", "7", "0", "0"));
@@ -209,5 +209,12 @@ class AssistServiceTest {
         assistService.assist(USER_ID, UNIVERSITY_ID, request(ALLY_ID, 7));
 
         assertThat(allianceKeysAndArgs()).containsExactly("alliance:0:score", "match:0:score", "0", "");
+    }
+
+    /** 사람이 누를 수 있는 간격(0.1초)으로 채운 클릭 간격. 클릭 사이의 간격이라 클릭 수 − 1개다 */
+    private static double[] intervals(int clickCount) {
+        double[] intervals = new double[Math.max(clickCount - 1, 0)];
+        java.util.Arrays.fill(intervals, 0.1);
+        return intervals;
     }
 }

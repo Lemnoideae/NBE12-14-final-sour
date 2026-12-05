@@ -306,12 +306,29 @@ class AssistIntegrationTest {
     }
 
     @Test
+    @DisplayName("지원도 클릭 간격이 0.01초 이하면 400 CLICK_SHORT_INTERVAL이고 대상 학교 점수는 그대로다")
+    void assistRejectsShortInterval() throws Exception {
+        givenScore(allyId, 100);
+
+        mockMvc.perform(post("/api/v1/assists")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"submissionId":"sub-1","targetUniversityId":%d,"clickCount":3,"clickIntervals":[0.1,0.01]}"""
+                                .formatted(allyId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CLICK_SHORT_INTERVAL"));
+
+        assertThat(redis.opsForZSet().score(RedisKey.RANK_UNIV.of(), String.valueOf(allyId))).isEqualTo(100.0);
+    }
+
+    @Test
     @DisplayName("로그인 없이 지원하면 401, 클릭 수가 20을 넘으면 400")
     void authAndValidation() throws Exception {
         mockMvc.perform(post("/api/v1/assists")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"submissionId":"sub-1","targetUniversityId":%d,"clickCount":10}""".formatted(allyId)))
+                                {"submissionId":"sub-1","targetUniversityId":%d,"clickCount":10,"clickIntervals":[0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1]}""".formatted(allyId)))
                 .andExpect(status().isUnauthorized());
         assist("sub-1", allyId, 21)
                 .andExpect(status().isBadRequest())
@@ -450,7 +467,7 @@ class AssistIntegrationTest {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"submissionId":"%s","targetUniversityId":%d,"clickCount":%d}"""
-                        .formatted(submissionId, targetId, clickCount)));
+                        {"submissionId":"%s","targetUniversityId":%d,"clickCount":%d,"clickIntervals":%s}"""
+                        .formatted(submissionId, targetId, clickCount, ClickIntervals.json(clickCount))));
     }
 }
