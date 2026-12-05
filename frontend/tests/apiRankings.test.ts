@@ -612,16 +612,75 @@ test('다시 조회로 순위가 페이지 경계를 넘어가도 같은 행은 
   assert.equal(toApiMine('personal', [{ ...USER_PAGE, me: null }], [], ME), null, '비공개 회원은 서버가 me를 비운다');
 });
 
-test('목업 모드 순위 화면은 기존 표본 문구와 10개 단위 더보기를 유지한다', async () => {
+test('목업 모드 순위 화면은 10개 단위 더보기를 유지한다', async () => {
   render(React.createElement(MockGameProvider, null, React.createElement(RankingScreenPhone, { currentSchoolScore: 0, onNavigateTab: () => undefined })));
-  assert.ok(screen.getByText(/전국 학교 · 목업 샘플/));
-  assert.ok(screen.getByText('15 / 144개교'));
+  assertAbsent(screen.queryByText(/전국 학교 · 목업 샘플/));
+  assertAbsent(screen.queryByText('15 / 144개교'));
   fireEvent.click(screen.getByRole('button', { name: /아래로 스크롤하여 10개교 더 보기/ }));
   assert.ok(screen.getByText(/순위 데이터를 더 불러오는 중… \(15 \/ 144\)/));
-  await waitFor(() => assert.ok(screen.getByText('25 / 144개교')), { timeout: 2000 });
+  await waitFor(() => assert.ok(screen.getByRole('button', { name: /25 \/ 144/ })), { timeout: 2000 });
   fireEvent.click(screen.getByRole('button', { name: '교내 학과' }));
   assertAbsent(screen.queryByRole('button', { name: /아래로 스크롤하여 더 보기/ }));
   assert.deepEqual(rankingCaption('dept', { isSample: false }, '한양대'), ['한양대 교내 학과', '점수 내림차순 · 동점은 같은 순위']);
+});
+
+test('PC와 모바일 순위는 숨긴 제목과 아이콘 탭, 이름과 점수 폰트를 통일한다', () => {
+  for (const Component of [RankingsView, RankingScreenPhone]) {
+    render(React.createElement(MockGameProvider, null, React.createElement(Component, { currentSchoolScore: 0, onNavigateTab: () => undefined })));
+    assert.ok(screen.getByRole('heading', { name: '순위' }).classList.contains('sr-only'));
+    for (const text of ['전국 대항전', '전국 랭킹 대항전', '마우스 드래그 및 터치 스와이프로 스크롤']) assertAbsent(screen.queryByText(text));
+    for (const name of ['학교 순위', '교내 학과', '교내 개인']) assert.ok(screen.getByRole('button', { name }).querySelector('svg[aria-hidden="true"]'));
+    const values = [...document.querySelectorAll('.game-score-digits')];
+    assert.ok(values.length > 3);
+    for (const digits of values) {
+      assert.equal(digits.nextElementSibling?.textContent, '점');
+      assert.equal(digits.nextElementSibling?.classList.contains('font-maple'), true);
+    }
+    cleanup();
+  }
+});
+
+test('API PC·모바일 명예의 전당, 목록, 내 순위는 이름과 점수 폰트 구조를 유지한다', async () => {
+  // Load the actual screen with its real API board hook, independently of the source-test default mock mode.
+  const hookUrl = new URL('../src/hooks/useRankingBoard.ts', import.meta.url).href;
+  const hookModule = `data:text/javascript,${encodeURIComponent(`export { useApiRankingBoard as useRankingBoard } from '${hookUrl}';`)}`;
+  const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
+    if (context.parentURL?.includes('ranking-api-sensor') && specifier === '../hooks/useRankingBoard') return { url: hookModule, shortCircuit: true };
+    return nextResolve(specifier, context);
+  } });
+  try {
+    const desktopUrl = new URL('../src/components/RankingsView.tsx?ranking-api-sensor', import.meta.url).href;
+    const phoneUrl = new URL('../src/components/RankingScreenPhone.tsx?ranking-api-sensor', import.meta.url).href;
+    const desktop = await import(desktopUrl);
+    const phone = await import(phoneUrl);
+    const page = { ...SCHOOL_PAGES[0], items: [school(1, 4, '첫째학교', 1234), school(2, 9, '둘째학교', 2345), school(3, 12, '셋째학교', 3456), school(4, 30, '넷째학교', 4567)], hasNext: false };
+    for (const Component of [desktop.RankingsView, phone.RankingScreenPhone]) {
+      const client = createApiClient({ fetch: (async input => {
+        const path = new URL(String(input), 'http://localhost').pathname;
+        if (path.endsWith('/rankings/universities')) return ok(page);
+        if (path.endsWith('/users/me')) return ok(ME);
+        throw new Error(`Unexpected path: ${path}`);
+      }) as typeof fetch });
+      const queryClient = createQueryClient(); clients.push(queryClient);
+      client.session.signIn('member-a'); queryClient.setQueryData(userKeys.me, ME);
+      render(React.createElement(ApiProvider, { client, queryClient, children: React.createElement(Component, { currentSchoolScore: 0, onNavigateTab: () => undefined }) }));
+      const hall = await screen.findByRole('region', { name: '명예의 전당' });
+      const fourth = await screen.findByText('넷째학교');
+      const mine = await screen.findByText('한양대학교');
+      const hallEntry = hall.querySelector('[data-hall-current]')!;
+      const listEntry = fourth.closest('.rpg-box')!;
+      const mineEntry = mine.closest('.game-ranking-self') ?? mine.closest('[class*="border-t"]')!;
+      for (const [area, name, score] of [[hallEntry, '첫째학교', '1,234'], [listEntry, '넷째학교', '4,567'], [mineEntry, '한양대학교', '100']] as const) {
+        const label = within(area as HTMLElement).getByText(name);
+        assert.equal(label.classList.contains('font-maple'), true, `${name} 폰트`);
+        const digits = area.querySelector('.game-score-digits');
+        assert.equal(digits?.textContent, score, `${name} 점수`);
+        assert.equal(digits?.nextElementSibling?.classList.contains('font-maple'), true);
+        assert.equal(digits?.nextElementSibling?.textContent, '점');
+      }
+      cleanup();
+    }
+  } finally { hooks.deregister(); }
 });
 
 test('Java 계약 센서: 순위 DTO 필드와 경로가 바뀌면 api/rankings.ts와 useRankingBoard를 재검토한다', () => {

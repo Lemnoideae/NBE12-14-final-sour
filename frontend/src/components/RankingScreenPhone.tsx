@@ -1,16 +1,15 @@
-import React, { useState, useEffect, useId, useRef } from 'react';
+import React, { useState, useId, useRef } from 'react';
 import { ALLIANCE_INVITATIONS_ENABLED } from '../api/alliances';
 import { RankingHall } from './RankingHall';
 import { RankingSchoolAccordionPanel, RankingSchoolTrigger, type RankingSchool, type RankingSchoolNavigation } from './RankingSchoolMenu';
 import { SchoolActionDropdown } from './SchoolActionMenu';
 import { PhoneShell } from './PhoneShell';
-import { Crown, Sparkles, ArrowUp, ArrowDown, Minus, RefreshCw, ChevronUp, ChevronDown, MoveVertical } from 'lucide-react';
+import { Crown, Sparkles, ArrowUp, ArrowDown, Minus, ChevronUp, ChevronDown, Building2, GraduationCap, UserRound } from 'lucide-react';
 import { soundManager } from '../utils/sound';
 import { BottomNav, NavTab } from './BottomNav';
-import { useMySchool } from '../hooks/useSchoolViews';
 import { useDragScroll } from '../hooks/useDragScroll';
 import { useRankingBoard, type RankingBoardRow, type RankingSchoolScope, type RankingTab } from '../hooks/useRankingBoard';
-import { RANK_TREND_TONE, RankingRowImage, RankingStatusNotice, rankTrend, rankingCaption, rankingIsEmpty, rankingListRows } from './RankingParts';
+import { RANK_TREND_TONE, RankingRowImage, RankingScoreValue, RankingStatusNotice, rankTrend, rankingIsEmpty, rankingListRows } from './RankingParts';
 
 interface RankingScreenPhoneProps extends RankingSchoolNavigation {
   currentSchoolScore: number;
@@ -35,29 +34,9 @@ export const RankingScreenPhone: React.FC<RankingScreenPhoneProps> = ({
   const accordionId = useId();
   const accordionRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [activeRankingTab, setActiveRankingTab] = useState<RankingTab>('school');
-  const [refreshCountdown, setRefreshCountdown] = useState<number>(5);
-  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
-
-  // 5-second auto refresh loop
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setRefreshCountdown((prev) => {
-        if (prev <= 1) {
-          setIsRefreshing(true);
-          setTimeout(() => setIsRefreshing(false), 300);
-          return 5;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const mySchool = useMySchool();
   // Mock rows or server pages, by mode (SCRUM-161). The mock keeps its pretend 350 ms load-more delay.
   const board = useRankingBoard(activeRankingTab, currentSchoolScore, { mockLoadDelayMs: 350, includeHall: true, school });
   const totalCount = board.totalCount;
-  const [captionScope, captionOrder] = rankingCaption(activeRankingTab, board, school && board.source === 'api' ? school.shortName : mySchool.shortName);
 
   // Hook for drag and touch scrolling with momentum: reaching the bottom loads the next page
   const { containerRef, isDragging, scrollTop, scrollToTop, dragHandlers } =
@@ -134,16 +113,14 @@ export const RankingScreenPhone: React.FC<RankingScreenPhoneProps> = ({
         <div className="flex flex-col items-center mb-1">
           <RankingSchoolTrigger row={item} open={openDropdown(`podium:${item.key}`, 'bottom')} expanded={dropdownExpanded(`podium:${item.key}`)} controlsId={dropdownId} className="flex min-w-0 flex-col items-center">
             {renderBadge(item, first ? 'lg' : 'md')}
-            <span className={`font-pixel drop-shadow-[1px_1px_0px_#261608] text-center truncate mt-0.5 ${
+            <span className={`font-maple drop-shadow-[1px_1px_0px_#261608] text-center truncate mt-0.5 ${
               first ? 'text-xs font-black text-[#fef08a] max-w-[100px]' : 'text-[11px] font-bold text-white max-w-[85px]'
             }`}>{item.name}</span>
           </RankingSchoolTrigger>
           <span className={`text-[8px] font-pixel drop-shadow-[1px_1px_0px_#261608] ${regionTone}`}>
             {item.subtitle}
           </span>
-          <span className={`font-press-start text-[#fef08a] drop-shadow-[1px_1px_0px_#261608] mt-0.5 ${first ? 'text-[9px] font-black' : 'text-[8px]'}`}>
-            {item.score.toLocaleString('ko-KR')}
-          </span>
+          <RankingScoreValue score={item.score} className={`text-[#fef08a] drop-shadow-[1px_1px_0px_#261608] mt-0.5 ${first ? 'text-[9px] font-black' : 'text-[8px]'}`} />
         </div>
 
         {/* Podium Block: Gold (tallest), Silver, Bronze. The block shows the server's rank (ties share one). */}
@@ -175,32 +152,7 @@ export const RankingScreenPhone: React.FC<RankingScreenPhoneProps> = ({
 
   return (
     <PhoneShell>
-      {/* 2. Screen Header Bar: Title & "5초마다 갱신" */}
-      <div className="w-full bg-[#fdf5df] border-b-2 border-[#261608] px-3 py-1.5 flex items-center justify-between shrink-0 z-30">
-        <div className="flex items-center gap-1.5">
-          <span className="font-pixel text-xs font-bold text-[#ffffff] bg-[#e11d48] border border-[#261608] px-1 shadow-[1px_1px_0px_#261608]">
-            대대대
-          </span>
-          <h1 className="font-pixel text-sm font-black text-[#261608]">
-            전국 랭킹 대항전
-          </h1>
-        </div>
-
-        <div className="flex items-center gap-1 text-[10px] font-pixel text-[#8b5327]">
-          <RefreshCw
-            className={`w-3 h-3 text-[#22c55e] ${isRefreshing || board.refreshing ? 'animate-spin' : ''}`}
-          />
-          <span className="font-mono font-bold text-[#261608]">5초마다 갱신</span>
-          <span className="text-[9px] font-mono text-[#e11d48] bg-[#fef08a] border border-[#261608] px-1 py-0.2">
-            {refreshCountdown}s
-          </span>
-        </div>
-      </div>
-
-      <p className="px-2 py-1 font-pixel text-[9px] text-[#8b5327] shrink-0">
-        {captionScope}<br />
-        {captionOrder}
-      </p>
+      <h1 className="sr-only">순위</h1>
       {/* 3. Sticky Tab Switcher */}
       <div className="w-full px-2 pt-1.5 bg-[#faecc7]/50 shrink-0 z-30">
         <div className="grid grid-cols-3 gap-1 p-1 rpg-box bg-[#fdf5df]">
@@ -211,11 +163,11 @@ export const RankingScreenPhone: React.FC<RankingScreenPhoneProps> = ({
               setActiveRankingTab('school');
               soundManager.playTabSound();
             }}
-            className={`pixel-plaque py-1.5 px-1 text-center font-pixel text-xs font-bold cursor-pointer transition-transform ${
+            className={`pixel-plaque py-1.5 px-1 flex items-center justify-center gap-1 whitespace-nowrap font-pixel text-xs font-bold cursor-pointer transition-transform ${
               activeRankingTab === 'school' ? 'plaque-yellow' : 'plaque-parchment text-[#8b5327]'
             }`}
           >
-            학교 순위
+            <Building2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />학교 순위
           </button>
           <button
             onClick={() => {
@@ -224,11 +176,11 @@ export const RankingScreenPhone: React.FC<RankingScreenPhoneProps> = ({
               setActiveRankingTab('dept');
               soundManager.playTabSound();
             }}
-            className={`pixel-plaque py-1.5 px-1 text-center font-pixel text-xs font-bold cursor-pointer transition-transform ${
+            className={`pixel-plaque py-1.5 px-1 flex items-center justify-center gap-1 whitespace-nowrap font-pixel text-xs font-bold cursor-pointer transition-transform ${
               activeRankingTab === 'dept' ? 'plaque-yellow' : 'plaque-parchment text-[#8b5327]'
             }`}
           >
-            교내 학과
+            <GraduationCap className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />교내 학과
           </button>
           <button
             onClick={() => {
@@ -237,11 +189,11 @@ export const RankingScreenPhone: React.FC<RankingScreenPhoneProps> = ({
               setActiveRankingTab('personal');
               soundManager.playTabSound();
             }}
-            className={`pixel-plaque py-1.5 px-1 text-center font-pixel text-xs font-bold cursor-pointer transition-transform ${
+            className={`pixel-plaque py-1.5 px-1 flex items-center justify-center gap-1 whitespace-nowrap font-pixel text-xs font-bold cursor-pointer transition-transform ${
               activeRankingTab === 'personal' ? 'plaque-yellow' : 'plaque-parchment text-[#8b5327]'
             }`}
           >
-            교내 개인
+            <UserRound className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />교내 개인
           </button>
         </div>
       </div>
@@ -259,7 +211,7 @@ export const RankingScreenPhone: React.FC<RankingScreenPhoneProps> = ({
                 <span aria-hidden="true" className="w-4.5 h-4.5 bg-[#1d4ed8] border border-[#261608] flex items-center justify-center font-pixel text-[8px] text-white font-bold shrink-0">
                   <RankingRowImage row={stickyLeader} className="w-full h-full" />
                 </span>
-                <span className="font-pixel text-[11px] font-black text-[#261608] truncate">{stickyLeader.name}</span>
+                <span className="font-maple text-[11px] font-black text-[#261608] truncate">{stickyLeader.name}</span>
               </RankingSchoolTrigger>
               <span className="text-[8px] font-pixel text-[#8b5327] hidden sm:inline">
                 ({stickyLeader.subtitle})
@@ -268,24 +220,11 @@ export const RankingScreenPhone: React.FC<RankingScreenPhoneProps> = ({
 
             <div className="flex items-center gap-1 shrink-0">
               <span className="text-[9px] font-pixel text-[#8b5327] font-bold">현재 1위</span>
-              <span className="font-press-start text-[9px] font-black text-[#261608]">
-                {stickyLeader.score.toLocaleString('ko-KR')}
-              </span>
+              <RankingScoreValue score={stickyLeader.score} className="text-[9px] font-black text-[#261608]" />
             </div>
           </div>
         </div>
       )}
-
-      {/* 5. Mobile Gesture Instruction Banner (Subtle, dispatches touch intent) */}
-      <div className="w-full px-2 py-0.5 bg-[#faecc7]/40 border-b border-[#261608]/20 flex items-center justify-between text-[9px] font-pixel text-[#8b5327] shrink-0">
-        <span className="flex items-center gap-1">
-          <MoveVertical className="w-2.5 h-2.5 text-[#d97706]" />
-          <span>마우스 드래그 및 터치 스와이프로 스크롤</span>
-        </span>
-        <span className="font-bold text-[#b45309]">
-          {activeRankingTab === 'school' ? `${board.rows.length} / ${totalCount}개교` : `${totalCount}개 순위`}
-        </span>
-      </div>
 
       {/* ========================================================= */}
       {/* 6. MAIN INTEGRATED DRAG-SCROLL VIEWPORT                    */}
@@ -343,11 +282,11 @@ export const RankingScreenPhone: React.FC<RankingScreenPhoneProps> = ({
               <span className="flex items-center gap-2 min-w-0">
                 <span className={`font-press-start text-xs font-black w-6 text-center shrink-0 ${isMy ? 'text-[#b45309]' : 'text-[#261608]'}`}>{row.rank}</span>
                 {renderBadge(row, 'sm')}
-                <span className="min-w-0"><span className="block font-pixel text-xs font-bold text-[#261608] truncate">{row.name}</span>
+                <span className="min-w-0"><span className="block font-maple text-xs font-bold text-[#261608] truncate">{row.name}</span>
                   <span className="block text-[9px] text-[#8b5327] font-pixel truncate leading-none mt-0.5">{row.subtitle}</span></span>
                 {isMy && <span className="font-pixel text-[8px] text-[#261608] bg-[#facc15] border border-[#261608] px-1 font-black shrink-0">내 소속</span>}
               </span>
-              <span className="flex items-center gap-1.5 shrink-0"><span className="font-press-start text-[9px] text-[#261608] font-bold">{row.score.toLocaleString('ko-KR')}</span>
+              <span className="flex items-center gap-1.5 shrink-0"><RankingScoreValue score={row.score} className="text-[9px] text-[#261608] font-bold" />
                 {renderChange(row.change)}{interactive && <ChevronDown aria-hidden="true" className="ranking-accordion-chevron" />}</span>
             </>;
             return <div key={row.key} className={`rpg-box transition-colors shrink-0 ${interactive ? 'ranking-accordion-row' : 'p-1.5 flex items-center justify-between'} ${isMy ? 'bg-[#fefce8] border-3 border-[#facc15] shadow-[0_0_8px_rgba(250,204,21,0.7)]' : 'bg-[#fdf5df] border-2 hover:bg-[#fffbeb]'}`}>
@@ -446,7 +385,7 @@ export const RankingScreenPhone: React.FC<RankingScreenPhoneProps> = ({
               <RankingSchoolTrigger row={myItem} open={openDropdown(`mine:${myItem.key}`, 'top')} expanded={dropdownExpanded(`mine:${myItem.key}`)} controlsId={dropdownId} className="flex items-center gap-2 min-w-0 text-left">
                 {renderBadge(myItem, 'sm')}
                 <span className="min-w-0">
-                  <span className="block font-pixel text-xs font-black text-[#261608] truncate">{myItem.name}</span>
+                  <span className="block font-maple text-xs font-black text-[#261608] truncate">{myItem.name}</span>
                   <span className="block text-[8px] text-[#8b5327] font-pixel truncate">{myItem.subtitle}</span>
                 </span>
               </RankingSchoolTrigger>
@@ -454,9 +393,7 @@ export const RankingScreenPhone: React.FC<RankingScreenPhoneProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="font-press-start text-[9px] text-[#261608] font-black">
-                {myItem.score.toLocaleString('ko-KR')}
-              </span>
+              <RankingScoreValue score={myItem.score} className="text-[9px] text-[#261608] font-black" />
               {myItem.change !== null && (
                 <span data-testid="my-rank-change" data-trend={rankTrend(myItem.change)}
                   className={`text-[8px] font-mono px-1 py-0.2 border border-[#261608] flex items-center gap-0.5 font-bold ${RANK_TREND_TONE[rankTrend(myItem.change)]}`}>

@@ -95,7 +95,7 @@ def verify(page, url, touch, standalone, snapshot):
         nav.get_by_role('button', name='순위', exact=True).tap()
         ranking = page
         if standalone:
-            expect(ranking.get_by_role('heading', name='전국 랭킹 대항전')).to_be_visible()
+            expect(ranking.get_by_role('button', name='학교 순위', exact=True)).to_be_visible()
     else:
         ranking = page.get_by_role('complementary', name='전국 경쟁 패널')
         ranking.get_by_role('tab', name='순위', exact=True).click()
@@ -151,9 +151,11 @@ def verify(page, url, touch, standalone, snapshot):
         hall.get_by_role('button', name='1위 이전').click()
     expect(current).to_contain_text(LONG_NAME)
     assert current.evaluate('el => el.scrollWidth === el.clientWidth')
-    assert current.locator('.game-hall-score').evaluate('''el =>
-        el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1
-    '''), 'The score must not split its digits across lines'
+    assert current.locator('.game-hall-score').evaluate('''el => {
+        const digits = el.querySelector('.game-score-digits').getBoundingClientRect();
+        const unit = el.querySelector('.font-maple').getBoundingClientRect();
+        return digits.right <= unit.left + 1 && digits.top < unit.bottom && unit.top < digits.bottom;
+    }'''), 'The score digits and unit must remain on the same line'
     if snapshot:
         current.first.scroll_into_view_if_needed()
         page.screenshot(path=snapshot, animations='disabled')

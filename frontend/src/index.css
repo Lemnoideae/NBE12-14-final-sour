@@ -841,6 +841,7 @@
   [data-desktop-game] :is(.game-top-bar, .game-workspace-side, .game-workspace-center) { container-type: inline-size; }
 }
 [data-desktop-game] :is(.font-press-start, .font-mono) { font-family: var(--pixel-font); font-variant-numeric: tabular-nums; }
+.game-score-digits, [data-desktop-game] .game-score-digits { font-family: 'Press Start 2P', 'Maplestory', 'Galmuri11', monospace; font-variant-numeric: tabular-nums; }
 [data-desktop-game] :is(.game-workspace-side > h2, .game-school-summary h2, .game-campus-hud h1) { font-size: var(--desktop-title); line-height: 1.25; }
 [data-desktop-game] :is(.game-workspace-action:not(.game-top-bar .game-workspace-action), .game-school-summary, .game-map-list, .game-map-preview, .game-campus-score) { font-size: var(--desktop-text); }
 [data-desktop-game] :is(.game-map-preview p, .game-brand-caption, .game-school-summary > p, .game-map-list small, [data-testid='map-search-box'] input, .game-campus-score-label) {
@@ -1060,8 +1061,8 @@
 }
 /* Fixed tracks: with auto tracks a tall logo's height: 100% resolves against its own height and spills out */
 .game-hall-image { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; inline-size: 2rem; block-size: 2rem; border: 2px solid #261608; color: #fff; }
-.game-hall-name { text-align: start; overflow-wrap: anywhere; font-size: .8125rem; font-weight: 800; }
-.game-hall-score { text-align: end; white-space: nowrap; font: 700 .75rem/1.2 var(--font-mono); }
+.game-hall-name { text-align: start; overflow-wrap: anywhere; font-size: .8125rem; font-weight: 800; font-family: 'Maplestory', sans-serif; letter-spacing: -0.02em; }
+.game-hall-score { display: flex; justify-content: end; align-self: center; text-align: end; white-space: nowrap; font-size: .75rem; line-height: 1.2; font-weight: 700; }
 .game-hall-score[data-wide-score] { grid-column: 2 / -1; white-space: normal; overflow-wrap: anywhere; }
 .game-hall-controls { display: flex; flex-wrap: wrap; gap: .75rem; padding: .375rem .375rem .5rem; }
 .game-hall-control { display: inline-flex; align-items: center; gap: .125rem; min-block-size: 2.75rem; padding-inline: .25rem; font-size: .6875rem; font-weight: 800; }

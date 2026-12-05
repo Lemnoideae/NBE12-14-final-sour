@@ -219,7 +219,7 @@ test('기준 1: 순위·지도·방문 조회 실패를 고정 조작으로 재�
   assert.match(screen.getByRole('alert').textContent ?? '', /순위 조회에 실패했습니다/, '계속 실패 모드');
   setRequestMode('normal');
   click('다시 시도');
-  assert.ok(screen.getByRole('heading', { name: '전국 랭킹 대항전' }), '정상 화면');
+  assert.ok(screen.getByRole('heading', { name: '순위' }), '정상 화면');
 
   setRequestMode('fail-once');
   clickTestView('🗺️ 단일 폰 지도');

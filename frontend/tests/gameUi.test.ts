@@ -479,7 +479,7 @@ test('연합·대결 4개 화면은 하단 내비를 푸터에 두고 연합·�
   const views = ['🤝 연합 신청 (Alliance Apply)', '🛡️ 현재 연합 (Current Alliance)', '⚔️ 대결 신청 (Battle Apply)', '📊 대결 현황 (Battle Status)'];
   const destinations: [string, () => unknown][] = [
     ['상점', () => screen.queryByText('캠퍼스 잡화점 & 강화소')],
-    ['순위', () => screen.queryByRole('heading', { name: '전국 랭킹 대항전' })],
+    ['순위', () => screen.queryByRole('heading', { name: '순위' })],
     ['지도', () => screen.queryByTestId('map-area')],
     ['연합·대결', () => screen.queryByText('소속 연합 없음')],
     ['캠퍼스', () => document.querySelector('main[data-game-main]')],

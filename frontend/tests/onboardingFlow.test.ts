@@ -103,8 +103,8 @@ test('기준 6: KAIST 메일로 가입하면 HUD·지도·순위·채팅이 같�
 
   click('순위');
   click('교내 학과');
-  assert.ok(screen.getByText(/KAIST 교내 학과/));
   assert.ok(screen.getAllByText('전기및전자공학부').length > 0);
+  assertAbsent(screen.queryByText('컴퓨터소프트웨어학부'));
   click('교내 개인');
   assert.ok(screen.getAllByText('카이스트새내기').length > 0);
   assertAbsent(screen.queryByText('외부학교샘플'));
@@ -118,11 +118,11 @@ test('기준 6: KAIST 메일로 가입하면 HUD·지도·순위·채팅이 같�
   click('한양대학교 방문');
   assert.ok(screen.getByRole('heading', { level: 1, name: '한양대학교' }), '이전 학교(한양대)는 이제 방문 대상');
 
-  // The full ranking screen labels its in-school tabs with the player's school too (fixed in M5).
+  // The full ranking screen also shows the player's school departments.
   clickTestView('🏆 랭킹 화면 (Single Phone)');
   click('교내 학과');
-  assert.ok(screen.getByText(/KAIST 교내 학과/));
-  assertAbsent(screen.queryByText(/한양대 교내/));
+  assert.ok(screen.getAllByText('전기및전자공학부').length > 0);
+  assertAbsent(screen.queryByText('컴퓨터소프트웨어학부'));
 });
 
 test('기준 7: 다른 학교로 가입하면 게임 상태가 새 학교 초기값으로 바뀐다', () => {

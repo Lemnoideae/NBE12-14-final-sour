@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 're
 import { Building2, ChevronLeft, ChevronRight, Crown, GraduationCap, Pause, Play, RefreshCw, UserRound } from 'lucide-react';
 import type { RankingBoard, RankingBoardRow, RankingTab } from '../hooks/useRankingBoard';
 import { useReducedMotion } from './CampusAmbience';
-import { RankingRowImage } from './RankingParts';
+import { RankingRowImage, RankingScoreValue } from './RankingParts';
 import { RankingSchoolTrigger, type RankingSchoolTriggerHandler } from './RankingSchoolMenu';
 
 type Rank = 1 | 2 | 3;
@@ -19,8 +19,8 @@ function PlaqueContent({ row, tab }: { row: RankingBoardRow; tab: RankingTab }) 
     <span className="game-hall-image" aria-hidden="true" style={{ backgroundColor: row.badgeColor }}>
       <RankingRowImage row={row} className="size-full" fallback={<Icon data-hall-symbol={tab} className="size-5" aria-hidden="true" />} />
     </span>
-    <span className="game-hall-name">{row.name}</span>
-    <span className="game-hall-score" data-wide-score={score.length > 12 || undefined}>{score}점</span>
+    <span className="game-hall-name font-maple">{row.name}</span>
+    <span className="game-hall-score" data-wide-score={score.length > 12 || undefined}><RankingScoreValue score={row.score} /></span>
   </>;
 }
 
