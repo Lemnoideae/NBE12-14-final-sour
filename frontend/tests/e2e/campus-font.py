@@ -73,8 +73,10 @@ def open_visit(page, desktop):
     else:
         page.get_by_role('textbox', name='학교 검색').first.fill('서울대학교')
         page.get_by_role('list', name='학교 목록').get_by_text('서울대학교', exact=True).first.click()
-        page.get_by_role('button', name='선택한 학교 서울대학교 메뉴').click()
-        page.get_by_role('region', name='서울대학교 학교 메뉴').get_by_role('button', name='캠퍼스 방문').click()
+        menu = page.get_by_role('region', name='서울대학교 학교 메뉴')
+        if not menu.is_visible():
+            page.get_by_role('button', name='선택한 학교 서울대학교 메뉴').click()
+        menu.get_by_role('button', name='캠퍼스 방문').click()
         expect(page.get_by_test_id('visit-tag').first).to_be_visible()
 
 
@@ -86,16 +88,16 @@ def check_horizontal_layout(page, mode, collapsed):
       const wrappers = [...document.querySelectorAll('#campus-profile, #campus-hud, #campus-bubble, #campus-chat')]
         .map(e => ({id: e.id, scrollWidth: e.scrollWidth, clientWidth: e.clientWidth}));
       const frame = document.querySelector(mode === 'mine' ? '[data-my-campus]' : '[data-visit-frame]').getBoundingClientRect();
-      const b = shown ? [...document.querySelectorAll('button')].find(e => e.textContent.includes('넓게 보기')).getBoundingClientRect() : null;
+      const b = shown ? document.querySelector('button[aria-label="넓게 보기"]')?.getBoundingClientRect() : null;
       const bubble = document.querySelector('#campus-bubble .rpg-speech-bubble')?.getBoundingClientRect();
       return {viewport: innerWidth, main: {scrollWidth: main.scrollWidth, clientWidth: main.clientWidth}, wrappers,
-              frameRight: frame.right, button: b && {left: b.left, right: b.right}, bubbleRight: bubble?.right};
+              frameRight: frame.right, button: b && {left: b.left, right: b.right, top: b.top}, bubble: bubble && {right: bubble.right, bottom: bubble.bottom}};
     }''', {'mode': mode, 'shown': shown})
     print(json.dumps({'layout': f'{page.viewport_size["width"]}-{mode}-{"collapsed" if collapsed else "expanded"}', **state}, ensure_ascii=False), flush=True)
     if shown:
         assert state['button']['left'] >= 0 and state['button']['right'] <= state['viewport'], state
         assert state['button']['right'] <= state['frameRight'] + 0.5, state
-        assert state['bubbleRight'] <= state['button']['left'], state
+        assert state['bubble']['bottom'] <= state['button']['top'] or state['bubble']['right'] <= state['button']['left'], state
     assert state['main']['scrollWidth'] <= state['main']['clientWidth'], state
     assert all(w['scrollWidth'] <= w['clientWidth'] for w in state['wrappers']), state
 

@@ -26,7 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ClickerUpgradeConcurrencyTest {
 
     private static final int THREAD_COUNT = 10;
-    private static final long INITIAL_SCORE = 10_000L;
+    // 시드 레벨표(V27)의 2레벨 비용 60,000보다 넉넉해야 최소 한 번은 오른다
+    private static final long INITIAL_SCORE = 1_000_000L;
 
     @Autowired
     private ClickerUpgradeService clickerUpgradeService;

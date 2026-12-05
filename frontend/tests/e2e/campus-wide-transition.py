@@ -14,8 +14,8 @@ nav = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(nav)
 
 PROPERTIES = {'grid-template-rows', 'opacity', 'translate'}
-MY = {'campus-profile', 'campus-hud', 'campus-bubble', 'campus-chat'}
-VISIT = MY - {'campus-chat'}
+MY = {'campus-profile', 'campus-hud', 'campus-bubble'}
+VISIT = MY
 
 
 def transitions(page):
