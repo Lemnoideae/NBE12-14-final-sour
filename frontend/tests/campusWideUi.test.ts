@@ -58,7 +58,8 @@ test('접힘 래퍼의 전환은 버튼 조작에서만 활성화된다', () => 
   const view = mount();
   const check = (expected: boolean) => {
     const wrappers = [...document.querySelectorAll('.campus-collapse')];
-    assert.ok(wrappers.length >= 4);
+    assert.equal(wrappers.length, 3);
+    assertAbsent(document.getElementById('campus-chat')?.closest('.campus-collapse') ?? null);
     for (const wrapper of wrappers) {
       const ancestor = wrapper.closest('[data-campus-animate="true"]');
       if (expected) assert.ok(ancestor); else assertAbsent(ancestor);
@@ -101,17 +102,23 @@ test('접기·복원은 포커스와 접근성 상태를 바꾸고 캠퍼스 점
   const before = game.state.schoolScore;
   const expand = screen.getByRole('button', { name: '넓게 보기' });
   assert.equal(expand.getAttribute('aria-expanded'), 'true');
+  assert.ok(!expand.getAttribute('aria-controls')?.includes('campus-chat'));
   fireEvent.click(expand);
   assert.equal(game.state.schoolScore, before);
   const restore = screen.getByRole('button', { name: '원래대로' });
   assertSameNode(document.activeElement, restore);
   assert.equal(restore.getAttribute('aria-expanded'), 'false');
-  for (const id of ['campus-profile', 'campus-hud', 'campus-bubble', 'campus-chat']) {
+  for (const id of ['campus-profile', 'campus-hud', 'campus-bubble']) {
     const area = document.getElementById(id);
     assert.ok(area, id);
     assert.equal(area.dataset.hidden, 'true');
     assert.ok(area.firstElementChild?.hasAttribute('inert'));
   }
+  const chat = document.getElementById('campus-chat');
+  assert.ok(chat);
+  assert.equal(chat.dataset.hidden, undefined);
+  assertAbsent(chat.closest('[inert]'));
+  assertAbsent(chat.querySelector('[inert]'));
   assert.ok(screen.getByRole('button', { name: /^상세 스탯 열기/ }));
   assert.ok(screen.getByRole('navigation', { name: '주요 메뉴' }));
   fireEvent.click(restore);

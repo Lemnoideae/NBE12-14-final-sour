@@ -26,6 +26,7 @@ interface CampusStageProps {
   bubble: React.ReactNode;
   bubbleHidden?: boolean;
   frameAction?: React.ReactNode;
+  rightGauge?: React.ReactNode;
   bubbleActionSlot?: boolean;
   /** Blinking dot in the ticker: green for my campus, blue while spectating. */
   bubbleDot?: string;
@@ -50,6 +51,7 @@ export function CampusStage({
   bubble,
   bubbleHidden = false,
   frameAction,
+  rightGauge,
   bubbleActionSlot = false,
   bubbleDot = '#22c55e',
   fill = false,
@@ -105,6 +107,7 @@ export function CampusStage({
         </div>
 
         {frameAction}
+        {rightGauge}
         {children}
       </div>
     </div>

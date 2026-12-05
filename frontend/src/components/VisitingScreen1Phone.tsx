@@ -28,6 +28,8 @@ import { CLICK_KEYS, INITIAL_KEY_GATE, keyPressDown, keyPressUp } from '../utils
 import { useCampusGrowthRoom } from '../hooks/useCampusGrowthRoom';
 import { CompactCampusHud } from './CompactCampusHud';
 import { useTouchGate } from '../hooks/useTouchGate';
+import { useClickRateGauge } from '../hooks/useClickRateGauge';
+import { ClickRateGauge } from './ClickRateGauge';
 
 const noOwnClicks = () => 0;
 
@@ -99,6 +101,7 @@ export function VisitCampusScreen({
   const top = visit.extras?.topDepartments.find((row) => row.rank === 1) ?? visit.extras?.topDepartments[0];
   const visitSign = top ? { name: top.name, score: top.totalScore } : null;
   const reducedMotion = useReducedMotion();
+  const clickGauge = useClickRateGauge();
   const ambience = useCampusTimePhase();
   const { school, isMyUniversity } = visit;
   const serviceVisit = API_MODE === 'api';
@@ -129,6 +132,7 @@ export function VisitCampusScreen({
     if (!attacks || !school || attackBlocked || button.disabled) return;
     const outcome = attacks.tap(school.id, actionKind);
     if (!outcome) return;
+    clickGauge.recordClick();
     if (actionKind === 'assist') soundManager.playAssistSound(outcome.isCrit);
     else soundManager.playAttackSound(outcome.isCrit);
     if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(outcome.isCrit ? 25 : 12);
@@ -241,6 +245,7 @@ export function VisitCampusScreen({
         bubbleHidden={wideApplied}
         bubbleActionSlot={wideEnabled}
         frameAction={wideExpandAction}
+        rightGauge={attackMode ? <ClickRateGauge gauge={clickGauge} /> : undefined}
         bubble={attackMode ? <span>{campusActivityMessage(visitActivity, actionKind)}</span> : <LiveClicksEmpty />}
         bubbleDot="#0284c7"
         sceneLabelPrefix={school.name}
