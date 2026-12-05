@@ -9,7 +9,6 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -23,6 +22,8 @@ public class ClickCountLimiter {
 
     private static final RedisScript<Long> INCRBY_WITH_TTL =
             RedisScript.of(new ClassPathResource("redis/incrby-with-ttl.lua"), Long.class);
+    private static final RedisScript<Long> ZINCRBY_WITH_TTL =
+            RedisScript.of(new ClassPathResource("redis/zincrby-with-ttl.lua"), Long.class);
 
     public static final int MAX_CLICKS_PER_BATCH = 20;
     private static final int MAX_CLICKS_PER_WINDOW = 900;
@@ -55,10 +56,11 @@ public class ClickCountLimiter {
     }
 
     private void recordAbuse(String abuseRankKey, Long userId) {
-        stringRedisTemplate.opsForZSet().incrementScore(abuseRankKey, String.valueOf(userId), 1);
-        Long ttl = stringRedisTemplate.getExpire(abuseRankKey);
-        if (ttl == null || ttl == -1L) {
-            stringRedisTemplate.expire(abuseRankKey, Duration.ofSeconds(ABUSE_RANK_SECONDS));
-        }
+        stringRedisTemplate.execute(
+                ZINCRBY_WITH_TTL,
+                List.of(abuseRankKey),
+                "1",
+                String.valueOf(userId),
+                String.valueOf(ABUSE_RANK_SECONDS));
     }
 }
