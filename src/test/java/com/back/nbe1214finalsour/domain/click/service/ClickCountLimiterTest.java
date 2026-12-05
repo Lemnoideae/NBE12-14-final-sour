@@ -12,6 +12,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ZSetOperations;
+
+import java.time.Duration;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -25,6 +28,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 
 /**
  * 한도는 1분에 clickCount 합계 900이다. Lua({@code incrby-with-ttl.lua})가 INCRBY한 뒤의 값을 받아
@@ -37,6 +41,9 @@ class ClickCountLimiterTest {
 
     @Mock
     private StringRedisTemplate stringRedisTemplate;
+
+    @Mock
+    private ZSetOperations<String, String> zSetOperations;
 
     @InjectMocks
     private ClickCountLimiter clickCountLimiter;
@@ -60,6 +67,38 @@ class ClickCountLimiterTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.CLICK_COUNT_EXCEEDED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {21, 1000})
+    @DisplayName("단일 배치가 20을 넘으면 순위를 기록하고 TTL이 없을 때 설정한다")
+    void rejectsOversizedBatchAndSetsMissingTtl(int count) {
+        String key = "rank:user:abuse:" + LocalDate.now(ZoneId.of("Asia/Seoul")).format(DateTimeFormatter.ofPattern("yyyyMMdd"));
+        given(stringRedisTemplate.opsForZSet()).willReturn(zSetOperations);
+        given(stringRedisTemplate.getExpire(key)).willReturn(-1L);
+
+        assertThatThrownBy(() -> clickCountLimiter.check(USER_ID, count))
+                .isInstanceOf(BusinessException.class).extracting("errorCode")
+                .isEqualTo(ErrorCode.CLICK_COUNT_EXCEEDED);
+        verify(zSetOperations).incrementScore(key, "1", 1);
+        verify(stringRedisTemplate).expire(key, Duration.ofSeconds(259200));
+        verify(stringRedisTemplate, never()).execute(any(), anyList(), any(), any(), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {21, 1000})
+    @DisplayName("단일 배치 초과 시 기존 순위 TTL을 유지한다")
+    void rejectsOversizedBatchWithoutRenewingTtl(int count) {
+        String key = "rank:user:abuse:" + LocalDate.now(ZoneId.of("Asia/Seoul")).format(DateTimeFormatter.ofPattern("yyyyMMdd"));
+        given(stringRedisTemplate.opsForZSet()).willReturn(zSetOperations);
+        given(stringRedisTemplate.getExpire(key)).willReturn(300L);
+
+        assertThatThrownBy(() -> clickCountLimiter.check(USER_ID, count))
+                .isInstanceOf(BusinessException.class).extracting("errorCode")
+                .isEqualTo(ErrorCode.CLICK_COUNT_EXCEEDED);
+        verify(zSetOperations).incrementScore(key, "1", 1);
+        verify(stringRedisTemplate, never()).expire(any(), any(Duration.class));
+        verify(stringRedisTemplate, never()).execute(any(), anyList(), any(), any(), any(), any(), any());
     }
 
     @Test

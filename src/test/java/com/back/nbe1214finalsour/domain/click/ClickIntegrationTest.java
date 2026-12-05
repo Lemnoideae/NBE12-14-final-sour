@@ -108,6 +108,9 @@ class ClickIntegrationTest {
 
     @AfterEach
     void tearDown() {
+        redis.delete(RedisKey.ABUSE_VERIFY_USER.of(user.getId()));
+        redis.opsForZSet().remove(RedisKey.RANK_USER_ABUSE.of(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"))
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd"))), String.valueOf(user.getId()));
         // 공유 키는 이 테스트가 넣은 member만, 전용 키는 통째로 지운다
         redis.opsForZSet().remove(RedisKey.RANK_UNIV.of(), String.valueOf(universityId));
         redis.opsForSet().remove(RedisKey.DIRTY_UNIV.of(), String.valueOf(universityId));
@@ -531,17 +534,27 @@ class ClickIntegrationTest {
     }
 
     @Test
-    @DisplayName("clickCount가 1~20을 벗어나거나 submissionId가 비면 400 COMMON_INVALID_INPUT")
+    @DisplayName("clickCount가 1~1000을 벗어나거나 submissionId가 비면 400 COMMON_INVALID_INPUT")
     void rejectsInvalidRequest() throws Exception {
         click("sub-1", 0)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"));
-        click("sub-2", 21)
+        click("sub-2", 1001)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"));
         click("  ", 3)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"));
+    }
+
+    @Test
+    @DisplayName("단일 요청 20회 초과는 429이며 점수를 반영하지 않는다")
+    void oversizedBatchDoesNotApplyScore() throws Exception {
+        click("oversized", 21).andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("CLICK_COUNT_EXCEEDED"));
+        assertThat(redis.opsForZSet().score(RedisKey.RANK_UNIV.of(), String.valueOf(universityId))).isNull();
+        assertThat(redis.opsForZSet().score(RedisKey.RANK_USER.of(universityId), String.valueOf(user.getId()))).isNull();
+        assertThat(redis.hasKey(RedisKey.RATELIMIT_CLICK.of(user.getId()))).isFalse();
     }
 
     // --- 도서관 이스터에그 ---

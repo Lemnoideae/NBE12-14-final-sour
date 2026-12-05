@@ -9,6 +9,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -23,6 +24,7 @@ public class ClickCountLimiter {
     private static final RedisScript<Long> INCRBY_WITH_TTL =
             RedisScript.of(new ClassPathResource("redis/incrby-with-ttl.lua"), Long.class);
 
+    public static final int MAX_CLICKS_PER_BATCH = 20;
     private static final int MAX_CLICKS_PER_WINDOW = 900;
     private static final int WINDOW_SECONDS = 60;
     private static final int ABUSE_RANK_SECONDS = 60 * 60 * 72;
@@ -30,10 +32,15 @@ public class ClickCountLimiter {
 
     public void check(Long userId, int clickCount) {
         String today = LocalDateTime.now(ZoneId.of("Asia/Seoul")).format(DAY);
+        String abuseRankKey = RedisKey.RANK_USER_ABUSE.of(today);
+        if (clickCount > MAX_CLICKS_PER_BATCH) {
+            recordAbuse(abuseRankKey, userId);
+            throw new BusinessException(ErrorCode.CLICK_COUNT_EXCEEDED);
+        }
         Long count = stringRedisTemplate.execute(
                 INCRBY_WITH_TTL,
                 List.of(RedisKey.RATELIMIT_CLICK.of(userId),
-                        RedisKey.RANK_USER_ABUSE.of(today)),
+                        abuseRankKey),
                 String.valueOf(WINDOW_SECONDS),
                 String.valueOf(clickCount),
                 String.valueOf(MAX_CLICKS_PER_WINDOW),
@@ -44,6 +51,14 @@ public class ClickCountLimiter {
 
         if (count != null && count > MAX_CLICKS_PER_WINDOW) {
             throw new BusinessException(ErrorCode.CLICK_COUNT_EXCEEDED);
+        }
+    }
+
+    private void recordAbuse(String abuseRankKey, Long userId) {
+        stringRedisTemplate.opsForZSet().incrementScore(abuseRankKey, String.valueOf(userId), 1);
+        Long ttl = stringRedisTemplate.getExpire(abuseRankKey);
+        if (ttl == null || ttl == -1L) {
+            stringRedisTemplate.expire(abuseRankKey, Duration.ofSeconds(ABUSE_RANK_SECONDS));
         }
     }
 }
