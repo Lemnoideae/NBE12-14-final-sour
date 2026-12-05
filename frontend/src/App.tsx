@@ -80,7 +80,7 @@ import { MockLoadGate } from './components/MockLoadGate';
 import { AllianceProvider, useAlliance } from './hooks/useMockAlliance';
 import { BattleProvider, useBattle } from './hooks/useMockBattle';
 import { CampusAmbienceProvider, useAmbienceControl } from './hooks/useCampusTimePhase';
-import { SoundSettingsProvider } from './hooks/useSoundSettings';
+import { BgmPlaybackGate, SoundSettingsProvider } from './hooks/useSoundSettings';
 import type { AmbienceOverride } from './data/campusAmbience';
 import { soundManager } from './utils/sound';
 import { MOCK_TOOLS } from './utils/mockTools';
@@ -1184,22 +1184,18 @@ function AppContent() {
   );
 }
 
-function CampusGame() {
-  return (
-    <CampusAmbienceProvider>
-      <SoundSettingsProvider>
-        <AllianceProvider>
-          <BattleProvider>
-            <AppContent />
-          </BattleProvider>
-        </AllianceProvider>
-      </SoundSettingsProvider>
-    </CampusAmbienceProvider>
-  );
+function CampusGame({ standalone = true }: { standalone?: boolean }) {
+  const campus = <>
+    <BgmPlaybackGate />
+    <AllianceProvider><BattleProvider><AppContent /></BattleProvider></AllianceProvider>
+  </>;
+  return standalone ? <CampusAmbienceProvider><SoundSettingsProvider>{campus}</SoundSettingsProvider></CampusAmbienceProvider> : campus;
 }
 
 function ApiApp() {
-  return <ApiEntry><MockGameProvider><CampusGame /></MockGameProvider></ApiEntry>;
+  return <CampusAmbienceProvider><SoundSettingsProvider initialPlaybackEnabled={false}>
+    <ApiEntry><MockGameProvider><CampusGame standalone={false} /></MockGameProvider></ApiEntry>
+  </SoundSettingsProvider></CampusAmbienceProvider>;
 }
 
 export default function App() {

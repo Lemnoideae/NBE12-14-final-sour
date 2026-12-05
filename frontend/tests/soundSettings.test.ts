@@ -5,7 +5,7 @@ import { JSDOM } from 'jsdom';
 import type { AudioSettings } from '../src/utils/audioSettings';
 import { DEFAULT_AUDIO_SETTINGS } from '../src/utils/audioSettings';
 import { CampusAmbienceProvider, useAmbienceControl } from '../src/hooks/useCampusTimePhase';
-import { SoundSettingsProvider, useSoundSettings } from '../src/hooks/useSoundSettings';
+import { BgmPlaybackGate, SoundSettingsProvider, useSoundSettings } from '../src/hooks/useSoundSettings';
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost', pretendToBeVisual: true });
 for (const [key, value] of Object.entries({ window: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true })) {
@@ -27,6 +27,9 @@ function fixture(initial: AudioSettings = DEFAULT_AUDIO_SETTINGS) {
   const gains: [string, number][] = [];
   const targets: (string | null)[] = [];
   const prefetched: string[] = [];
+  const predecoded: string[] = [];
+  const warmed: string[] = [];
+  let pruned = 0;
   let unlocks = 0;
   let suspends = 0;
   let resumes = 0;
@@ -36,13 +39,15 @@ function fixture(initial: AudioSettings = DEFAULT_AUDIO_SETTINGS) {
     setBusGain: (name: 'bgm' | 'sfx', value: number) => { gains.push([name, value]); },
     unlock: async () => { unlocks++; },
   };
-  const player = { setTarget: async (phase: string | null) => { targets.push(phase); }, prefetch: async (phase: string) => { prefetched.push(phase); } };
+  const player = { setTarget: async (phase: string | null) => { targets.push(phase); }, prefetch: async (phase: string) => { prefetched.push(phase); },
+    predecode: async (phase: string) => { predecoded.push(phase); }, warmCache: async (phase: string) => { warmed.push(phase); },
+    pruneCache: async () => { pruned++; } };
   const store = { load: () => initial, save: (value: AudioSettings) => { saved.push(value); } };
   const sfx = { enabled: false };
   const sound = React.createElement(SoundSettingsProvider, { engine, player, store, sfx, children: React.createElement(Probe) });
   const tree = React.createElement(CampusAmbienceProvider, { children: sound });
-  return { tree, engine, player, store, sfx, saved, gains, targets, prefetched,
-    get unlocks() { return unlocks; }, get suspends() { return suspends; }, get resumes() { return resumes; } };
+  return { tree, engine, player, store, sfx, saved, gains, targets, prefetched, predecoded, warmed,
+    get pruned() { return pruned; }, get unlocks() { return unlocks; }, get suspends() { return suspends; }, get resumes() { return resumes; } };
 }
 function hide(hidden: boolean) {
   Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
@@ -163,6 +168,58 @@ test('unmount after gesture stops the player and removes visibility handling', a
   await act(async () => { hide(true); await wait(320); fireEvent.pointerDown(window); });
   assert.equal(f.suspends, 0);
   assert.equal(f.unlocks, 1);
+});
+
+test('login prepares silently; gate starts without a second gesture and logout stops', async (t) => {
+  t.mock.method(Date, 'now', () => kst(12));
+  const f = fixture();
+  const tree = (campus: boolean) => React.createElement(CampusAmbienceProvider, null,
+    React.createElement(SoundSettingsProvider, { engine: f.engine, player: f.player, store: f.store, sfx: f.sfx,
+      initialPlaybackEnabled: false, children: campus ? React.createElement(BgmPlaybackGate) : null }));
+  const view = render(tree(false));
+  assert.equal(f.targets.at(-1), null);
+  assert.deepEqual(f.prefetched, ['day']);
+  assert.equal(f.pruned, 1);
+  await act(async () => { await wait(25); });
+  assert.deepEqual(new Set(f.warmed), new Set(['dawn', 'dusk', 'night']));
+  await act(async () => { fireEvent.pointerDown(window); });
+  assert.equal(f.unlocks, 1);
+  assert.ok(f.predecoded.includes('day'));
+  assert.equal(f.targets.at(-1), null);
+  view.rerender(tree(true));
+  assert.equal(f.targets.at(-1), 'day');
+  view.rerender(tree(false));
+  assert.equal(f.targets.at(-1), null);
+  view.rerender(tree(true));
+  assert.equal(f.targets.at(-1), 'day');
+});
+
+test('session restoration waits for gesture and muted login performs no preparation', async (t) => {
+  t.mock.method(Date, 'now', () => kst(12));
+  const f = fixture({ ...DEFAULT_AUDIO_SETTINGS, bgm: { volume: 0, muted: false } });
+  render(React.createElement(CampusAmbienceProvider, null, React.createElement(SoundSettingsProvider, {
+    engine: f.engine, player: f.player, store: f.store, sfx: f.sfx, initialPlaybackEnabled: false,
+    children: React.createElement(React.Fragment, null, React.createElement(Probe), React.createElement(BgmPlaybackGate)),
+  })));
+  await act(async () => { await wait(20); fireEvent.keyDown(window, { key: 'a' }); });
+  assert.deepEqual(f.prefetched, []);
+  assert.deepEqual(f.predecoded, []);
+  assert.deepEqual(f.warmed, []);
+  assert.equal(f.targets.at(-1), null);
+  await act(async () => { settingsView!.setVolume('bgm', 0.5); });
+  assert.equal(f.targets.at(-1), 'day');
+});
+
+test('gate without gesture stays silent until first gesture', async (t) => {
+  t.mock.method(Date, 'now', () => kst(12));
+  const f = fixture();
+  render(React.createElement(CampusAmbienceProvider, null, React.createElement(SoundSettingsProvider, {
+    engine: f.engine, player: f.player, store: f.store, sfx: f.sfx, initialPlaybackEnabled: false,
+    children: React.createElement(BgmPlaybackGate),
+  })));
+  assert.equal(f.targets.at(-1), null);
+  await act(async () => { fireEvent.pointerDown(window); });
+  assert.equal(f.targets.at(-1), 'day');
 });
 
 test('StrictMode reattaches listeners and playback remains active after gesture', async () => {

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BGM_TRACKS } from '../src/data/bgmTracks';
 import { BgmPlayer, BGM_CROSSFADE_S, BGM_FADE_IN_S, BGM_FADE_OUT_S } from '../src/utils/bgmPlayer';
+import { BGM_CACHE_NAME, createBgmCache, type BgmCache } from '../src/utils/bgmCache';
 
 class Param {
   value = 1;
@@ -110,6 +111,7 @@ test('last request wins even if the previous fetch resolves later', async () => 
   const player = new BgmPlayer({ engine, fetch });
   const a = player.setTarget('day');
   const b = player.setTarget('night');
+  await new Promise((resolve) => setImmediate(resolve));
   const response = { ok: true, arrayBuffer: async () => new ArrayBuffer(8) };
   pending.get(BGM_TRACKS.night.url)!(response);
   await b;
@@ -154,6 +156,8 @@ test('interrupted fades cancel automation before new curves; null fades and stop
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(ctx.decoded.length, 2, 'third buffer waits for the oldest fade to end');
   assert.equal(ctx.sources.length, 2);
+  const decoded = (player as unknown as { decoded: Map<string, unknown> }).decoded;
+  assert.ok(new Set([...decoded.values(), ...ctx.sources.map((source) => source.buffer)]).size <= 2);
   ctx.sources[0].onended?.();
   await next;
   const methods = ctx.gains[1].gain.calls.map((call) => call.method);
@@ -194,7 +198,7 @@ test('failed fetches and decodes warn once, preserve playing track and retry', a
   }
 });
 
-test('prefetch shares bytes, decode receives copies, and replay survives detached inputs', async () => {
+test('prefetch shares bytes and replay reuses its decoded buffer', async () => {
   const { player, ctx, calls, originals } = setup();
   await player.prefetch('day');
   assert.equal(ctx.decoded.length, 0);
@@ -205,8 +209,7 @@ test('prefetch shares bytes, decode receives copies, and replay survives detache
   ctx.sources[0].onended?.();
   await player.setTarget('day');
   assert.equal(calls.length, 1);
-  assert.equal(ctx.decoded.length, 2);
-  assert.notEqual(ctx.decoded[0], ctx.decoded[1]);
+  assert.equal(ctx.decoded.length, 1);
 });
 
 test('prefetch shares in-flight fetch and LRU evicts the least recently used bytes', async () => {
@@ -239,6 +242,123 @@ test('setTarget resolves even if context creation or warning delivery throws', a
   });
   await assert.doesNotReject(player.setTarget('day'));
   assert.equal(player.target, null);
+});
+
+test('persistent cache hit, miss and background warm preserve the RAM LRU', async () => {
+  const { ctx, engine, calls, fetch } = setup();
+  const entries = new Map<string, ArrayBuffer>();
+  const cache: BgmCache = {
+    match: async (url) => entries.get(url)?.slice(0) ?? null,
+    put: async (url, response) => { entries.set(url, await response.arrayBuffer()); },
+    prune: async () => {},
+  };
+  entries.set(BGM_TRACKS.day.url, new ArrayBuffer(8));
+  const player = new BgmPlayer({ engine, fetch, cache });
+  await player.prefetch('day');
+  assert.equal(calls.length, 0);
+  await player.prefetch('night');
+  assert.ok(entries.has(BGM_TRACKS.night.url));
+  await player.warmCache('dusk');
+  assert.ok(entries.has(BGM_TRACKS.dusk.url));
+  entries.delete(BGM_TRACKS.day.url);
+  await player.setTarget('day');
+  assert.equal(calls.filter((url) => url === BGM_TRACKS.day.url).length, 0, 'warm did not evict day from RAM');
+  assert.equal(ctx.decoded.length, 1);
+});
+
+test('Cache Storage prunes only stale normalized URLs and degrades safely', async () => {
+  const requests = [new Request('http://localhost/assets/day.mp3'), new Request('http://localhost/old.mp3')];
+  const deleted: string[] = [];
+  const storage = { open: async (name: string) => {
+    assert.equal(name, BGM_CACHE_NAME);
+    return { keys: async () => requests, delete: async (request: Request) => { deleted.push(request.url); return true; },
+      match: async () => undefined, put: async () => { throw new DOMException('full', 'QuotaExceededError'); } };
+  } } as unknown as CacheStorage;
+  const warnings: unknown[][] = [];
+  const cache = createBgmCache(storage, (...args) => warnings.push(args));
+  await cache.prune(new Set(['/assets/day.mp3']));
+  assert.deepEqual(deleted, ['http://localhost/old.mp3']);
+  await cache.put('/a', new Response('x'));
+  await cache.put('/a', new Response('x'));
+  assert.equal(warnings.length, 1);
+  const unavailable = createBgmCache(null);
+  assert.equal(await unavailable.match('/a'), null);
+  await unavailable.put('/a', new Response('x'));
+  await unavailable.prune(new Set());
+});
+
+test('cache security and response read errors do not escape', async () => {
+  const warnings: unknown[][] = [];
+  const denied = createBgmCache({ open: async () => { throw new DOMException('denied', 'SecurityError'); } } as unknown as CacheStorage,
+    (...args) => warnings.push(args));
+  assert.equal(await denied.match('/x'), null);
+  await denied.prune(new Set());
+  assert.equal(warnings.length, 1);
+  const unreadable = createBgmCache({ open: async () => ({ match: async () => ({ arrayBuffer: async () => { throw Error('read'); } }) }) } as unknown as CacheStorage,
+    (...args) => warnings.push(args));
+  assert.equal(await unreadable.match('/x'), null);
+  assert.equal(warnings.length, 2);
+});
+
+test('predecode tolerates missing and throwing audio contexts without fetching', async () => {
+  let requests = 0;
+  for (const context of [() => null, () => { throw Error('unavailable'); }]) {
+    const player = new BgmPlayer({ engine: { context, bus: () => null }, warn: () => {},
+      fetch: async () => { requests++; return { ok: true, arrayBuffer: async () => new ArrayBuffer(0) }; } });
+    await player.predecode('day');
+  }
+  assert.equal(requests, 0);
+});
+
+test('changing audio context discards decoded buffers', async () => {
+  const { ctx, bus, fetch } = setup();
+  const next = new Context();
+  let active = ctx;
+  const player = new BgmPlayer({ engine: { context: () => asAudioContext(active), bus: () => asAudioNode(bus) }, fetch });
+  await player.predecode('day');
+  active = next;
+  await player.predecode('day');
+  assert.equal(ctx.decoded.length, 1);
+  assert.equal(next.decoded.length, 1);
+});
+
+test('pruneCache forwards all current tracks', async () => {
+  const { engine, fetch } = setup();
+  let valid = new Set<string>();
+  const cache: BgmCache = { match: async () => null, put: async () => {}, prune: async (urls) => { valid = new Set(urls); } };
+  await new BgmPlayer({ engine, fetch, cache }).pruneCache();
+  assert.deepEqual(valid, new Set(Object.values(BGM_TRACKS).map((track) => track.url)));
+});
+
+test('predecode is silent and shares concurrent work with setTarget', async () => {
+  const { player, ctx, calls } = setup();
+  const prepare = player.predecode('day');
+  const play = player.setTarget('day');
+  await Promise.all([prepare, play]);
+  assert.equal(calls.length, 1);
+  assert.equal(ctx.decoded.length, 1);
+  assert.equal(ctx.sources.length, 1);
+  assert.equal(ctx.sources[0].buffer != null, true);
+});
+
+test('eviction redecodes with a fresh byte copy and at most two unique buffers', async () => {
+  const { player, ctx, calls, originals } = setup();
+  const decode = ctx.decodeAudioData.bind(ctx);
+  ctx.decodeAudioData = async (bytes) => decode(structuredClone(bytes, { transfer: [bytes] }));
+  await player.predecode('day');
+  assert.equal(ctx.sources.length, 0);
+  await player.predecode('night');
+  await player.prefetch('day'); // Keep day in the byte LRU while its decoded buffer is evicted.
+  await player.predecode('dusk');
+  await player.setTarget('day');
+  assert.equal(ctx.decoded.length, 4);
+  assert.notEqual(ctx.decoded[0], ctx.decoded[3]);
+  assert.notEqual(ctx.decoded[3], originals[0]);
+  assert.equal(originals[0].byteLength, 8, 'decode did not detach the cached original');
+  assert.equal(calls.filter((url) => url === BGM_TRACKS.day.url).length, 1);
+  const decoded = (player as unknown as { decoded: Map<string, unknown> }).decoded;
+  const retained = new Set([...decoded.values(), ...ctx.sources.map((source) => source.buffer)]);
+  assert.ok(retained.size <= 2);
 });
 
 test('missing context or bus leaves target unchanged and does not fetch', async () => {
