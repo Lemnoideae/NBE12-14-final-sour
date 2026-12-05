@@ -47,12 +47,13 @@ def measure(page, state):
       const button = frame.querySelector('button[aria-label="넓게 보기"],button[aria-label="원래대로"]');
       const nav = frame.querySelector('[data-testid=visit-nav-buttons]');
       const navButtons = nav ? [...nav.querySelectorAll('button')] : [];
+      const gauge = frame.querySelector('[data-testid=campus-cps-body]');
       const bubble = document.querySelector('#campus-bubble .rpg-speech-bubble');
       const hud = document.querySelector('.campus-compact-hud');
       const labels = [...frame.querySelectorAll('.game-campus-label')];
       const rect = e => { if (!e) return null; let r=e.getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width,height:r.height,left:r.left,right:r.right,top:r.top,bottom:r.bottom}; };
       const overlap = (a,b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-      const f=rect(frame), b=rect(board), a=rect(button), n=rect(nav), q=rect(bubble), h=rect(hud);
+      const f=rect(frame), b=rect(board), a=rect(button), n=rect(nav), g=rect(gauge), q=rect(bubble), h=rect(hud);
       const score=hud?.querySelector('.game-campus-score'), rank=hud?.querySelector('.campus-compact-rank');
       const sr=rect(score), rr=rank && getComputedStyle(rank).display !== 'none' ? rect(rank) : null;
       const name=hud?.querySelector('[title]');
@@ -64,8 +65,14 @@ def measure(page, state):
           if (overlap(rect(controls[i]),rect(other))) collisions.push([controls[i].getAttribute('aria-label'), other.getAttribute('aria-label') || other.className]);
         }
       }
-      return {state, frame:f, board:b, button:a, nav:n, navButtons:navButtons.map(rect), labels:labels.map(rect), collisions,
+      if (g) {
+        for (const other of [...controls, ...labels]) {
+          if (overlap(g, rect(other))) collisions.push(['campus-cps-body', other.getAttribute('aria-label') || other.className]);
+        }
+      }
+      return {state, frame:f, board:b, button:a, nav:n, gauge:g, navButtons:navButtons.map(rect), labels:labels.map(rect), collisions,
         inside:!!a && a.left>=f.left && a.right<=f.right && a.top>=f.top && a.bottom<=f.bottom,
+        gaugeInside:!g || (g.left>=f.left && g.right<=f.right && g.top>=f.top && g.bottom<=f.bottom),
         hits:controls.map(e => ({name:e.getAttribute('aria-label'), hit:hit(e)})),
         mirrorDiff:a && Math.abs((f.right-a.right)-(b.left-f.left)), bottomDiff:a && Math.abs(a.bottom-b.bottom),
         navBottomDiff:n && Math.abs(n.bottom-b.bottom), alignDiff:a && n && Math.abs(a.right-n.right),
@@ -80,6 +87,7 @@ def measure(page, state):
 def check(data, wide):
     assert all(hit['hit'] for hit in data['hits']), data
     assert not data['collisions'], data
+    assert data['gaugeInside'], data
     if data['button']:
         assert data['inside'], data
         assert abs(data['button']['width'] - 44) <= 1 and abs(data['button']['height'] - 44) <= 1, data
@@ -114,7 +122,8 @@ with sync_playwright() as p:
             page.screenshot(path=str(OUT / f'{width}-{kind}-normal.png'))
             check(before, False)
             button = page.get_by_role('button', name='넓게 보기')
-            assert button.is_visible() == (width != 390), (width, kind, before)
+            max_height = (before['frame']['width'] - 8) * 392 / 358 + 8
+            assert button.is_visible() == (max_height - before['frame']['height'] >= 24), (width, kind, max_height, before)
             if button.is_visible():
                 button.tap()
                 expect(page.get_by_role('button', name='원래대로')).to_be_focused()

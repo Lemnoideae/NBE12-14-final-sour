@@ -194,7 +194,7 @@ function AppContent() {
     expandButton, restoreButton, onGrowthRoomChange, changeWide: changeCampusWide } = useCampusWideControls(
     !wideCampus && ((viewMode === 'gameplay' && centerTab === 'campus') || visitingCampus), visitingCampus,
   );
-  const controls = `campus-profile campus-hud campus-bubble${visitingCampus ? '' : ' campus-chat'}`;
+  const controls = 'campus-profile campus-hud campus-bubble';
   const campusExpandAction = !wideCampus && (campusWideApplied || campusHasRoom)
     ? <CampusWideButton ref={campusWideApplied ? restoreButton : expandButton} applied={campusWideApplied} controls={controls} aboveVisitNav={visitingCampus && API_MODE === 'api'} onChange={() => changeCampusWide(!campusWideApplied)} />
     : undefined;
@@ -1018,11 +1018,11 @@ function AppContent() {
                   canUpgrade={clicker.api?.canUpgrade ?? false}
                   onClick={() => { setIsStatsSheetOpen(true); soundManager.playTabSound(); }}
                 />}
-                {!wideCampus && <div id="campus-chat" className="campus-collapse" data-hidden={campusWideApplied}><div inert={campusWideApplied} className="min-h-0">
+                {!wideCampus && <div id="campus-chat">
                   {API_MODE === 'api' ? <ApiCampusChatPreview active={viewMode === 'gameplay' && centerTab === 'campus'} onClick={() => {
                     setIsChatSheetOpen(true); soundManager.playTabSound();
                   }} /> : <ChatPreviewBar onClick={() => { setIsChatSheetOpen(true); soundManager.playTabSound(); }} />}
-                </div></div>}
+                </div>}
               </>}
               nav={wideCampus ? (
                 <nav aria-label="캠퍼스 메뉴" className="game-center-nav">
