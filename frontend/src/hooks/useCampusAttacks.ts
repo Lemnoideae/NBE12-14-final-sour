@@ -171,7 +171,7 @@ export function useApiCampusAttacks(beginAction: ClickUpgradeGate['beginUpgrade'
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [pending]);
-  const needsBot = signedIn && requiresClickVerification(snapshot.error);
+  const needsBot = signedIn && (requiresClickVerification(snapshot.error) || isClickLimitError(snapshot.error));
   useEffect(() => { if (needsBot) setBotOpen(true); }, [needsBot]);
 
   const tap = useCallback((targetId: number, nextKind: CampusActionKind = 'attack') => {
@@ -203,14 +203,16 @@ export function useApiCampusAttacks(beginAction: ClickUpgradeGate['beginUpgrade'
     return { points: estimate.points, isCrit: estimate.isCrit };
   }, [client, userId, queryClient, beginAction]);
 
-  const retryLimited = useCallback(() => {
-    const label = CAMPUS_ACTION_LABEL[kind.current];
-    if (queue.current?.discardRateLimitedBatch()) setNotice(`서버가 거절한 ${label}은 제외했어요. 남은 대기 ${label}은 유지합니다.`);
-  }, []);
   const verified = useCallback(() => {
-    const resumed = queue.current?.resumeAfterVerification();
+    const currentError = queue.current?.getSnapshot().error;
     setBotOpen(false);
-    if (!resumed) setNotice(`이전 ${CAMPUS_ACTION_LABEL[kind.current]}의 처리 여부가 불명확해 재전송하지 않았어요. 새로고침해 서버 점수를 확인해 주세요.`);
+    if (isClickLimitError(currentError)) {
+      if (queue.current?.discardRateLimitedBatch()) {
+        setNotice(`서버가 거절한 ${CAMPUS_ACTION_LABEL[kind.current]}은 제외했어요. 남은 대기 ${CAMPUS_ACTION_LABEL[kind.current]}은 유지합니다.`);
+        return;
+      }
+    } else if (requiresClickVerification(currentError) && queue.current?.resumeAfterVerification()) return;
+    setNotice(`이전 ${CAMPUS_ACTION_LABEL[kind.current]}의 처리 여부가 불명확해 재전송하지 않았어요. 새로고침해 서버 점수를 확인해 주세요.`);
   }, []);
   const failure = snapshot.restoring
     ? `점수 복구 중이에요. 자동으로 다시 보냅니다. 미확정 ${snapshot.pendingClicks}회`
@@ -223,7 +225,7 @@ export function useApiCampusAttacks(beginAction: ClickUpgradeGate['beginUpgrade'
     pendingTargetId, pendingKind, pendingClicks: snapshot.pendingClicks, blocked: snapshot.error !== null || snapshot.restoring, tap,
     result: signedIn ? result : null,
     notice: failure ? `${notice ? `${notice} ` : ''}${failure}` : notice,
-    retryLimited: signedIn && snapshot.recoverable && isClickLimitError(snapshot.error) ? retryLimited : null,
+    retryLimited: null,
     botCheck: needsBot ? { open: botOpen, onOpen: () => setBotOpen(true), onClose: () => setBotOpen(false), onVerified: verified } : null,
   };
 }

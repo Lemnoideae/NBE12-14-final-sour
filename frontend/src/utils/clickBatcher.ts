@@ -1,4 +1,4 @@
-import { CLICK_BATCH_WINDOW_MS, MAX_CLICK_BATCH_SIZE, type ClickCoordinates, type ClickRequest, type ClickResponse } from '../api/clicks';
+import { CLICK_BATCH_WINDOW_MS, MAX_CLICK_BATCH_SIZE, MAX_CLICK_REQUEST_CAP, type ClickCoordinates, type ClickRequest, type ClickResponse } from '../api/clicks';
 import { isApiError } from '../api/errors';
 import { isClickLimitError, isScoreRestoring, requiresClickVerification } from '../api/abuse';
 import { createUuid } from './uuid';
@@ -75,7 +75,7 @@ export function createClickBatcher<TResponse = ClickResponse>(options: ClickBatc
     return () => clearTimeout(timer);
   });
   // `power` is set for taps enqueued via enqueueTap so their points can be recomputed once the slots arrive.
-  const queue: Array<{ points: number; power: number | null; toPoints?: TapPoints }> = [];
+  const queue: Array<{ at: number; points: number; power: number | null; toPoints?: TapPoints }> = [];
   type HeldSlots = { value: DamageSlots; receivedAt: number };
   let batch: { request: ClickRequest; points: number[]; slots: HeldSlots | null; startedAt: number; retried: boolean } | null = null;
   // Slots for the next batch to be cut from the queue. A batch takes them; only its acceptance brings new ones.
@@ -113,17 +113,24 @@ export function createClickBatcher<TResponse = ClickResponse>(options: ClickBatc
 
   function arm() {
     if (disposed || sending || cancelTimer || error || (!batch && queue.length === 0)) return;
+    const delay = batch
+      ? Math.max(nextSendAt - now(), 0)
+      : Math.max(nextSendAt - now(), queue[0].at + CLICK_BATCH_WINDOW_MS - now(), 0);
     cancelTimer = schedule(() => {
       cancelTimer = null;
       void flush();
-    }, Math.max(CLICK_BATCH_WINDOW_MS, nextSendAt - now()));
+    }, delay);
   }
 
   async function flush() {
     if (disposed || sending || error) return;
     if (!batch) {
       if (!queue.length) return;
-      const points = queue.splice(0, MAX_CLICK_BATCH_SIZE).map((item) => item.points);
+      // A slow response must not merge taps from different one-second windows.
+      const windowEnd = queue[0].at + CLICK_BATCH_WINDOW_MS;
+      let count = 1;
+      while (count < queue.length && count < MAX_CLICK_REQUEST_CAP && queue[count].at < windowEnd) count++;
+      const points = queue.splice(0, count).map((item) => item.points);
       batch = { request: { submissionId: createId(), clickCount: points.length, ...options.getCoordinates?.() }, points, slots, startedAt: now(), retried: false };
       slots = null;
     }
@@ -171,6 +178,7 @@ export function createClickBatcher<TResponse = ClickResponse>(options: ClickBatc
       const retryable = isApiError(caught) && (caught.kind === 'network' || caught.kind === 'injected');
       if (retryable && !submitted.retried && now() - submitted.startedAt < 7000) {
         submitted.retried = true;
+        nextSendAt = Math.max(nextSendAt, now() + CLICK_BATCH_WINDOW_MS);
         publish();
         arm();
         return;
@@ -233,7 +241,7 @@ export function createClickBatcher<TResponse = ClickResponse>(options: ClickBatc
     },
     enqueue(points: number): boolean {
       if (disposed || error || locked || restoring) return false;
-      queue.push({ points, power: null });
+      queue.push({ at: now(), points, power: null });
       publish();
       arm();
       return true;
@@ -247,7 +255,7 @@ export function createClickBatcher<TResponse = ClickResponse>(options: ClickBatc
     enqueueTap(power: number, toPoints?: TapPoints): TapEstimate | null {
       if (disposed || error || locked || restoring) return null;
       const estimate = estimateAt(power, queue.length, toPoints);
-      queue.push({ points: estimate.points, power, toPoints });
+      queue.push({ at: now(), points: estimate.points, power, toPoints });
       publish();
       arm();
       return estimate;

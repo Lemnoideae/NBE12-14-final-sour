@@ -341,25 +341,33 @@ for (const [status, code] of [[429, 'CLICK_COUNT_EXCEEDED'], [403, 'ABUSE_VERIFI
   });
 }
 
-test('429 명시적 재개는 거절된 20회 점수만 롤백하고 남은 5회는 적립한다', async () => {
+test('429 봇 확인 후 25회 거절 배치만 롤백하고 다음 윈도우 5회를 전송한다', async () => {
+  const widget = fakeTurnstile();
+  let rejectFirst!: (value: Response) => void;
   let calls = 0;
-  const { sent } = mount(async () => ++calls === 1 ? fail(429, 'CLICK_COUNT_EXCEEDED') : ok({
+  const { sent } = mount(async () => ++calls === 1 ? new Promise((resolve) => { rejectFirst = resolve; }) : ok({
     ...RESPONSE, myContribScore: 20, university: { ...RESPONSE.university, totalScore: 110 }, department: { id: 7, totalScore: 30 },
-  }));
+  }), true, { loader: widget.loader, verify: async () => new Response(null, { status: 204 }) });
   await ready();
   for (let i = 0; i < 25; i++) click();
-  assert.equal(readGame().contribution, 60);
-  await screen.findByRole('button', { name: '거절 배치 제외' }, { timeout: 2500 });
-  fireEvent.click(screen.getByRole('button', { name: '거절 배치 제외' }));
+  await waitFor(() => assert.equal(sent.length, 1), { timeout: 2500 });
+  for (let i = 0; i < 5; i++) click();
+  assert.equal(readGame().contribution, 70);
+  await act(async () => rejectFirst(fail(429, 'CLICK_COUNT_EXCEEDED')));
+  await screen.findByRole('dialog', { name: '자동 입력 방지 확인' });
+  assertAbsent(screen.queryByRole('button', { name: '거절 배치 제외' }));
+  await waitFor(() => assert.equal(widget.widgets.length, 1));
+  await act(async () => { widget.widgets[0].callback?.('fresh-token'); });
   assert.equal(readGame().contribution, 20);
-  assert.match(screen.getByRole('alert').textContent ?? '', /거절한 20회는 적립되지 않았습니다/);
+  assert.match(screen.getByRole('alert').textContent ?? '', /거절한 25회는 적립되지 않았습니다/);
   await waitFor(() => assert.equal(sent.length, 2), { timeout: 2500 });
-  assert.equal(sent[0].clickCount, 20);
+  assert.equal(sent[0].clickCount, 25);
   assert.equal(sent[1].clickCount, 5);
   assert.notEqual(sent[1].submissionId, sent[0].submissionId);
   await waitFor(() => assert.equal(readGame().schoolScore, 110));
   assert.equal(readGame().departmentScore, 30);
-  assertAbsent(screen.queryByRole('alert'));
+  click();
+  assert.equal(readGame().contribution, 22);
 });
 
 test('403은 자동으로 확인창을 열고 204 전에는 보류하며 성공 뒤 같은 ID로 클릭을 재개한다', async () => {

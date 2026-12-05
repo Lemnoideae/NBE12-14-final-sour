@@ -149,7 +149,7 @@ export function useApiCampusClicks(): CampusClicks {
   }, [client, queryClient, userId, applyApiScores, queueGeneration, location]);
 
   useEffect(() => {
-    if (signedIn && requiresClickVerification(snapshot.error)) setBotCheckOpen(true);
+    if (signedIn && (requiresClickVerification(snapshot.error) || isClickLimitError(snapshot.error))) setBotCheckOpen(true);
   }, [signedIn, snapshot.error]);
 
   const hasPendingClicks = snapshot.pendingClicks > 0;
@@ -165,7 +165,8 @@ export function useApiCampusClicks(): CampusClicks {
   const ready = signedIn && me !== undefined && player.userId === String(me.id);
   const tap = useCallback((_isCrit: boolean): TapOutcome | null => {
     if (!ready || !me || !batcher.current) return null;
-    if (requiresClickVerification(batcher.current.getSnapshot().error)) {
+    const currentError = batcher.current.getSnapshot().error;
+    if (requiresClickVerification(currentError) || isClickLimitError(currentError)) {
       setBotCheckOpen(true);
       return null;
     }
@@ -185,26 +186,27 @@ export function useApiCampusClicks(): CampusClicks {
   }, [ready, me, applyApiTap, queryClient, libraryResult, location]);
 
   const beginUpgrade = useCallback(() => batcher.current?.acquireIdleLock() ?? null, []);
-  const retryLimited = useCallback(() => {
-    const rejected = batcher.current?.discardRateLimitedBatch();
-    if (!rejected) return;
-    applyApiTap(-rejected.score);
-    setRecoveryNotice(`서버가 거절한 ${rejected.clicks}회는 적립되지 않았습니다. 남은 대기 클릭은 유지하며 다시 클릭할 수 있습니다.`);
-  }, [applyApiTap]);
   const openBotCheck = useCallback(() => setBotCheckOpen(true), []);
   const closeBotCheck = useCallback(() => setBotCheckOpen(false), []);
   const completeBotCheck = useCallback(() => {
-    const resumed = batcher.current?.resumeAfterVerification();
+    const currentError = batcher.current?.getSnapshot().error;
     setBotCheckOpen(false);
-    if (!resumed) setRecoveryNotice('봇 확인은 완료했지만 이전 제출의 처리 여부가 불명확해 재전송하지 않았습니다. 새로고침해 서버 점수를 확인해 주세요.');
-  }, []);
-  const canRetryLimited = signedIn && snapshot.recoverable && isClickLimitError(snapshot.error);
-  const needsVerification = signedIn && requiresClickVerification(snapshot.error);
+    if (isClickLimitError(currentError)) {
+      const rejected = batcher.current?.discardRateLimitedBatch();
+      if (rejected) {
+        applyApiTap(-rejected.score);
+        setRecoveryNotice(`서버가 거절한 ${rejected.clicks}회는 적립되지 않았습니다. 남은 대기 클릭은 유지하며 다시 클릭할 수 있습니다.`);
+        return;
+      }
+    } else if (requiresClickVerification(currentError) && batcher.current?.resumeAfterVerification()) return;
+    setRecoveryNotice('봇 확인은 완료했지만 이전 제출의 처리 여부가 불명확해 재전송하지 않았습니다. 새로고침해 서버 점수를 확인해 주세요.');
+  }, [applyApiTap]);
+  const needsVerification = signedIn && (requiresClickVerification(snapshot.error) || isClickLimitError(snapshot.error));
   const getNotice = (): string | null => {
     if (snapshot.restoring) return `점수 복구 중이에요. 자동으로 다시 보냅니다. 미확정 ${snapshot.pendingClicks}회`;
     if (snapshot.error) {
       let guidance = '중복 적립 방지를 위해 추가 클릭과 재전송을 중단했습니다.';
-      if (canRetryLimited) guidance = '잠시 기다린 뒤 아래 버튼을 누르면 거절된 배치의 점수를 되돌리고 남은 대기 클릭을 재개합니다.';
+      if (isClickLimitError(snapshot.error) && snapshot.recoverable) guidance = '자동 입력 방지 확인을 마치면 거절된 배치의 점수를 되돌리고 남은 대기 클릭을 재개합니다.';
       else if (needsVerification && snapshot.recoverable) guidance = '자동 입력 방지 확인을 마치면 같은 배치로 다시 전송합니다.';
       const prefix = recoveryNotice ? `${recoveryNotice} ` : '';
       return `${prefix}${errorMessage(snapshot.error)} 미확정 ${snapshot.pendingClicks}회 전송을 보류했습니다. ${guidance} 새로고침하면 미확정 클릭은 사라지며 서버에 반영된 점수만 남습니다.`;
@@ -221,7 +223,7 @@ export function useApiCampusClicks(): CampusClicks {
     library: userId === undefined ? null : { location: locationSnapshot, enabled: locationSnapshot.enabled, setEnabled: location.setEnabled, setActive: location.setActive, lastResult: libraryResult, proximity, display },
     upgradeBlocked: snapshot.pendingClicks > 0 || snapshot.locked,
     beginUpgrade,
-    retryLimited: canRetryLimited ? retryLimited : null,
+    retryLimited: null,
     botCheck: needsVerification ? { open: botCheckOpen, onOpen: openBotCheck, onClose: closeBotCheck, onVerified: completeBotCheck } : null,
   };
 }
