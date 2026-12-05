@@ -21,8 +21,12 @@ test('실시간과 이력을 ID로 병합해 오름차순 표시하고 입력 �
 
 test('다른 학교·잘못된 프레임은 거절하고 raw 오류 내용을 노출하지 않는다', () => {
   assert.deepEqual(parseChatMessage(JSON.stringify(message(1)), universityRoom(1)), message(1));
+  // 이미지 필드는 없거나(이전 서버) null이거나 문자열이다
+  const pictured = message(1, { profileImageUrl: 'https://cdn.example/me.png', universityLogoUrl: null });
+  assert.deepEqual(parseChatMessage(JSON.stringify(pictured), universityRoom(1)), pictured);
   for (const body of ['broken', JSON.stringify(message(1, { roomId: 'UNIV#2' })), JSON.stringify({ content: '<script>' }),
     JSON.stringify(message(1, { createdAt: 'bad' })),
+    JSON.stringify({ ...message(1), profileImageUrl: 3 }), JSON.stringify({ ...message(1), universityLogoUrl: {} }),
     ...['1', 0, -1, 1.5, 2 ** 53].map((messageId) => JSON.stringify({ ...message(1), messageId }))]) {
     assert.throws(() => parseChatMessage(body, universityRoom(1)), /서버 응답을 읽지/);
   }

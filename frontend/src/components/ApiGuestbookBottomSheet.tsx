@@ -4,6 +4,7 @@ import { useAuthSession } from '../api/ApiProvider';
 import { errorMessage, isApiError } from '../api/errors';
 import { mergeGuestbookPages, useCreateGuestbook, useGuestbookPages, useSetGuestbookLike, validateGuestbookContent, type GuestbookItem, type GuestbookLike } from '../api/guestbooks';
 import { useMyInfo, type MyInfo } from '../api/users';
+import { ImageFallback } from './SharedImage';
 import { StudentProfileDialog } from './StudentProfileDialog';
 
 interface Props {
@@ -115,11 +116,17 @@ function GuestbookContents({ universityId, title, member, onClose, onGoToMap, on
       {list.isSuccess && items.length === 0 && <p>아직 남겨진 방명록이 없습니다.</p>}
       <ol className="flex flex-col gap-3" aria-label="방명록 목록">
         {items.map((item) => <li key={item.id} data-testid="api-guestbook-entry" className="bg-[#fffdf5] border-2 border-[#261608] shadow-[2px_2px_0_#261608] p-2 min-w-0">
-          <p className="break-words">{item.author.userId !== null
+          <div className="flex items-center gap-1.5 min-w-0">
+          <span aria-hidden="true" data-testid="guestbook-school-logo"
+            className="grid size-7 shrink-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center overflow-hidden border-2 border-[#261608] bg-[#0284c7] text-[11px] font-bold text-white">
+            <ImageFallback url={item.author.universityLogoUrl ?? undefined} name={item.author.universityName} className="size-full" />
+          </span>
+          <p className="break-words min-w-0">{item.author.userId !== null
             ? <button type="button" aria-label={`${item.author.nickname} 학생 정보 보기`}
                 className="font-bold underline decoration-dotted underline-offset-2 min-h-6 min-w-6 cursor-pointer"
                 onClick={(event) => setSelected({ userId: item.author.userId!, trigger: event.currentTarget })}>{item.author.nickname}</button>
             : <strong>{item.author.nickname}</strong>} <span className="text-[#8b5327]">({item.author.universityName})</span></p>
+          </div>
           <p data-testid="guestbook-content" className="whitespace-pre-wrap break-words py-2 select-text">{item.content}</p>
           <div className="flex justify-between gap-2 items-center text-[10px]">
             <time dateTime={item.createdAt}>{dateFormat.format(new Date(item.createdAt))}</time>
