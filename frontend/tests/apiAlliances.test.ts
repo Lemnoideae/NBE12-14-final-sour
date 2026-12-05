@@ -903,7 +903,7 @@ test('배포 플래그가 꺼져 있으면 초대 탭을 노출하거나 조회�
   const f = mount();
   await screen.findByRole('form', { name: '연합 만들기' });
   assert.deepEqual(screen.getAllByRole('tab').map((tab) => tab.textContent), ['우리 연합', '가입 신청', '대결', '연합 찾기']);
-  assertAbsent(screen.queryByRole('tab', { name: '연합 초대' }));
+  assertAbsent(screen.queryByRole('tab', { name: '초대' }));
   assertAbsent(screen.queryByRole('heading', { name: '연합 초대' }));
   assert.deepEqual(f.calls.filter(({ route }) => route.includes('/invitations')), []);
 });
@@ -924,10 +924,19 @@ test('초대 내역을 구분하고, 받은 초대를 확인한 뒤 한 번만 �
   } });
   assert.deepEqual(f.routes('GET /api/v1/alliances/invitations'), []);
   await screen.findByRole('tab', { name: '우리 연합' });
-  assert.deepEqual(screen.getAllByRole('tab').map((tab) => tab.textContent), ['우리 연합', '가입 신청', '대결', '연합 찾기']);
-  assertAbsent(screen.queryByRole('tab', { name: '연합 초대' }));
-  const panel = within(await openAllianceTab('우리 연합'));
-  panel.getByRole('heading', { name: '연합 초대', level: 3 });
+  const tabs = screen.getAllByRole('tab');
+  assert.deepEqual(tabs.map((tab) => tab.textContent), ['우리 연합', '가입 신청', '대결', '연합 찾기', '초대']);
+  const icons = tabs.map(tab => tab.querySelector('svg[aria-hidden="true"] path')?.getAttribute('d'));
+  assert.equal(new Set(icons).size, 5);
+  assert.equal(icons.every(Boolean), true);
+  const overview = within(await openAllianceTab('우리 연합'));
+  assertAbsent(overview.queryByRole('heading', { name: '연합 초대' }));
+  assertAbsent(overview.queryByRole('region', { name: '받은 연합 초대' }));
+  const inviteTab = screen.getByRole('tab', { name: '초대' });
+  await screen.findByTestId('tab-badge-invitations');
+  assert.equal(inviteTab.getAttribute('data-has-badge'), 'true');
+  const panel = within(await openAllianceTab('초대'));
+  panel.getByRole('heading', { name: '연합 초대', level: 2 });
   const received = within(panel.getByRole('region', { name: '받은 연합 초대' }));
   assertAbsent(panel.queryByRole('region', { name: '보낸 연합 초대' }));
   const approve = await received.findByRole('button', { name: '보낸 연합 초대 승인' });
@@ -941,11 +950,14 @@ test('초대 내역을 구분하고, 받은 초대를 확인한 뒤 한 번만 �
   fireEvent.click(execute);
   await panel.findByText('연합에 가입했어요.');
   await waitFor(() => assert.equal(document.activeElement?.textContent, '연합 초대'));
-  await waitFor(() => assert.equal(field(panel.getByTestId('alliance-detail'), '연합 ID'), '#7'));
+  await waitFor(() => assertAbsent(screen.queryByTestId('tab-badge-invitations')));
+  assert.equal(inviteTab.hasAttribute('data-has-badge'), false);
   await received.findByText('보낸 연합 · 승인');
   const sent = within(await panel.findByRole('region', { name: '보낸 연합 초대' }));
   await sent.findByText('초대받은 학교가 이미 다른 연합에 속해 있어요.');
   assertAbsent(sent.queryByRole('button', { name: '연세대학교 초대 승인' }));
+  const refreshedOverview = within(await openAllianceTab('우리 연합'));
+  await waitFor(() => assert.equal(field(refreshedOverview.getByTestId('alliance-detail'), '연합 ID'), '#7'));
   assert.deepEqual(f.routes('PATCH'), ['PATCH /api/v1/alliances/invitations/61/approve']);
 });
 
@@ -954,7 +966,7 @@ test('승인 불가 사유를 표시하고 거절 응답이 끊기면 성공으�
     items: [{ id: 62, alliance: { id: 7, name: '대상 연합' }, university: ME.university, status: 'PENDING',
       createdAt: new Date(NOW).toISOString(), approvalBlockReason: 'UNIVERSITY_ALREADY_JOINED' }], nextCursor: null,
   }) : undefined, decideInvitation: () => { throw new TypeError('network down'); } });
-  const panel = within(await openAllianceTab('우리 연합'));
+  const panel = within(await openAllianceTab('초대'));
   const approve = await panel.findByRole('button', { name: '대상 연합 초대 승인' });
   assert.equal((approve as HTMLButtonElement).disabled, true);
   fireEvent.click(panel.getByRole('button', { name: '대상 연합 초대 거절' }));
@@ -963,6 +975,20 @@ test('승인 불가 사유를 표시하고 거절 응답이 끊기면 성공으�
   assertAbsent(panel.queryByText('연합 초대를 거절했어요.'));
   assert.deepEqual(f.routes('PATCH'), ['PATCH /api/v1/alliances/invitations/62/reject']);
 });
+
+for (const status of ['ACCEPTED', 'EMPTY'] as const) {
+  test(`${status} 받은 초대에는 레드닷을 표시하지 않는다`, async () => {
+    const f = mount({ invitationsEnabled: true, list: (url) => url.pathname.endsWith('/invitations/me') ? ok({
+      items: status === 'EMPTY' ? [] : [{ id: 61, alliance: { id: 7, name: '연합' }, university: ME.university,
+        status, createdAt: new Date(NOW).toISOString(), approvalBlockReason: null }], nextCursor: null,
+    }) : undefined });
+    await waitFor(() => assert.ok(f.calls.some(({ route }) => route.includes('/invitations/me'))));
+    await openAllianceTab('초대');
+    await screen.findByRole('region', { name: '받은 연합 초대' });
+    assertAbsent(screen.queryByTestId('tab-badge-invitations'));
+    assert.equal(screen.getByRole('tab', { name: '초대' }).hasAttribute('data-has-badge'), false);
+  });
+}
 
 test('로그인하지 않았으면 로그인 안내만 보이고 서버를 부르지 않는다', async () => {
   const f = mount({ signedIn: false });

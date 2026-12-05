@@ -70,19 +70,27 @@ def verify(browser, url, width, height):
         assert not creates
 
         tabs = page.get_by_role('tablist', name='연합 메뉴')
-        expect(tabs.get_by_role('tab')).to_have_count(4)
-        assert tabs.get_by_role('tab').all_text_contents() == ['우리 연합', '가입 신청', '대결', '연합 찾기']
+        expect(tabs.get_by_role('tab')).to_have_count(5)
+        assert tabs.get_by_role('tab').all_text_contents() == ['우리 연합', '가입 신청', '대결', '연합 찾기', '초대']
+        expect(tabs.get_by_test_id('tab-badge-invitations')).to_be_visible()
+        if os.environ.get('ALLIANCE_SHOTS'):
+            page.screenshot(path=str(Path(os.environ['ALLIANCE_SHOTS']) / f'alliance-{width}.png'))
         geometry = tabs.evaluate('''list => {
           const bounds = list.getBoundingClientRect();
           return {scrollWidth: list.scrollWidth, clientWidth: list.clientWidth,
             tabs: [...list.querySelectorAll('[role=tab]')].map(tab => {
               const r = tab.getBoundingClientRect();
-              return {width:r.width, height:r.height, left:r.left - bounds.left, right:bounds.right - r.right};
+              const label = tab.lastElementChild;
+              return {width:r.width, height:r.height, left:r.left - bounds.left, right:bounds.right - r.right,
+                top:r.top, scroll:tab.scrollWidth, client:tab.clientWidth,
+                labelScroll:label.scrollWidth, labelClient:label.clientWidth};
             })};
         }''')
         assert geometry['scrollWidth'] <= geometry['clientWidth'], geometry
-        assert all(item['width'] >= 44 and item['height'] >= 44 and item['left'] >= 0 and item['right'] >= 0 for item in geometry['tabs']), geometry
-        for label in ['우리 연합', '가입 신청', '대결', '연합 찾기']:
+        assert all(item['width'] >= 44 and item['height'] >= 44 and item['left'] >= 0 and item['right'] >= 0
+                   and item['scroll'] <= item['client'] and item['labelScroll'] <= item['labelClient']
+                   and abs(item['top'] - geometry['tabs'][0]['top']) < 1 for item in geometry['tabs']), geometry
+        for label in ['우리 연합', '가입 신청', '대결', '연합 찾기', '초대']:
             tab = tabs.get_by_role('tab', name=label, exact=True)
             tab.click()
             line = tab.evaluate('''tab => {
@@ -100,19 +108,15 @@ def verify(browser, url, width, height):
                 assert line['labelBottom'] <= line['top'] and 0 <= line['tabBottom'] - line['bottom'] <= 6, line
             else:
                 assert line['content'] in ('none', 'normal') or line['display'] == 'none', line
-                page.emulate_media(forced_colors='active')
-                forced = tab.evaluate('''tab => {
-                  const p = getComputedStyle(tab, '::after');
-                  return {content:p.content, display:p.display, border:p.borderBottomWidth, style:p.borderBottomStyle};
-                }''')
-                assert forced['content'] == '\"\"' and forced['display'] != 'none' and forced['border'] == '2px' and forced['style'] == 'solid', forced
-                page.emulate_media(forced_colors='none')
-        tabs.get_by_role('tab', name='우리 연합').click()
-        expect(page.get_by_role('heading', name='연합 초대', level=3, exact=True)).to_be_visible()
-        if os.environ.get('ALLIANCE_SHOTS'):
-            page.screenshot(path=str(Path(os.environ['ALLIANCE_SHOTS']) / f'alliance-{width}.png'))
-            if width in (1440, 390):
-                page.screenshot(path=str(Path(os.environ['ALLIANCE_SHOTS']) / f'underline-repair1-{width}.png'))
+            page.emulate_media(forced_colors='active')
+            forced = tab.evaluate('''tab => {
+              const p = getComputedStyle(tab, '::after');
+              return {content:p.content, display:p.display, border:p.borderBottomWidth, style:p.borderBottomStyle};
+            }''')
+            assert forced['content'] == '\"\"' and forced['display'] != 'none' and forced['border'] == '2px' and forced['style'] == 'solid', forced
+            page.emulate_media(forced_colors='none')
+        tabs.get_by_role('tab', name='초대', exact=True).click()
+        expect(page.get_by_role('heading', name='연합 초대', level=2, exact=True)).to_be_visible()
         print(f'PASS {width}x{height} tabs: {geometry}', flush=True)
         received = page.get_by_role('region', name='받은 연합 초대')
         expect(received).to_be_visible()
@@ -124,10 +128,12 @@ def verify(browser, url, width, height):
         expect(approval.get_by_role('button', name='취소')).to_be_focused()
         approval.get_by_role('button', name='초대 승인').click()
         expect(page.get_by_text('연합에 가입했어요.')).to_be_visible()
-        expect(page.get_by_role('heading', name='연합 초대', level=3, exact=True)).to_be_focused()
-        expect(page.get_by_test_id('alliance-detail').get_by_text('새 연합')).to_be_visible()
+        expect(page.get_by_role('heading', name='연합 초대', level=2, exact=True)).to_be_focused()
+        expect(tabs.get_by_test_id('tab-badge-invitations')).to_have_count(0)
         expect(received.get_by_text('새 연합 · 승인')).to_be_visible()
         expect(page.get_by_role('region', name='보낸 연합 초대')).to_be_visible()
+        tabs.get_by_role('tab', name='우리 연합', exact=True).click()
+        expect(page.get_by_test_id('alliance-detail').get_by_text('새 연합')).to_be_visible()
         assert len(patches) == 1
         print(f'PASS {width}×{height}: modal focus, Escape/cancel, retained input and invitation approval')
     finally:
@@ -138,7 +144,7 @@ if __name__ == '__main__':
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=sys.argv[2] if len(sys.argv) > 2 else None)
         try:
-            for viewport in [(1440, 900), (390, 844)]:
+            for viewport in [(1440, 900), (390, 844), (360, 800)]:
                 verify(browser, sys.argv[1], *viewport)
         finally:
             browser.close()
