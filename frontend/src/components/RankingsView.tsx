@@ -1,13 +1,12 @@
-import React, { useState, useEffect, useId, useRef, type ReactNode, type UIEventHandler } from 'react';
-import { ChevronDown, Crown, RefreshCw } from 'lucide-react';
+import React, { useState, useId, useRef, type ReactNode, type UIEventHandler } from 'react';
+import { Building2, ChevronDown, Crown, GraduationCap, UserRound } from 'lucide-react';
 import { ALLIANCE_INVITATIONS_ENABLED } from '../api/alliances';
 import { RankingHall } from './RankingHall';
 import { RankingSchoolAccordionPanel, RankingSchoolTrigger, type RankingSchool, type RankingSchoolNavigation } from './RankingSchoolMenu';
 import { SchoolActionDropdown } from './SchoolActionMenu';
 import { soundManager } from '../utils/sound';
-import { useMySchool } from '../hooks/useSchoolViews';
 import { useRankingBoard, type RankingBoardRow, type RankingSchoolScope, type RankingTab } from '../hooks/useRankingBoard';
-import { RANK_TREND_TONE, RankingRowImage, RankingStatusNotice, rankTrend, rankingCaption, rankingIsEmpty, rankingListRows } from './RankingParts';
+import { RANK_TREND_TONE, RankingRowImage, RankingScoreValue, RankingStatusNotice, rankTrend, rankingIsEmpty, rankingListRows } from './RankingParts';
 
 interface RankingsViewProps extends RankingSchoolNavigation {
   currentSchoolScore: number;
@@ -45,7 +44,6 @@ type OpenRankingMenu =
 export const RankingsView: React.FC<RankingsViewProps> = ({
   currentSchoolScore,
   school = null,
-  onBackToCampus,
   desktopPanel = false,
   onVisitSchool, onGoToLogin, visitBlocked, allianceActionsEnabled = ALLIANCE_INVITATIONS_ENABLED,
 }) => {
@@ -61,19 +59,8 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
   } : undefined;
   const dropdownExpanded = (key: string) => openMenu?.kind === 'dropdown' && openMenu.key === key;
   const [activeRankingTab, setActiveRankingTab] = useState<RankingTab>('school');
-  const [refreshCountdown, setRefreshCountdown] = useState<number>(5);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setRefreshCountdown((prev) => (prev <= 1 ? 5 : prev - 1));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const mySchool = useMySchool();
   // Mock rows or server pages, by mode (SCRUM-161).
   const board = useRankingBoard(activeRankingTab, currentSchoolScore, { includeHall: true, school });
-  const [captionScope, captionOrder] = rankingCaption(activeRankingTab, board, school && board.source === 'api' ? school.shortName : mySchool.shortName);
 
   const top1: RankingBoardRow | undefined = board.rows[0];
   const top2: RankingBoardRow | undefined = board.rows[1];
@@ -105,33 +92,7 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
 
   return (
     <div className={`w-full flex flex-col gap-1.5 animate-fadeIn select-none${desktopPanel ? ' game-panel-ranking' : ''}`}>
-      {/* Header Bar with "5초마다 갱신" and back button */}
-      <div className="rpg-box p-2 flex items-center justify-between">
-        <div className="flex items-center gap-1.5">
-          <span className="font-pixel text-[10px] font-bold text-[#ffffff] bg-[#e11d48] border border-[#261608] px-1 shadow-[1px_1px_0px_#261608]">
-            순위
-          </span>
-          <span className="font-pixel text-xs font-black text-[#261608]">
-            전국 대항전
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <span className="font-pixel text-[9px] text-[#8b5327] flex items-center gap-0.5">
-            <RefreshCw className={`w-2.5 h-2.5 text-[#22c55e] ${board.refreshing ? 'animate-spin' : ''}`} />
-            5초마다 갱신 ({refreshCountdown}s)
-          </span>
-          {onBackToCampus && <button type="button" onClick={onBackToCampus}
-            className="pixel-plaque plaque-parchment text-[10px] font-pixel font-bold px-1.5 py-0.5 text-[#261608] cursor-pointer">
-            돌아가기
-          </button>}
-        </div>
-      </div>
-
-      <p className="font-pixel text-[9px] text-[#8b5327]">
-        {captionScope}<br />
-        {captionOrder}
-      </p>
+      <h2 className="sr-only">순위</h2>
       {/* Top 3 Pixel Tab Switcher */}
       <div className="grid grid-cols-3 gap-1 p-1 rpg-box bg-[#fdf5df]">
         <button type="button"
@@ -141,11 +102,11 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
             setActiveRankingTab('school');
             soundManager.playTabSound();
           }}
-          className={`pixel-plaque py-1 px-1 text-center font-pixel text-xs font-bold cursor-pointer transition-transform ${
+          className={`pixel-plaque py-1 px-1 flex items-center justify-center gap-1 whitespace-nowrap font-pixel text-xs font-bold cursor-pointer transition-transform ${
             activeRankingTab === 'school' ? 'plaque-yellow' : 'plaque-parchment text-[#8b5327]'
           }`}
         >
-          학교 순위
+          <Building2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />학교 순위
         </button>
 
         <button type="button"
@@ -155,11 +116,11 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
             setActiveRankingTab('dept');
             soundManager.playTabSound();
           }}
-          className={`pixel-plaque py-1 px-1 text-center font-pixel text-xs font-bold cursor-pointer transition-transform ${
+          className={`pixel-plaque py-1 px-1 flex items-center justify-center gap-1 whitespace-nowrap font-pixel text-xs font-bold cursor-pointer transition-transform ${
             activeRankingTab === 'dept' ? 'plaque-yellow' : 'plaque-parchment text-[#8b5327]'
           }`}
         >
-          교내 학과
+          <GraduationCap className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />교내 학과
         </button>
 
         <button type="button"
@@ -169,11 +130,11 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
             setActiveRankingTab('personal');
             soundManager.playTabSound();
           }}
-          className={`pixel-plaque py-1 px-1 text-center font-pixel text-xs font-bold cursor-pointer transition-transform ${
+          className={`pixel-plaque py-1 px-1 flex items-center justify-center gap-1 whitespace-nowrap font-pixel text-xs font-bold cursor-pointer transition-transform ${
             activeRankingTab === 'personal' ? 'plaque-yellow' : 'plaque-parchment text-[#8b5327]'
           }`}
         >
-          교내 개인
+          <UserRound className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />교내 개인
         </button>
       </div>
 
@@ -197,11 +158,9 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
               <div className="flex flex-col items-center mb-0.5">
                 <RankingSchoolTrigger row={top2} open={openDropdown(`podium:${top2.key}`, 'bottom')} expanded={dropdownExpanded(`podium:${top2.key}`)} controlsId={dropdownId} className="flex min-w-0 flex-col items-center">
                   {renderPixelCrest(top2, 'md')}
-                  <span className="font-pixel text-[10px] font-bold text-[#ffffff] drop-shadow-[1px_1px_0px_#261608] text-center truncate max-w-[75px]">{top2.name}</span>
+                  <span className="font-maple text-[10px] font-bold text-[#ffffff] drop-shadow-[1px_1px_0px_#261608] text-center truncate max-w-[75px]">{top2.name}</span>
                 </RankingSchoolTrigger>
-                <span className="font-press-start text-[7px] text-[#fef08a]">
-                  {top2.score.toLocaleString('ko-KR')}
-                </span>
+                <RankingScoreValue score={top2.score} className="text-[7px] text-[#fef08a]" />
               </div>
               <div className="w-full h-12 bg-[#cbd5e1] border-2 border-[#261608] shadow-[1px_1px_0px_#261608] flex flex-col items-center justify-center">
                 <span className="font-press-start text-[10px] font-black text-[#261608]">{top2.rank}</span>
@@ -216,11 +175,9 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
               <div className="flex flex-col items-center mb-0.5">
                 <RankingSchoolTrigger row={top1} open={openDropdown(`podium:${top1.key}`, 'bottom')} expanded={dropdownExpanded(`podium:${top1.key}`)} controlsId={dropdownId} className="flex min-w-0 flex-col items-center">
                   {renderPixelCrest(top1, 'lg')}
-                  <span className="font-pixel text-xs font-black text-[#fef08a] drop-shadow-[1px_1px_0px_#261608] text-center truncate max-w-[85px]">{top1.name}</span>
+                  <span className="font-maple text-xs font-black text-[#fef08a] drop-shadow-[1px_1px_0px_#261608] text-center truncate max-w-[85px]">{top1.name}</span>
                 </RankingSchoolTrigger>
-                <span className="font-press-start text-[8px] text-[#fef08a] font-black">
-                  {top1.score.toLocaleString('ko-KR')}
-                </span>
+                <RankingScoreValue score={top1.score} className="text-[8px] text-[#fef08a] font-black" />
               </div>
               <div className="w-full h-16 bg-[#facc15] border-2 border-[#261608] shadow-[1px_1px_0px_#261608] flex flex-col items-center justify-center">
                 <span className="font-press-start text-xs font-black text-[#261608]">{top1.rank}</span>
@@ -234,11 +191,9 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
               <div className="flex flex-col items-center mb-0.5">
                 <RankingSchoolTrigger row={top3} open={openDropdown(`podium:${top3.key}`, 'bottom')} expanded={dropdownExpanded(`podium:${top3.key}`)} controlsId={dropdownId} className="flex min-w-0 flex-col items-center">
                   {renderPixelCrest(top3, 'md')}
-                  <span className="font-pixel text-[10px] font-bold text-[#ffffff] drop-shadow-[1px_1px_0px_#261608] text-center truncate max-w-[75px]">{top3.name}</span>
+                  <span className="font-maple text-[10px] font-bold text-[#ffffff] drop-shadow-[1px_1px_0px_#261608] text-center truncate max-w-[75px]">{top3.name}</span>
                 </RankingSchoolTrigger>
-                <span className="font-press-start text-[7px] text-[#fef08a]">
-                  {top3.score.toLocaleString('ko-KR')}
-                </span>
+                <RankingScoreValue score={top3.score} className="text-[7px] text-[#fef08a]" />
               </div>
               <div className="w-full h-10 bg-[#d97706] border-2 border-[#261608] shadow-[1px_1px_0px_#261608] flex flex-col items-center justify-center">
                 <span className="font-press-start text-[9px] font-black text-white">{top3.rank}</span>
@@ -260,11 +215,11 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
             <span className="flex items-center gap-1.5 min-w-0">
               <span className="font-press-start text-[10px] font-black text-[#261608] w-5 text-center shrink-0">{row.rank}</span>
               {renderPixelCrest(row, 'sm')}
-              <span className="min-w-0"><span className="font-pixel text-xs font-bold text-[#261608] truncate block">{row.name}</span>
+              <span className="min-w-0"><span className="font-maple text-xs font-bold text-[#261608] truncate block">{row.name}</span>
                 <span className="text-[8px] text-[#8b5327] font-mono block -mt-0.5">{row.subtitle}</span></span>
             </span>
             <span className="flex items-center gap-1 shrink-0">
-              <span className="font-press-start text-[9px] text-[#261608] font-bold">{row.score.toLocaleString('ko-KR')}</span>
+              <RankingScoreValue score={row.score} className="text-[9px] text-[#261608] font-bold" />
               {row.change !== null && <span className={`text-[8px] font-mono px-0.5 py-0.2 border border-[#261608] font-bold ${RANK_TREND_TONE[rankTrend(row.change)]}`}>{row.change}</span>}
               {interactive && <ChevronDown aria-hidden="true" className="ranking-accordion-chevron" />}
             </span>
@@ -306,7 +261,7 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
             </span>
             <RankingSchoolTrigger row={myRow} open={openDropdown(`mine:${myRow.key}`, 'top')} expanded={dropdownExpanded(`mine:${myRow.key}`)} controlsId={dropdownId} className="flex items-center gap-1.5 min-w-0">
               {renderPixelCrest(myRow, 'sm')}
-              <span className="font-pixel text-xs font-black text-[#261608] truncate">{myRow.name}</span>
+              <span className="font-maple text-xs font-black text-[#261608] truncate">{myRow.name}</span>
             </RankingSchoolTrigger>
             <span className="game-ranking-self-badge text-[8px] bg-[#e11d48] text-white font-mono px-0.5 border border-[#261608] shrink-0 font-black">
               {desktopPanel ? SELF_RANK_LABEL[activeRankingTab] : 'MY'}
@@ -314,9 +269,7 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
           </div>
 
           <div className="game-ranking-self-score flex items-center gap-1 shrink-0">
-            <span className="font-press-start text-xs text-[#261608] font-black">
-              {myRow.score.toLocaleString('ko-KR')}
-            </span>
+            <RankingScoreValue score={myRow.score} className="text-xs text-[#261608] font-black" />
             {myRow.change !== null && (
               <span data-testid="my-rank-change" data-trend={rankTrend(myRow.change)}
                 className={`text-[9px] font-mono px-1 py-0.2 border border-[#261608] font-black ${RANK_TREND_TONE[rankTrend(myRow.change)]}`}>

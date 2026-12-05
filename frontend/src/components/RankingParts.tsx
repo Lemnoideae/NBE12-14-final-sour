@@ -24,6 +24,14 @@ export const RankingRowImage: React.FC<{ row: RankingBoardRow; className?: strin
     <ImageFallback url={row.image.url ?? undefined} defaultUrl={row.image.defaultUrl} name={row.name} fallback={fallback} className={className} />
   );
 
+export function RankingScoreValue({ score, className = '', digitsClassName = '', unitClassName = '' }: {
+  score: number; className?: string; digitsClassName?: string; unitClassName?: string;
+}) {
+  return <span className={`inline-flex items-baseline gap-0.5 whitespace-nowrap ${className}`}>
+    <span className={`game-score-digits ${digitsClassName}`}>{score.toLocaleString('ko-KR')}</span><span className={`font-maple ${unitClassName}`}>점</span>
+  </span>;
+}
+
 /** Keep the usual list and load-more independent of the supplemental hall scan. */
 export function rankingListRows(board: RankingBoard) {
   return board.hall ? board.rows.filter((row, index) => index >= 3 || !isHallRank(row.rank)) : board.rows.slice(3);
