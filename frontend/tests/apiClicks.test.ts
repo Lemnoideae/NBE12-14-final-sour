@@ -167,7 +167,7 @@ test('위치 대기 중에도 일반 클릭을 보내며 성공 뒤 좌표를 �
   fireEvent.click(screen.getByRole('button', { name: '위치 확인' }));
   click();
   await waitFor(() => assert.equal(sent.length, 1), { timeout: 2500 });
-  assert.deepEqual(Object.keys(sent[0]), ['submissionId', 'clickCount']);
+  assert.deepEqual(Object.keys(sent[0]), ['submissionId', 'clickCount', 'clickIntervals']);
   await act(async () => geo.callbacks[0](geo.fix()));
   for (let i = 0; i < 5; i++) click();
   assert.equal(readGame().contribution, 22, '직전 응답이 도서관 보너스가 아니었으면 미확정 점수에 1.2를 곱하지 않는다');
@@ -180,7 +180,7 @@ test('위치 대기 중에도 일반 클릭을 보내며 성공 뒤 좌표를 �
   fireEvent.click(screen.getByRole('button', { name: '위치 중지' }));
   click();
   await waitFor(() => assert.equal(sent.length, 3), { timeout: 2500 });
-  assert.deepEqual(Object.keys(sent[2]), ['submissionId', 'clickCount']);
+  assert.deepEqual(Object.keys(sent[2]), ['submissionId', 'clickCount', 'clickIntervals']);
 });
 
 test('직전 응답이 도서관 보너스였고 위치를 계속 보내면 탭마다 1.2를 곱하고, 위치를 멈추면 다시 기본 점수다', async () => {
@@ -237,7 +237,7 @@ test('세션 변경은 이전 위치·보너스를 비우고 늦은 위치 콜�
   click();
   await waitFor(() => assert.equal(sent.length, 1), { timeout: 2500 });
   assert.deepEqual(tokens, ['Bearer member-b']);
-  assert.deepEqual(Object.keys(sent[0]), ['submissionId', 'clickCount']);
+  assert.deepEqual(Object.keys(sent[0]), ['submissionId', 'clickCount', 'clickIntervals']);
 });
 
 test('API 탭은 실제 clickPower로 낙관 반영한 뒤 세 점수를 응답으로 보정하고 프로필 캐시도 갱신한다', async () => {
@@ -540,7 +540,7 @@ test('API 모드에서는 목업의 치명타 배율을 요청 데이터나 점�
   fireEvent.click(screen.getByRole('button', { name: '치명타' }));
   assert.equal(readGame().contribution, 12);
   await waitFor(() => assert.equal(sent.length, 1), { timeout: 2500 });
-  assert.deepEqual(Object.keys(sent[0]), ['submissionId', 'clickCount']);
+  assert.deepEqual(Object.keys(sent[0]), ['submissionId', 'clickCount', 'clickIntervals']);
 });
 
 test('기본 목업 어댑터는 기존 tap을 그대로 쓰며 ApiProvider가 없어도 동작한다', () => {

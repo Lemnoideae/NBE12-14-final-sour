@@ -75,7 +75,8 @@ export function createClickBatcher<TResponse = ClickResponse>(options: ClickBatc
     return () => clearTimeout(timer);
   });
   // `power` is set for taps enqueued via enqueueTap so their points can be recomputed once the slots arrive.
-  const queue: Array<{ points: number; power: number | null; toPoints?: TapPoints }> = [];
+  // `at` is when the click happened; a batch sends the gaps between its clicks (clickIntervals).
+  const queue: Array<{ points: number; power: number | null; toPoints?: TapPoints; at: number }> = [];
   type HeldSlots = { value: DamageSlots; receivedAt: number };
   let batch: { request: ClickRequest; points: number[]; slots: HeldSlots | null; startedAt: number; retried: boolean } | null = null;
   // Slots for the next batch to be cut from the queue. A batch takes them; only its acceptance brings new ones.
@@ -123,8 +124,14 @@ export function createClickBatcher<TResponse = ClickResponse>(options: ClickBatc
     if (disposed || sending || error) return;
     if (!batch) {
       if (!queue.length) return;
-      const points = queue.splice(0, MAX_CLICK_BATCH_SIZE).map((item) => item.points);
-      batch = { request: { submissionId: createId(), clickCount: points.length, ...options.getCoordinates?.() }, points, slots, startedAt: now(), retried: false };
+      const items = queue.splice(0, MAX_CLICK_BATCH_SIZE);
+      const points = items.map((item) => item.points);
+      // Gaps only inside this batch: the server cannot relate them to the previous batch's clicks.
+      const clickIntervals = items.slice(1).map((item, index) => (item.at - items[index].at) / 1000);
+      batch = {
+        request: { submissionId: createId(), clickCount: points.length, clickIntervals, ...options.getCoordinates?.() },
+        points, slots, startedAt: now(), retried: false,
+      };
       slots = null;
     }
     const submitted = batch;
@@ -233,7 +240,7 @@ export function createClickBatcher<TResponse = ClickResponse>(options: ClickBatc
     },
     enqueue(points: number): boolean {
       if (disposed || error || locked || restoring) return false;
-      queue.push({ points, power: null });
+      queue.push({ points, power: null, at: now() });
       publish();
       arm();
       return true;
@@ -247,7 +254,7 @@ export function createClickBatcher<TResponse = ClickResponse>(options: ClickBatc
     enqueueTap(power: number, toPoints?: TapPoints): TapEstimate | null {
       if (disposed || error || locked || restoring) return null;
       const estimate = estimateAt(power, queue.length, toPoints);
-      queue.push({ points: estimate.points, power, toPoints });
+      queue.push({ points: estimate.points, power, toPoints, at: now() });
       publish();
       arm();
       return estimate;
