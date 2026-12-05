@@ -4,6 +4,7 @@ import { ChevronLeft } from 'lucide-react';
 import { useApiClient } from '../api/ApiProvider';
 import { errorMessage } from '../api/errors';
 import { getMyPayments, type PaymentHistoryItem, type PaymentStatus } from '../api/payments';
+import { BottomNavFooter, type NavTab } from './BottomNav';
 import { PhoneShell } from './PhoneShell';
 
 const BUTTON = 'pixel-plaque plaque-wood min-h-11 min-w-11 px-3 py-2 text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default';
@@ -20,7 +21,11 @@ const STATUS_LABEL: Record<PaymentStatus, string> = {
 };
 
 /** 내 크레딧 결제 내역 (GET /payments/me). 서버가 생성 시각 최신순으로 준다 */
-export function PaymentHistoryScreenPhone({ onBack }: { onBack: () => void }) {
+export function PaymentHistoryScreenPhone({ onBack, embedded = false, onNavigateTab }: {
+  onBack: () => void;
+  embedded?: boolean;
+  onNavigateTab?: (tab: NavTab) => void;
+}) {
   const client = useApiClient();
   const [page, setPage] = useState(0);
   const history = useQuery({
@@ -29,15 +34,15 @@ export function PaymentHistoryScreenPhone({ onBack }: { onBack: () => void }) {
   });
   // 결제 내역은 내 정보 화면에서 들어온다
   const backLabel = '내 정보로';
-  return (
-    <PhoneShell>
-      <header className="bg-[#faecc7] border-b-2 border-[#261608] p-2 flex items-center gap-3 shrink-0 font-pixel text-[#261608]">
+  const content = (
+    <>
+      <header className={embedded ? 'bg-[#faecc7] border-b-2 border-[#261608] px-4 py-2.5 flex items-center gap-3 shrink-0 font-pixel text-[#261608]' : 'bg-[#faecc7] border-b-2 border-[#261608] p-2 flex items-center gap-3 shrink-0 font-pixel text-[#261608]'}>
         <button type="button" onClick={onBack} className={BUTTON} aria-label={`${backLabel} 돌아가기`}>
           <ChevronLeft className="w-4 h-4 inline" aria-hidden="true" /> {backLabel}
         </button>
         <h1 className="text-sm font-black">크레딧 결제 내역</h1>
       </header>
-      <section className="flex-1 min-h-0 overflow-y-auto p-3 font-pixel text-[#261608]">
+      <section className={embedded ? 'p-4 font-pixel text-[#261608]' : 'flex-1 min-h-0 overflow-y-auto p-3 font-pixel text-[#261608]'}>
         {history.isPending && <p className="text-xs">결제 내역을 불러오는 중…</p>}
         {history.isError && <p role="alert" className="text-xs text-[#7f1d1d]">결제 내역을 불러오지 못했습니다. {errorMessage(history.error)}</p>}
         {history.data && (history.data.items.length === 0 ? <p className="text-xs">아직 결제한 내역이 없습니다.</p>
@@ -49,6 +54,13 @@ export function PaymentHistoryScreenPhone({ onBack }: { onBack: () => void }) {
         <button type="button" className={BUTTON} onClick={() => setPage(page - 1)} disabled={page === 0 || history.isFetching}>이전 페이지</button>
         <button type="button" className={BUTTON} onClick={() => setPage(page + 1)} disabled={history.isFetching || !history.data?.hasNext}>다음 페이지</button>
       </nav>
+    </>
+  );
+  if (embedded) return <div className="flex flex-col font-pixel text-[#261608]">{content}</div>;
+  return (
+    <PhoneShell statusBar={false}>
+      {content}
+      {onNavigateTab && <BottomNavFooter activeTab="none" onChangeTab={onNavigateTab} />}
     </PhoneShell>
   );
 }

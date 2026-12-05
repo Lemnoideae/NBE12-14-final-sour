@@ -1421,6 +1421,16 @@
   width: min(36rem, calc(100% - 32px));
   height: min(90dvh, 48rem);
 }
+.bottom-sheet-dialog--auto {
+  width: min(32rem, calc(100% - 32px));
+  height: fit-content;
+  max-height: min(90dvh, 48rem);
+}
+.bottom-sheet-dialog--wide {
+  width: min(48rem, calc(100% - 32px));
+  height: fit-content;
+  max-height: min(90dvh, 52rem);
+}
 .bottom-sheet-dialog[open] { display: flex; flex-direction: column; }
 .bottom-sheet-dialog::backdrop { background: rgb(26 15 5 / 75%); }
 /* API purchase modal: native focus containment/Escape; no root scroll locking or manual focus trap. */
@@ -1429,6 +1439,10 @@
 .item-purchase-dialog::backdrop { background: rgb(26 15 5 / 75%); overflow: hidden; overscroll-behavior: contain; }
 /* At extremely short heights, allow the whole sheet body to scroll too. */
 .bottom-sheet-dialog > div > div { min-height: 240px; }
+.bottom-sheet-dialog--auto > div > div,
+.bottom-sheet-dialog--wide > div > div {
+  min-height: 0;
+}
 
 /* 긴 텍스트 왕복 표시(MarqueeText): 넘칠 때만 양 끝 페이드 + 좌우 왕복. */
 .marquee-box { display: block; min-width: 0; overflow: hidden; white-space: nowrap; }

@@ -9,6 +9,7 @@ import { ADMIN_BOX as BOX, ADMIN_BUTTON as BUTTON, AdminForbiddenNotice } from '
 import { AdminSupportDetailView, AdminSupportList, type AdminSupportListState } from './AdminSupportsPanel';
 import { AdminTestToolsPanel, type SchoolNameTestControl } from './AdminTestToolsPanel';
 import { AdminAbuseRanking, AdminUserStatusPanel, type AdminUserTarget } from './AdminUsersPanel';
+import { BottomNavFooter, type NavTab } from './BottomNav';
 import { LoadNotice } from './LoadNotice';
 import { PhoneShell } from './PhoneShell';
 
@@ -37,9 +38,11 @@ interface AdminScreenPhoneProps {
   onGoToLogin: () => void;
   /** The campus header's school name override, owned by the app (SCRUM-175). */
   schoolName: SchoolNameTestControl;
+  embedded?: boolean;
+  onNavigateTab?: (tab: NavTab) => void;
 }
 
-export function AdminScreenPhone({ onBack, onGoToLogin, schoolName }: AdminScreenPhoneProps) {
+export function AdminScreenPhone({ onBack, onGoToLogin, schoolName, embedded = false, onNavigateTab }: AdminScreenPhoneProps) {
   const signedIn = useAuthSession().status === 'signed-in';
   const me = useMyInfo();
   const isAdmin = useIsAdmin();
@@ -53,7 +56,8 @@ export function AdminScreenPhone({ onBack, onGoToLogin, schoolName }: AdminScree
 
   if (signedIn && !me.data) {
     return <LoadNotice status={me.isError ? 'failed' : 'loading'} name="내 정보" failureDetail={errorMessage(me.error)}
-      onRetry={() => void me.refetch()} onBack={onBack} backLabel="캠퍼스로" />;
+      onRetry={() => void me.refetch()} variant={embedded ? 'panel' : 'phone'}
+      onBack={embedded ? undefined : onBack} backLabel="캠퍼스로" />;
   }
 
   // A status change opened from the abuse ranking goes back to the ranking.
@@ -92,17 +96,26 @@ export function AdminScreenPhone({ onBack, onGoToLogin, schoolName }: AdminScree
     content = <p role="status" data-testid="admin-denied" className={`${BOX} text-sm font-bold text-center`}>관리자만 이용할 수 있어요.</p>;
   }
 
-  return (
-    <PhoneShell>
-      <header className="bg-[#faecc7] border-b-2 border-[#261608] p-2 flex items-center gap-3 shrink-0 font-pixel text-[#261608]">
-        <button type="button" onClick={() => { soundManager.playTabSound(); back(); }} className={BUTTON} aria-label={`${destination} 돌아가기`}>
+  const showHeaderBack = !embedded || view.kind !== 'home';
+  const body = (
+    <>
+      <header className={embedded ? 'bg-[#faecc7] border-b-2 border-[#261608] px-4 py-2.5 flex items-center gap-3 shrink-0 font-pixel text-[#261608]' : 'bg-[#faecc7] border-b-2 border-[#261608] p-2 flex items-center gap-3 shrink-0 font-pixel text-[#261608]'}>
+        {showHeaderBack && <button type="button" onClick={() => { soundManager.playTabSound(); back(); }} className={BUTTON} aria-label={`${destination} 돌아가기`}>
           <ChevronLeft className="w-4 h-4 inline" aria-hidden="true" /> {destination}
-        </button>
+        </button>}
         <h1 ref={heading} tabIndex={-1} className="text-sm font-black">{TITLE[view.kind]}</h1>
       </header>
-      <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-3 font-pixel text-[#261608]">
+      <div className={embedded ? 'p-4 flex flex-col gap-3 font-pixel text-[#261608]' : 'flex-1 overflow-y-auto p-3 flex flex-col gap-3 font-pixel text-[#261608]'}>
         {content}
       </div>
+    </>
+  );
+
+  if (embedded) return <div className="flex flex-col font-pixel text-[#261608]">{body}</div>;
+  return (
+    <PhoneShell statusBar={false}>
+      {body}
+      {onNavigateTab && <BottomNavFooter activeTab="none" onChangeTab={onNavigateTab} />}
     </PhoneShell>
   );
 }

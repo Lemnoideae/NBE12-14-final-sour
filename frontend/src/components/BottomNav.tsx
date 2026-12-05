@@ -30,8 +30,8 @@ const NAV_ICON_CLASS = 'w-6 h-6';
 const NAV_LABEL_CLASS = 'font-pixel text-[12px] tracking-tighter! leading-none font-bold whitespace-nowrap';
 
 interface BottomNavProps {
-  /** 'alliance': 연합·대결 화면(T4, 계획서 §7)에서 연합·대결 버튼을 활성으로 표시한다. */
-  activeTab: NavTab | 'alliance';
+  /** 'alliance': 연합·대결 화면(T4, 계획서 §7)에서 연합·대결 버튼을 활성으로 표시한다. 'none': 활성 탭 없이 5버튼 표시(모바일 프로필 화면). */
+  activeTab: NavTab | 'alliance' | 'none';
   onChangeTab: (tab: NavTab) => void;
   hasShopUpgrade: boolean;
   hasRankChange: boolean;
