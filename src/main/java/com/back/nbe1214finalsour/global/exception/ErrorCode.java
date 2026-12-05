@@ -67,6 +67,8 @@ public enum ErrorCode {
     CLICK_DUPLICATE_SUBMISSION(HttpStatus.CONFLICT, "CLICK_DUPLICATE_SUBMISSION", "이미 처리한 제출입니다."),
     CLICK_TOO_FREQUENT(HttpStatus.TOO_MANY_REQUESTS, "CLICK_TOO_FREQUENT", "제출 요청이 너무 많습니다."),
     CLICK_COUNT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "CLICK_COUNT_EXCEEDED", "클릭 수가 너무 많습니다."),
+    CLICK_SHORT_INTERVAL(HttpStatus.BAD_REQUEST, "CLICK_SHORT_INTERVAL", "클릭 간격이 너무 짧습니다."),
+    CLICK_SUSTAINED_HIGH_RATE(HttpStatus.TOO_MANY_REQUESTS, "CLICK_SUSTAINED_HIGH_RATE", "일정 시간 동안 제출 요청이 너무 많습니다."),
 
     // ===== ABUSE (어뷰징 의심 시 Turnstile 봇 확인, SCRUM-115) =====
     /** 어뷰징이 의심되어 봇 확인이 필요함. 프론트는 Turnstile 위젯을 띄운다 */

@@ -130,7 +130,11 @@ test('캠퍼스 클릭은 1초 배치·대상 ID·Bearer를 보내고, 확정 �
   assert.equal(screen.getByTestId('visit-score').textContent, '1,000점', '서버 응답 전 피해를 추측하지 않는다');
   await settle();
   assert.equal(f.calls.length, 1);
-  assert.deepEqual(f.calls[0], { auth: 'Bearer member-a', body: { submissionId: f.calls[0].body.submissionId, clickCount: 4, targetUniversityId: SCHOOL_ID.pusan } });
+  // 간격은 실제 탭 사이 시간(초)이라 값 대신 개수(클릭 수 − 1)와 형태만 본다
+  const { clickIntervals } = f.calls[0].body;
+  assert.equal(clickIntervals.length, 3);
+  assert.ok(clickIntervals.every((interval: number) => Number.isFinite(interval) && interval >= 0));
+  assert.deepEqual(f.calls[0], { auth: 'Bearer member-a', body: { submissionId: f.calls[0].body.submissionId, clickCount: 4, clickIntervals, targetUniversityId: SCHOOL_ID.pusan } });
   assert.ok(f.calls[0].body.submissionId);
   assert.match(screen.getByTestId('attack-result').textContent ?? '', /일반 공격 ×1.0 · 4회 · 피해 12/);
   assert.equal(screen.getByTestId('visit-score').textContent, '988점');

@@ -16,6 +16,9 @@ public record AssistRequest(
         @Max(value = 1000, message = "요청당 클릭 수가 허용 범위를 초과했습니다.")
         @Schema(description = "이번에 제출하는 클릭 수 (1~20 정상, 21~1000은 어뷰징 감지로 429 차단 및 Turnstile 필요)", example = "15")
         Integer clickCount,
+        @NotNull(message = "클릭 간격 정보가 필요합니다.")
+        @Schema(description = "클릭 간격(0~19개)", example = "[0.02, 0.03, 0.02, 0.03, 0.02, ...]")
+        double[] clickIntervals,
         @NotNull(message = "지원할 학교의 ID를 입력해주세요.")
         @Schema(description = "지원할 학교 ID. 같은 연합의 다른 학교만 된다", example = "2")
         Long targetUniversityId

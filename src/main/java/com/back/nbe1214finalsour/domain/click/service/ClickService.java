@@ -42,12 +42,13 @@ public class ClickService {
      * @param departmentId 토큰의 학과 ID. {@code null}이면(학과 claim을 넣기 전에 발급된 토큰) DB 값을 쓴다
      */
     public ClickResponse click(Long userId, Long universityId, Long departmentId, ClickRequest request) {
-        int clickCount = request.clickCount();
         String submissionId = request.submissionId();
+        int clickCount = request.clickCount();
+        double[] clickIntervals = request.clickIntervals();
         Double lat = request.latitude();
         Double lng = request.longitude();
 
-        ClickActionGuard.Score scoreVo = clickActionGuard.verifyAndGetBaseScore(userId, submissionId, clickCount, ClickActionGuard.ClickType.CLICK);
+        ClickActionGuard.Score scoreVo = clickActionGuard.verifyAndGetBaseScore(userId, submissionId, clickCount, clickIntervals, ClickActionGuard.ClickType.CLICK);
 
         if (departmentId == null) {
             departmentId = userRepository.findById(userId)

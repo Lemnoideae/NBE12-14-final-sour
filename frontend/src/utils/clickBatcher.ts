@@ -75,6 +75,8 @@ export function createClickBatcher<TResponse = ClickResponse>(options: ClickBatc
     return () => clearTimeout(timer);
   });
   // `power` is set for taps enqueued via enqueueTap so their points can be recomputed once the slots arrive.
+  // `power` is set for taps enqueued via enqueueTap so their points can be recomputed once the slots arrive.
+  // `at` is when the click happened; a batch sends the gaps between its clicks (clickIntervals).
   const queue: Array<{ at: number; points: number; power: number | null; toPoints?: TapPoints }> = [];
   type HeldSlots = { value: DamageSlots; receivedAt: number };
   let batch: { request: ClickRequest; points: number[]; slots: HeldSlots | null; startedAt: number; retried: boolean } | null = null;
@@ -130,8 +132,14 @@ export function createClickBatcher<TResponse = ClickResponse>(options: ClickBatc
       const windowEnd = queue[0].at + CLICK_BATCH_WINDOW_MS;
       let count = 1;
       while (count < queue.length && count < MAX_CLICK_REQUEST_CAP && queue[count].at < windowEnd) count++;
-      const points = queue.splice(0, count).map((item) => item.points);
-      batch = { request: { submissionId: createId(), clickCount: points.length, ...options.getCoordinates?.() }, points, slots, startedAt: now(), retried: false };
+      const items = queue.splice(0, count);
+      const points = items.map((item) => item.points);
+      // Gaps only inside this batch: the server cannot relate them to the previous batch's clicks.
+      const clickIntervals = items.slice(1).map((item, index) => (item.at - items[index].at) / 1000);
+      batch = {
+        request: { submissionId: createId(), clickCount: points.length, clickIntervals, ...options.getCoordinates?.() },
+        points, slots, startedAt: now(), retried: false,
+      };
       slots = null;
     }
     const submitted = batch;

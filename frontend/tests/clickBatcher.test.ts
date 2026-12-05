@@ -153,14 +153,14 @@ for (const initial of [undefined, { latitude: 37.5, longitude: 127 }]) {
     const f = fixture(async () => { if (++attempts === 1) throw network(); return response; }, () => { reads++; return coordinates; });
     f.controller.enqueue(2);
     await f.advance(1000);
-    assert.deepEqual(f.sent[0], { submissionId: f.sent[0].submissionId, clickCount: 1, ...initial });
+    assert.deepEqual(f.sent[0], { submissionId: f.sent[0].submissionId, clickCount: 1, clickIntervals: [], ...initial });
     coordinates = initial ? undefined : { latitude: 0, longitude: 0 };
     f.controller.enqueue(2);
     await f.advance(1000);
     assert.deepEqual(f.sent[1], f.sent[0], '재시도에 위치를 새로 붙이거나 빼지 않는다');
     assert.equal(reads, 1);
     await f.advance(1000);
-    assert.deepEqual(f.sent[2], { submissionId: f.sent[2].submissionId, clickCount: 1, ...coordinates });
+    assert.deepEqual(f.sent[2], { submissionId: f.sent[2].submissionId, clickCount: 1, clickIntervals: [], ...coordinates });
     assert.equal(reads, 2);
     assert.notEqual(f.sent[2].submissionId, f.sent[0].submissionId);
     f.controller.dispose();
@@ -279,6 +279,59 @@ test('500ms 응답 지연에도 초당 14회는 각 윈도우에서 20회를 넘
   }
   assert.equal(f.sent.reduce((sum, request) => sum + request.clickCount, 0), 56);
   assert.ok(f.sent.every((request) => request.clickCount <= 20));
+});
+
+test('clickIntervals는 한 배치 안 연속 클릭 사이 간격(초)이고 개수는 클릭 수 − 1이다', async () => {
+  const f = fixture();
+  f.controller.enqueue(2);
+  f.suspend(120);
+  f.controller.enqueueTap(10);
+  f.suspend(250);
+  f.controller.enqueue(2);
+  await f.advance(1000);
+  assert.deepEqual(f.sent[0].clickIntervals, [0.12, 0.25]);
+  assert.equal(f.sent[0].clickIntervals.length, f.sent[0].clickCount - 1);
+  assert.deepEqual(Object.keys(f.sent[0]), ['submissionId', 'clickCount', 'clickIntervals']);
+});
+
+test('클릭 1번이면 clickIntervals는 빈 배열이다', async () => {
+  const f = fixture();
+  f.controller.enqueue(2);
+  await f.advance(1000);
+  assert.deepEqual(f.sent[0], { submissionId: 'submission-2', clickCount: 1, clickIntervals: [] });
+});
+
+test('20회 상한으로 나눈 배치는 각자 안의 간격만 보내고 배치 사이 간격은 넣지 않는다', async () => {
+  const f = fixture();
+  for (let i = 0; i < 21; i++) { f.controller.enqueue(2); f.suspend(50); }
+  await f.advance(1000);
+  await f.advance(1000);
+  assert.deepEqual(f.sent.map((request) => request.clickCount), [20, 1]);
+  assert.deepEqual(f.sent[0].clickIntervals, Array<number>(19).fill(0.05));
+  assert.deepEqual(f.sent[1].clickIntervals, []);
+});
+
+test('동시에 들어온 클릭(여러 손가락)은 간격 0을 그대로 보낸다: 판정은 서버가 한다', async () => {
+  const f = fixture();
+  f.controller.enqueueTap(10);
+  f.controller.enqueueTap(10);
+  f.suspend(3);
+  f.controller.enqueueTap(10);
+  await f.advance(1000);
+  assert.deepEqual(f.sent[0].clickIntervals, [0, 0.003]);
+});
+
+test('통신 재시도는 같은 clickIntervals를 다시 보낸다', async () => {
+  let attempt = 0;
+  const f = fixture(async () => { if (++attempt === 1) throw network(); return response; });
+  f.controller.enqueue(2);
+  f.suspend(200);
+  f.controller.enqueue(2);
+  await f.advance(1000);
+  await f.advance(1000);
+  assert.equal(f.sent.length, 2);
+  assert.deepEqual(f.sent.map((request) => request.clickIntervals), [[0.2], [0.2]]);
+  assert.equal(f.sent[0].submissionId, f.sent[1].submissionId);
 });
 
 test('느린 응답 중 새 클릭을 보존하고 병렬 요청이나 역순 점수 덮어쓰기를 만들지 않는다', async () => {
@@ -505,7 +558,7 @@ test('POST /clicks에는 인증 토큰과 DTO 두 필드만 보내고 만료 토
     return new Response(JSON.stringify({ code: expired ? 'COMMON_EXPIRED_TOKEN' : 'SUCCESS', message: '응답', data: body }), { status: expired ? 401 : 200 });
   }) as typeof fetch });
   client.session.signIn('old');
-  const request = { submissionId: 'same-id', clickCount: 2 };
+  const request = { submissionId: 'same-id', clickCount: 2, clickIntervals: [0.1] };
   assert.deepEqual(await submitClicks(client, request), response);
   assert.deepEqual(sent, [
     { path: '/api/v1/clicks', body: request, token: 'Bearer old' },
@@ -528,8 +581,12 @@ test('클릭 응답 필드·입력 상한·중복 TTL 센서: Java 계약 변경
   assert.match(requestSource, new RegExp(`@Max\\(value = ${MAX_CLICK_REQUEST_CAP},`), fix);
   assert.match(requestSource, /@Min\(value = 1,/, fix);
   assert.match(readJava(new URL('service/ClickCountLimiter.java', javaRoot)), new RegExp(`MAX_CLICKS_PER_BATCH = ${MAX_CLICK_BATCH_SIZE}`), fix);
-  // Location remains optional: declining it must not block ordinary clicks.
-  assert.match(requestSource, /Integer clickCount,\s*Double latitude,\s*Double longitude\s*\)/, fix);
+  // clickIntervals is required (an empty array for one click); location remains optional so declining it never blocks clicks.
+  assert.match(requestSource, /Integer clickCount,\s*@NotNull\([^)]*\)\s*double\[\] clickIntervals,\s*Double latitude,\s*Double longitude\s*\)/, fix);
+  // The batcher sends clickCount - 1 gaps in seconds; the guard rejects any other count and gaps of 0.01s or less.
+  const guard = readJava(new URL('service/ClickActionGuard.java', javaRoot));
+  assert.match(guard, /clickIntervals\.length != clickCount - 1/, fix);
+  assert.match(guard, /interval <= 0\.01/, fix);
   assert.equal(CLICK_BATCH_WINDOW_MS, 1000);
   assert.match(readJava(new URL('service/ClickActionGuard.java', javaRoot)), /Duration.ofSeconds\(10L\)/,
     '중복 방지 TTL이 바뀌면 clickBatcher의 재시도 안전 시간도 재검토하세요');

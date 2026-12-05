@@ -61,6 +61,9 @@ class ClickActionGuardTest {
     private ClickCountLimiter clickCountLimiter;
 
     @Mock
+    private SustainedClickLimiter sustainedClickLimiter;
+
+    @Mock
     private ClickerService clickerService;
 
     @Mock
@@ -97,7 +100,7 @@ class ClickActionGuardTest {
         given(objectMapper.writeValueAsString(any())).willReturn("temp");
 
         // when
-        ClickActionGuard.Score scoreVo = clickActionGuard.verifyAndGetBaseScore(USER_ID, "sub-1", 5, ClickActionGuard.ClickType.CLICK);
+        ClickActionGuard.Score scoreVo = clickActionGuard.verifyAndGetBaseScore(USER_ID, "sub-1", 5, intervals(5), ClickActionGuard.ClickType.CLICK);
 
         // then
         assertThat(scoreVo.score()).isEqualTo(100L);
@@ -118,7 +121,7 @@ class ClickActionGuardTest {
         given(objectMapper.writeValueAsString(any())).willReturn("[]");
 
         // when
-        ClickActionGuard.Score scoreVo = clickActionGuard.verifyAndGetBaseScore(USER_ID, "sub-1", 3, ClickActionGuard.ClickType.CLICK);
+        ClickActionGuard.Score scoreVo = clickActionGuard.verifyAndGetBaseScore(USER_ID, "sub-1", 3, intervals(3), ClickActionGuard.ClickType.CLICK);
 
         // then: 이번 배치는 저장된 위치가 없어 크리티컬 없이 계산한다
         assertThat(scoreVo.score()).isEqualTo(30L);
@@ -132,7 +135,7 @@ class ClickActionGuardTest {
         given(scoreRestoreService.isReady()).willReturn(false);
 
         // when & then
-        assertThatThrownBy(() -> clickActionGuard.verifyAndGetBaseScore(USER_ID, "sub-1", 5, ClickActionGuard.ClickType.CLICK))
+        assertThatThrownBy(() -> clickActionGuard.verifyAndGetBaseScore(USER_ID, "sub-1", 5, intervals(5), ClickActionGuard.ClickType.CLICK))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.RESTORE_SCORE_RESTORING);
@@ -156,7 +159,7 @@ class ClickActionGuardTest {
             given(objectMapper.writeValueAsString(any())).willReturn("[]");
 
             // when
-            clickActionGuard.verifyAndGetBaseScore(USER_ID, "sub-1", 7, ClickActionGuard.ClickType.ATTACK);
+            clickActionGuard.verifyAndGetBaseScore(USER_ID, "sub-1", 7, intervals(7), ClickActionGuard.ClickType.ATTACK);
 
             // then
             assertThat(registry.counter("game.actions", "type", "attack").count()).isEqualTo(1.0);
@@ -177,7 +180,7 @@ class ClickActionGuardTest {
             given(scoreRestoreService.isReady()).willReturn(false);
 
             // when
-            assertThatThrownBy(() -> clickActionGuard.verifyAndGetBaseScore(USER_ID, "sub-1", 7, ClickActionGuard.ClickType.CLICK))
+            assertThatThrownBy(() -> clickActionGuard.verifyAndGetBaseScore(USER_ID, "sub-1", 7, intervals(7), ClickActionGuard.ClickType.CLICK))
                     .isInstanceOf(BusinessException.class);
 
             // then
@@ -191,5 +194,12 @@ class ClickActionGuardTest {
 
     private static double total(SimpleMeterRegistry registry, String name) {
         return registry.find(name).counters().stream().mapToDouble(Counter::count).sum();
+    }
+
+    /** 사람이 누를 수 있는 간격(0.1초)으로 채운 클릭 간격. 클릭 사이의 간격이라 클릭 수 − 1개다 */
+    private static double[] intervals(int clickCount) {
+        double[] intervals = new double[Math.max(clickCount - 1, 0)];
+        java.util.Arrays.fill(intervals, 0.1);
+        return intervals;
     }
 }

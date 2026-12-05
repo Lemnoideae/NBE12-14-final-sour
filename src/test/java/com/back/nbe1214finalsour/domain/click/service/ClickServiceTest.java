@@ -80,6 +80,8 @@ class ClickServiceTest {
     @Mock
     private ClickCountLimiter clickCountLimiter;
     @Mock
+    private SustainedClickLimiter sustainedClickLimiter;
+    @Mock
     private ClickerService clickerService;
     @Mock
     private UserRepository userRepository;
@@ -108,7 +110,7 @@ class ClickServiceTest {
     void setUp() {
         ClickActionGuard clickActionGuard = new ClickActionGuard(
                 stringRedisTemplate, userStatusCache, userRepository,
-                actionRateLimiter, clickCountLimiter, clickerService, abuseVerificationService,
+                actionRateLimiter, clickCountLimiter, sustainedClickLimiter, clickerService, abuseVerificationService,
                 userClickerLevelCache, scoreRestoreService, objectMapper);
         clickService = new ClickService(stringRedisTemplate, userRepository, redisHandler, clickActionGuard,
                 libraryBonusChecker, allianceStandingResolver, universityCache);
@@ -120,11 +122,11 @@ class ClickServiceTest {
     }
 
     private ClickRequest request(int clickCount) {
-        return new ClickRequest(SUBMISSION_ID, clickCount, null, null);
+        return new ClickRequest(SUBMISSION_ID, clickCount, intervals(clickCount), null, null);
     }
 
     private ClickRequest requestAt(int clickCount, Double lat, Double lng) {
-        return new ClickRequest(SUBMISSION_ID, clickCount, lat, lng);
+        return new ClickRequest(SUBMISSION_ID, clickCount, intervals(clickCount), lat, lng);
     }
 
     /**
@@ -247,6 +249,35 @@ class ClickServiceTest {
         assertThatThrownBy(() -> clickService.click(USER_ID, UNIVERSITY_ID, DEPARTMENT_ID, request(3)))
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.CLICK_COUNT_EXCEEDED);
+
+        verify(abuseVerificationService).flag(USER_ID);
+    }
+
+    @Test
+    @DisplayName("클릭 간격이 하나라도 0.01초 이하면 의심 표시를 남기고 CLICK_SHORT_INTERVAL. 제출 ID와 한도는 쓰지 않는다")
+    void click_shortIntervalFlags() {
+        given(userStatusCache.find(USER_ID)).willReturn(Optional.of(UserStatus.ACTIVE));
+        ClickRequest request = new ClickRequest(SUBMISSION_ID, 3, new double[] {0.1, 0.01}, null, null);
+
+        assertThatThrownBy(() -> clickService.click(USER_ID, UNIVERSITY_ID, DEPARTMENT_ID, request))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.CLICK_SHORT_INTERVAL);
+
+        verify(abuseVerificationService).flag(USER_ID);
+        verify(stringRedisTemplate, never()).opsForValue();
+        verify(actionRateLimiter, never()).check(anyLong());
+        verify(clickCountLimiter, never()).check(anyLong(), anyInt());
+    }
+
+    @Test
+    @DisplayName("클릭 간격 개수가 클릭 수와 다르면 의심 표시를 남기고 CLICK_SHORT_INTERVAL")
+    void click_intervalCountMismatchFlags() {
+        given(userStatusCache.find(USER_ID)).willReturn(Optional.of(UserStatus.ACTIVE));
+        ClickRequest request = new ClickRequest(SUBMISSION_ID, 20, new double[] {0.5}, null, null);
+
+        assertThatThrownBy(() -> clickService.click(USER_ID, UNIVERSITY_ID, DEPARTMENT_ID, request))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.CLICK_SHORT_INTERVAL);
 
         verify(abuseVerificationService).flag(USER_ID);
     }
@@ -651,5 +682,12 @@ class ClickServiceTest {
         assertThat(response)
                 .extracting("department.id", "department.totalScore")
                 .containsExactly(DEPARTMENT_ID, 50L);
+    }
+
+    /** 사람이 누를 수 있는 간격(0.1초)으로 채운 클릭 간격. 클릭 사이의 간격이라 클릭 수 − 1개다 */
+    private static double[] intervals(int clickCount) {
+        double[] intervals = new double[Math.max(clickCount - 1, 0)];
+        java.util.Arrays.fill(intervals, 0.1);
+        return intervals;
     }
 }

@@ -169,6 +169,7 @@ class RedisKeyTest {
                 "RATELIMIT_SUPPORT_USER|ratelimit:support:user:%s|STRING|PLAIN",
                 "RATELIMIT_SUPPORT_IP|ratelimit:support:ip:%s|STRING|PLAIN",
                 "RATELIMIT_ABUSE_VERIFY|ratelimit:abuse:verify:%s|STRING|PLAIN",
+                "RATELIMIT_SUSTAINED|ratelimit:sustained:%s|STRING|PLAIN",
                 // 어뷰징 (Abuse)
                 "ABUSE_VERIFY_USER|abuse:verify:user:%s|STRING|PLAIN",
                 // 학교 (University)

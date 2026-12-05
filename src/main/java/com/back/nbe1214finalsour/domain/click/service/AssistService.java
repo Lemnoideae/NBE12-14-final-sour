@@ -41,7 +41,9 @@ public class AssistService {
     private final AllianceStandingResolver allianceStandingResolver;
 
     public AssistResponse assist(Long userId, Long universityId, AssistRequest request) {
+        String submissionId = request.submissionId();
         int clickCount = request.clickCount();
+        double[] clickIntervals = request.clickIntervals();
         Long targetUniversityId = request.targetUniversityId();
 
         // 공격과 같이 대상 검증을 먼저 한다. 거절된 요청은 제출 ID와 요청 한도를 쓰지 않는다
@@ -54,7 +56,7 @@ public class AssistService {
                     "동맹 아님 userId=" + userId + ", target=" + targetUniversityId);
         }
 
-        ClickActionGuard.Score scoreVo = clickActionGuard.verifyAndGetBaseScore(userId, request.submissionId(), clickCount, ClickActionGuard.ClickType.ASSIST);
+        ClickActionGuard.Score scoreVo = clickActionGuard.verifyAndGetBaseScore(userId, submissionId, clickCount, clickIntervals, ClickActionGuard.ClickType.ASSIST);
         long assistScore = scoreVo.score() * 3 / 10;
         BigDecimal itemMultiplier = BigDecimal.valueOf(redisHandler.getHash(RedisKey.USER_EFFECT.of(userId), "multiplier", Double.class)
                 .orElse(1.0));

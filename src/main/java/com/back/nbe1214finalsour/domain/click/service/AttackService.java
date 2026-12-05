@@ -31,8 +31,9 @@ public class AttackService {
     private static final RedisScript<List> APPLY_ATTACK = RedisScript.of(new ClassPathResource("redis/apply-attack.lua"), List.class);
 
     public AttackResponse attack(Long userId, Long universityId, AttackRequest request) {
-        int clickCount = request.clickCount();
         String submissionId = request.submissionId();
+        int clickCount = request.clickCount();
+        double[] clickIntervals = request.clickIntervals();
         Long targetUniversityId = request.targetUniversityId();
 
         // 공격할 학교와 본인 학교 비교
@@ -48,7 +49,7 @@ public class AttackService {
         }
 
         // 점수 구하기
-        ClickActionGuard.Score scoreVo = clickActionGuard.verifyAndGetBaseScore(userId, submissionId, clickCount, ClickActionGuard.ClickType.ATTACK);
+        ClickActionGuard.Score scoreVo = clickActionGuard.verifyAndGetBaseScore(userId, submissionId, clickCount, clickIntervals, ClickActionGuard.ClickType.ATTACK);
 
         // 경쟁 학교 인지 계산 + 최종 점수 계산(* 0.3)
         boolean isRival = rivalChecker.isRival(universityId, targetUniversityId);

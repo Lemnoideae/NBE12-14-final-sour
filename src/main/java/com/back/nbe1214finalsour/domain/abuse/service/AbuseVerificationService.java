@@ -86,7 +86,7 @@ public class AbuseVerificationService {
         }
 
         if (Boolean.TRUE.equals(redis.delete(RedisKey.ABUSE_VERIFY_USER.of(userId)))) {
-            redis.delete(List.of(RedisKey.RATELIMIT_ACTION.of(userId), RedisKey.RATELIMIT_CLICK.of(userId)));
+            redis.delete(List.of(RedisKey.RATELIMIT_ACTION.of(userId), RedisKey.RATELIMIT_CLICK.of(userId), RedisKey.RATELIMIT_SUSTAINED.of(userId)));
         }
     }
 
