@@ -35,12 +35,23 @@ export function MapLayer({ children }: { children: React.ReactNode }) {
     const area = ref.current?.parentElement;
     if (!area || typeof ResizeObserver === 'undefined') return;
     const update = () => {
-      if (area.clientWidth > 0 && area.clientHeight > 0) setScale(mapLayerFit({ width: area.clientWidth, height: area.clientHeight }).scale);
+      if (area.clientWidth > 0 && area.clientHeight > 0) {
+        // Legacy standalone national maps use a wider area than the design frame. Contain the frame
+        // there so the southern island remains visible; service and zoomed views retain cover fitting.
+        const containNational = area.dataset.region === '전체' && !area.closest('.game-map-service-viewport')
+          && !area.closest('[data-phone-shell="embedded"]');
+        setScale(containNational
+          ? Math.min(area.clientWidth / MAP_DESIGN_FRAME_PX.width, area.clientHeight / MAP_DESIGN_FRAME_PX.height)
+          : mapLayerFit({ width: area.clientWidth, height: area.clientHeight }).scale);
+      }
     };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(area);
-    return () => observer.disconnect();
+    const RegionObserver = area.ownerDocument.defaultView?.MutationObserver;
+    const regionObserver = RegionObserver ? new RegionObserver(update) : undefined;
+    regionObserver?.observe(area, { attributes: true, attributeFilter: ['data-region'] });
+    return () => { observer.disconnect(); regionObserver?.disconnect(); };
   }, []);
   return (
     <div

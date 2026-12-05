@@ -30,6 +30,11 @@ OUT = ROOT / 'src/assets/images/map'
 
 # Measured from the source: open sea is (97, 197, 250) ± 3 everywhere; rivers are (144, 216, 240) and lighter,
 # cloud shadows (86, 160, 221). 30 keeps both out of the sea.
+CROP_TOP = 56
+PAD_BOTTOM = 16
+PAD_RIGHT = 60
+FRAME_W = 848 + PAD_RIGHT
+FRAME_H = 1264 - CROP_TOP + PAD_BOTTOM
 SEA_RGB = np.array([97, 197, 250])
 SEA_DISTANCE = 30
 SHADOW_RGB = np.array([86, 160, 221])
@@ -213,6 +218,11 @@ def split() -> tuple[np.ndarray, dict[str, np.ndarray], dict]:
         'islands': quantize(rgba(rgb, parts['islands']), COLORS['islands']),
         'cloud-bank-north': quantize(rgba(rgb, parts['bank']), COLORS['cloud-bank-north']),
     }
+    assert (w, h) == (848, 1264), f'unexpected source dimensions: {w}x{h}'
+    for name in layers:
+        canvas = np.zeros((FRAME_H, FRAME_W, 4), np.uint8)
+        canvas[:h - CROP_TOP, :w] = layers[name][CROP_TOP:]
+        layers[name] = canvas
     assert len(parts['clouds']) == len(CLOUD_NAMES), f"expected {len(CLOUD_NAMES)} free clouds, found {len(parts['clouds'])}"
     clouds = []
     for name, part in zip(CLOUD_NAMES, parts['clouds']):
@@ -223,14 +233,26 @@ def split() -> tuple[np.ndarray, dict[str, np.ndarray], dict]:
         if side:
             sprite = mirror_complete(sprite, side)
         # Box of the completed sprite in source pixels: a left-cut cloud now starts left of the image.
-        left = x0 - (x1 - x0) if side == 'left' else x0
+        left = x0 - (x1 - x0) if side == 'left' else x0 + PAD_RIGHT if side == 'right' else x0
         layers[name] = sprite
-        clouds.append({'id': name, 'x': left, 'y': y0, 'width': int(sprite.shape[1]), 'height': y1 - y0, 'mirrored': side})
+        clouds.append({'id': name, 'x': left, 'y': y0 - CROP_TOP, 'width': int(sprite.shape[1]), 'height': y1 - y0, 'mirrored': side})
+    jeju = island_outline(parts['jeju'])
+    jeju['y0'] -= CROP_TOP
+    jeju['y1'] -= CROP_TOP
+    target = np.empty((FRAME_H, FRAME_W, 3), np.uint8)
+    target[:] = SEA_RGB
+    target[:h - CROP_TOP, :w] = rgb[CROP_TOP:]
+    # Compare the shifted right clouds to the original, not to the old cloud positions.
+    for part in parts['clouds']:
+        ys, xs = np.nonzero(part)
+        if xs.max() == w - 1:
+            target[ys - CROP_TOP, xs] = SEA_RGB
+            target[ys - CROP_TOP, xs + PAD_RIGHT] = rgb[ys, xs]
     meta = {
-        'source': SOURCE.name, 'width': w, 'height': h, 'sea': [int(c) for c in SEA_RGB], 'clouds': clouds,
-        'jeju': island_outline(parts['jeju']), 'generatedBy': 'scripts/map/split_layers.py',
+        'source': SOURCE.name, 'width': FRAME_W, 'height': FRAME_H, 'sea': [int(c) for c in SEA_RGB], 'clouds': clouds,
+        'jeju': jeju, 'generatedBy': 'scripts/map/split_layers.py',
     }
-    return rgb, layers, {**meta, 'droppedPixels': parts['dropped']}
+    return target, layers, {**meta, 'droppedPixels': parts['dropped']}
 
 
 def recompose(rgb: np.ndarray, layers: dict[str, np.ndarray], meta: dict) -> np.ndarray:

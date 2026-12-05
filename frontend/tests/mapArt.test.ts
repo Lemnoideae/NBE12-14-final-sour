@@ -30,7 +30,7 @@ dom.window.HTMLElement.prototype.scrollIntoView = function () {};
 const { render, screen, cleanup } = await import('@testing-library/react');
 const { MockGameProvider } = await import('../src/hooks/useMockGame');
 const { MapScreenPhone } = await import('../src/components/MapScreenPhone');
-const { MAP_REGIONS, MAP_DESIGN_FRAME_PX } = await import('../src/data/schoolMapLayout');
+const { MAP_REGIONS, MAP_DESIGN_FRAME_PX, JEJU_ISLAND_BOX } = await import('../src/data/schoolMapLayout');
 const { MAP_CLOUDS, MAP_IMAGE_BOX, CLOUD_DRIFT_SECONDS } = await import('../src/components/MapArt');
 const layers = JSON.parse(readFileSync(new URL('../src/assets/images/map/layers.json', import.meta.url), 'utf8'));
 
@@ -45,7 +45,8 @@ test('레이어 파일은 육지·섬·북쪽 구름띠·자유 구름 3개이�
   assert.deepEqual(layers.clouds.map((c: { id: string }) => c.id), ['clouds-right', 'clouds-left', 'clouds-bottom-right']);
   const total = LAYER_FILES.reduce((sum, name) => sum + statSync(new URL(name, MAP_DIR)).size, 0);
   assert.ok(total <= statSync(ORIGINAL).size, `${total} > ${statSync(ORIGINAL).size}`);
-  assert.deepEqual([layers.width, layers.height], [848, 1264], '원본과 같은 캔버스라 % 좌표가 그대로 맞는다');
+  assert.deepEqual([layers.width, layers.height], [908, 1224]);
+  assert.ok(JEJU_ISLAND_BOX.minY >= 0 && JEJU_ISLAND_BOX.maxY <= 100, '제주도가 프레임 안에 온전히 보인다');
 });
 
 test('이미지 상자는 옛 object-cover 상자와 같다: 설계 프레임을 덮고, 원본 비율이며, 가운데 정렬이다', () => {

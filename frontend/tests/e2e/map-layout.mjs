@@ -80,7 +80,7 @@ async function selectRegion(region, index) {
   await pause(700);
 }
 async function toggleSheet() {
-  await evaluate(`document.querySelector('[data-testid="school-list-sheet"] > button').click()`);
+  await evaluate(`document.querySelector('[data-testid="school-list-sheet"] button').click()`);
   await pause(700);
 }
 
