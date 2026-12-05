@@ -209,7 +209,7 @@ with sync_playwright() as p:
                 for area in ('campus-profile', 'campus-hud', 'campus-bubble'):
                     expect(page.locator('#' + area)).to_have_attribute('data-hidden', 'true')
                     assert page.locator('#' + area + ' > div').get_attribute('inert') is not None
-                expect(page.get_by_test_id('visit-attack-bar')).to_be_visible()
+                expect(page.get_by_test_id('visit-attack-bar')).to_have_count(1)  # no visible text, only the screen-reader status
                 expect(page.get_by_test_id('visit-nav-buttons')).to_be_visible()
                 expect(page.get_by_role('navigation', name='주요 메뉴')).to_be_visible()
                 page.wait_for_timeout(350)

@@ -162,7 +162,7 @@ test('서비스 방문 버튼은 공격을 발생시키지 않고 HUD 정보와 
   assertAbsent(within(header).queryByRole('button', { name: '지도로 돌아가기' }));
   const bar = screen.getByTestId('visit-attack-bar');
   assertAbsent(within(bar).queryByRole('button', { name: '내 학교로 돌아가기' }));
-  assert.match(bar.textContent ?? '', /캠퍼스를 누르면 공격 · 1초 단위 전송/);
+  assert.doesNotMatch(bar.textContent ?? '', /1초 단위 전송/, '전송 주기 안내는 보이지 않는다');
   assertAbsent(within(bar).queryByText(/기여도는 오르지 않아요|공격 결과를 받으면/));
   assert.equal(screen.getByTestId('attack-result').textContent, '');
   fireEvent.click(within(nav).getByRole('button', { name: '지도로 돌아가기' }));
@@ -172,7 +172,8 @@ test('서비스 방문 버튼은 공격을 발생시키지 않고 HUD 정보와 
   assert.equal(attacks.pendingClicks, 0);
   assert.equal(f.calls.length, 0);
   fireEvent.click(attackButton());
-  assert.match(bar.textContent ?? '', /미확정 공격 1회.*새로고침하지 마세요/);
+  assert.equal(attacks.pendingClicks, 1);
+  assert.equal(bar.textContent, '', '미확정 경고도 띄우지 않는다');
   await settle();
 });
 
@@ -407,6 +408,7 @@ test('연합 학교는 지원 버튼으로 바뀌어 /assists로 보내고, 서�
   await waitFor(() => assert.ok(assistButton()));
   assertAbsent(screen.queryByRole('button', { name: /캠퍼스 공격/ }), '연합 학교에는 공격 버튼이 없다');
   assert.equal(screen.getByTestId('visit-attack-bar').dataset.mode, 'assist');
+  assert.equal(screen.getByTestId('visit-attack-bar').textContent, '', '고정 안내 문구 없이 결과만 띄운다');
   for (let i = 0; i < 4; i++) fireEvent.click(assistButton());
   assert.equal(f.locked(), true, '공격과 같은 잠금을 쓴다');
   assert.equal(screen.getByTestId('visit-score').textContent, '1,000점', '서버 응답 전 점수를 추측하지 않는다');
