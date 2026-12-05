@@ -76,7 +76,8 @@ def verify(browser, url, width, height, touch=False, tools=False):
                 '/map/universities': [], '/clickers': [], '/items/me/active': None,
                 '/rankings/universities': {'items': [], 'myUniversity': None, 'hasNext': False, 'page': 0,
                                            'size': 20, 'totalCount': 0},
-                '/supports/me': {'items': [], 'page': 0, 'size': 20, 'totalCount': 0, 'hasNext': False}}
+                '/supports/me': {'items': [], 'page': 0, 'size': 20, 'totalCount': 0, 'hasNext': False},
+                '/payments/me': {'items': [], 'page': 0, 'size': 20, 'totalCount': 0, 'hasNext': False}}
         if path == '/universities/8/guestbooks':
             guestbook_reads.append(route.request.method)
             data[path] = {'items': [], 'nextCursor': None, 'hasNext': False}
@@ -225,40 +226,107 @@ def verify(browser, url, width, height, touch=False, tools=False):
             expect(menu).to_be_hidden()
             expect(trigger).to_be_focused()
             activate(trigger)
-        activate(menu.get_by_role('button', name='내 정보', exact=True))
-        expect(page.get_by_role('heading', name='내 정보', exact=True)).to_be_focused()
-        expect(page.get_by_role('region', name='내 프로필')).to_be_visible()
-        expect(page.get_by_role('form')).to_have_count(0)
-        expect(page.get_by_role('navigation', name='주요 메뉴')).to_have_count(0)
-        if width in (390, 1280):
+        wide_pc = width >= 1024
+        if wide_pc:
+            activate(menu.get_by_role('button', name='내 정보', exact=True))
+            dialog = page.get_by_role('dialog', name='내 정보')
+            expect(dialog).to_be_visible()
+            assert 'bottom-sheet-dialog--center' in (dialog.get_attribute('class') or '')
+            assert 'bottom-sheet-dialog--auto' in (dialog.get_attribute('class') or '')
+            expect(page.locator('[data-game-layout="my-campus"]')).to_be_visible()
+            expect(dialog.get_by_role('heading', name='내 정보', exact=True)).to_be_visible()
+            expect(dialog.get_by_role('region', name='내 프로필')).to_be_visible()
+            expect(dialog.get_by_role('form')).to_have_count(0)
+            expect(dialog.get_by_role('button', name='캠퍼스로 돌아가기')).to_have_count(0)
+            expect(menu).to_be_hidden()
             page.screenshot(path=str(SHOTS / f'pi-{width}-my_info.png'))
-        assert_shell()
-        assert header_styles() == styles
-        expect(menu).to_be_hidden()
-        after = typography()
-        for key in ('fontFamily', 'fontSize', 'fontWeight', 'lineHeight'):
-            assert after[key] == before[key], (key, before, after)
-        assert after['inBounds'], after
-        if width > 576:
-            assert after['centered'] and after['fitsLabel'], after
 
-        verify_back_and_guestbook(page, activate, guestbook_reads, touch, height)
+            dialog.get_by_role('button', name='결제 내역').click()
+            payment_dialog = page.get_by_role('dialog', name='크레딧 결제 내역')
+            expect(payment_dialog).to_be_visible()
+            expect(payment_dialog.get_by_role('heading', name='크레딧 결제 내역')).to_be_visible()
+            payment_dialog.get_by_role('button', name='내 정보로 돌아가기').click()
+            expect(page.get_by_role('dialog', name='내 정보')).to_be_visible()
 
-        for item, title, slug in [('문의', '내 문의', 'support'), ('닉네임 변경', '닉네임 변경', 'nickname'),
-                                  ('비밀번호 변경', '비밀번호 변경', 'password'), ('회원 탈퇴', '회원 탈퇴', 'withdrawal')]:
-            activate(trigger)
-            activate(menu.get_by_role('button', name=item, exact=True))
-            expect(page.get_by_role('heading', name=title, level=1, exact=True)).to_be_focused()
-            expect(page.get_by_role('navigation', name='주요 메뉴')).to_have_count(0)
+            dialog.get_by_role('button', name='✕ 닫기').click()
+            expect(dialog).to_have_count(0)
+            expect(trigger).to_be_focused()
+
+            assert header_styles() == styles
+            after = typography()
+            for key in ('fontFamily', 'fontSize', 'fontWeight', 'lineHeight'):
+                assert after[key] == before[key], (key, before, after)
+            assert after['inBounds'] and after['centered'] and after['fitsLabel'], after
+
+            activate(page.get_by_role('button', name='우리 학교 방명록 보기'))
+            expect(page.get_by_role('button', name='방명록 새로고침', exact=True)).to_have_count(0)
+            expect(page.get_by_text('불러온 글 0개')).to_be_visible()
+            assert guestbook_reads == ['GET']
+
+            for item, title, slug in [('문의', '내 문의', 'support'), ('닉네임 변경', '닉네임 변경', 'nickname'),
+                                      ('비밀번호 변경', '비밀번호 변경', 'password'), ('회원 탈퇴', '회원 탈퇴', 'withdrawal')]:
+                activate(trigger)
+                activate(menu.get_by_role('button', name=item, exact=True))
+                modal = page.get_by_role('dialog', name=title)
+                expect(modal).to_be_visible()
+                assert 'bottom-sheet-dialog--center' in (modal.get_attribute('class') or '')
+                assert 'bottom-sheet-dialog--auto' in (modal.get_attribute('class') or '')
+                expect(modal.get_by_role('button', name='캠퍼스로 돌아가기')).to_have_count(0)
+                expect(menu).to_be_hidden()
+                if slug == 'nickname':
+                    box = modal.bounding_box()
+                    assert box and box['height'] < 450 and box['height'] < height * 0.9, box
+                    bottom_margin = height - (box['y'] + box['height'])
+                    assert abs(box['y'] - bottom_margin) <= 2, (box, height)
+                if slug != 'support':
+                    page.screenshot(path=str(SHOTS / f'pi-{width}-{slug}.png'))
+                page.keyboard.press('Escape')
+                expect(modal).to_have_count(0)
+                expect(trigger).to_be_focused()
+        else:
+            activate(menu.get_by_role('button', name='내 정보', exact=True))
+            expect(page.get_by_role('heading', name='내 정보', exact=True)).to_be_focused()
+            expect(page.get_by_role('region', name='내 프로필')).to_be_visible()
+            expect(page.get_by_role('form')).to_have_count(0)
+            nav = page.get_by_role('navigation', name='주요 메뉴')
+            expect(nav).to_be_visible()
+            expect(nav.get_by_role('button')).to_have_count(5)
+            expect(nav.locator('[aria-current="page"]')).to_have_count(0)
+            if width == 390:
+                page.screenshot(path=str(SHOTS / f'pi-{width}-my_info.png'))
             assert_shell()
             assert header_styles() == styles
             expect(menu).to_be_hidden()
-            if width in (390, 1280) and slug != 'support':
-                page.screenshot(path=str(SHOTS / f'pi-{width}-{slug}.png'))
-            activate(page.get_by_role('button', name='캠퍼스로 돌아가기'))
-            campus = page.locator('[data-game-layout="my-campus"]')
-            expect(campus).to_be_visible()
-            expect(campus.get_by_role('main')).to_be_focused()
+            after = typography()
+            for key in ('fontFamily', 'fontSize', 'fontWeight', 'lineHeight'):
+                assert after[key] == before[key], (key, before, after)
+            assert after['inBounds'], after
+            if width > 576:
+                assert after['centered'] and after['fitsLabel'], after
+
+            verify_back_and_guestbook(page, activate, guestbook_reads, touch, height)
+
+            for item, title, slug in [('문의', '내 문의', 'support'), ('닉네임 변경', '닉네임 변경', 'nickname'),
+                                      ('비밀번호 변경', '비밀번호 변경', 'password'), ('회원 탈퇴', '회원 탈퇴', 'withdrawal')]:
+                activate(trigger)
+                activate(menu.get_by_role('button', name=item, exact=True))
+                expect(page.get_by_role('heading', name=title, level=1, exact=True)).to_be_focused()
+                nav = page.get_by_role('navigation', name='주요 메뉴')
+                expect(nav).to_be_visible()
+                expect(nav.get_by_role('button')).to_have_count(5)
+                expect(nav.locator('[aria-current="page"]')).to_have_count(0)
+                assert_shell()
+                assert header_styles() == styles
+                expect(menu).to_be_hidden()
+                if width == 390 and slug != 'support':
+                    page.screenshot(path=str(SHOTS / f'pi-{width}-{slug}.png'))
+                if slug == 'withdrawal':
+                    activate(nav.get_by_role('button', name='캠퍼스', exact=True))
+                else:
+                    activate(page.get_by_role('button', name='캠퍼스로 돌아가기'))
+                campus = page.locator('[data-game-layout="my-campus"]')
+                expect(campus).to_be_visible()
+                expect(campus.get_by_role('main')).to_be_focused()
         activate(trigger)
         activate(menu.get_by_role('button', name='로그아웃', exact=True))
         expect(menu.get_by_role('alert')).to_contain_text('로그아웃하지 못했어요.')

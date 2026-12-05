@@ -88,6 +88,17 @@ import { Smartphone, Gamepad2, Layers, Trophy, ShoppingBag, MapPin, Image as Ima
 
 /** Service flow screens (M5-D). Demo tools and design comparisons are left out of the 44px touch areas. */
 const SERVICE_VIEW_MODES = new Set<string>(['gameplay', 'signup', 'login', 'single_map', 'visiting', 'ranking', 'shop', 'alliance_apply', 'current_alliance', 'battle_apply', 'battle_status', 'support_guest', 'my_info', 'purchase_history', 'credit_charge', 'payment_result', 'payment_history', 'credit_history', 'member_support', 'nickname', 'password', 'withdrawal', 'admin']);
+type ProfileModalKind = 'my_info' | 'payment_history' | 'member_support' | 'nickname' | 'password' | 'withdrawal' | 'admin';
+const PROFILE_MODAL_TITLES: Record<ProfileModalKind, string> = {
+  my_info: '내 정보',
+  payment_history: '크레딧 결제 내역',
+  member_support: '내 문의',
+  nickname: '닉네임 변경',
+  password: '비밀번호 변경',
+  withdrawal: '회원 탈퇴',
+  admin: '관리자',
+};
+const isProfileModalMode = (mode: GameView['mode']): mode is ProfileModalKind => mode in PROFILE_MODAL_TITLES;
 /** Sign-up: the backend in API mode (SCRUM-151), the mock onboarding otherwise. */
 const SignupScreen = selectByMode<React.FC<{ onGoToCampus: () => void; onGoToLogin?: () => void }>>({ api: ApiSignupPhone, mock: OnboardingPhone });
 type OtherView = AllianceScreen | 'ranking_screens' | 'our_guestbook_screens' | 'visiting_screens' | 'chat_screens' | 'single_map'
@@ -133,6 +144,7 @@ function AppContent() {
   const setCompetitionTab = useCallback((tab: CompetitionTab) => setCompetition({ tab }), []);
   const [purchaseConfirming, setPurchaseConfirming] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
+  const [profileModal, setProfileModal] = useState<ProfileModalKind | null>(null);
   const [isMockMenuOpen, setIsMockMenuOpen] = useState<boolean>(false);
   const [mapContext, setMapContext] = useState<MapContext>(INITIAL_MAP_CONTEXT);
   const [isVisitGuestbookOpen, setIsVisitGuestbookOpen] = useState<boolean>(false);
@@ -188,11 +200,11 @@ function AppContent() {
     : undefined;
   const setLibraryActive = campusClicks.library?.setActive;
   useLayoutEffect(() => {
-    const update = () => setLibraryActive?.(viewMode === 'gameplay' && centerTab === 'campus' && document.visibilityState === 'visible');
+    const update = () => setLibraryActive?.(viewMode === 'gameplay' && centerTab === 'campus' && profileModal === null && document.visibilityState === 'visible');
     update();
     document.addEventListener('visibilitychange', update);
     return () => { document.removeEventListener('visibilitychange', update); setLibraryActive?.(false); };
-  }, [setLibraryActive, viewMode, centerTab]);
+  }, [setLibraryActive, viewMode, centerTab, profileModal]);
   const buying = itemShop?.pending || request.isPending('shop-buy');
   let visitBlocked: string | undefined;
   if (buying) visitBlocked = '아이템 구매 처리가 끝난 뒤 방문할 수 있습니다.';
@@ -220,7 +232,33 @@ function AppContent() {
     setIsVisitGuestbookOpen(false);
   }, [wideCampus]);
 
+  // Sync profile modal and viewMode across PC <-> mobile viewport transitions.
+  useEffect(() => {
+    if (gameLayout === 'wide' && isProfileModalMode(viewMode)) {
+      setProfileModal(viewMode);
+      setView({ mode: 'gameplay', schoolId: null });
+    } else if (gameLayout !== 'wide' && profileModal !== null) {
+      setView({ mode: profileModal, schoolId: null });
+      setProfileModal(null);
+    } else if (!wideCampus && profileModal !== null) {
+      setProfileModal(null);
+    }
+  }, [gameLayout, wideCampus, viewMode, profileModal]);
+
+  const closeProfileModal = () => setProfileModal(null);
+  const openProfileAction = (action: ProfileModalKind) => {
+    if (gameLayout === 'wide') {
+      setShopOpen(false);
+      if (!wideCampus) setView({ mode: 'gameplay', schoolId: null });
+      setProfileModal(action);
+    } else {
+      setProfileModal(null);
+      setViewMode(action);
+    }
+  };
+
   const goToMySchool = () => {
+    setProfileModal(null);
     setIsVisitGuestbookOpen(false);
     setActiveTab('campus');
     setView({ mode: 'gameplay', schoolId: null, focusCenter: true });
@@ -243,6 +281,7 @@ function AppContent() {
     goToMap();
   };
   const openShop = () => {
+    setProfileModal(null);
     if (API_MODE === 'api') { setShopOpen(true); return; }
     if (viewMode === 'shop') return;
     setIsVisitGuestbookOpen(false);
@@ -660,7 +699,7 @@ function AppContent() {
     <AllianceNavProvider value={allianceNav}>
       <div data-desktop-game={wideCampus ? '' : undefined} data-campus-animate={campusAnimating} className={`w-full flex flex-col items-center justify-start select-none text-[#261608] ${backdrop}`}>
         <div id="campus-profile" className="campus-collapse w-full" data-hidden={campusWideApplied}><div inert={campusWideApplied} className="min-h-0">
-        <GameProfileBar mode={API_MODE} serviceChrome={serviceChrome} nickname={playerInfo.nickname} onCampus={goToMySchool} onNavigate={setViewMode}
+        <GameProfileBar mode={API_MODE} serviceChrome={serviceChrome} nickname={playerInfo.nickname} onCampus={goToMySchool} onNavigate={openProfileAction}
           tools={MOCK_TOOLS && <button type="button" aria-haspopup="dialog" className="game-workspace-action shrink-0"
             onClick={(event) => { event.currentTarget.focus(); setIsMockMenuOpen(true); soundManager.playTabSound(); }}>
             {serviceChrome && <Wrench className="size-4 shrink-0" aria-hidden="true" />}
@@ -876,14 +915,14 @@ function AppContent() {
         ) : viewMode === 'my_info' ? (
           <div className={viewWrap}>
             <MyInfoScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} library={campusClicks.library}
-              onOpenPaymentHistory={() => setView({ mode: 'payment_history', schoolId: null })} />
+              onOpenPaymentHistory={() => setView({ mode: 'payment_history', schoolId: null })} onNavigateTab={navigateTab} />
           </div>
         ) : viewMode === 'nickname' ? (
-          <div className={viewWrap}><NicknameScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} /></div>
+          <div className={viewWrap}><NicknameScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} onNavigateTab={navigateTab} /></div>
         ) : viewMode === 'password' ? (
-          <div className={viewWrap}><PasswordScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} /></div>
+          <div className={viewWrap}><PasswordScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} onNavigateTab={navigateTab} /></div>
         ) : viewMode === 'withdrawal' ? (
-          <div className={viewWrap}><WithdrawalScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} /></div>
+          <div className={viewWrap}><WithdrawalScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} onNavigateTab={navigateTab} /></div>
         ) : viewMode === 'purchase_history' ? (
             <div className={viewWrap}>
               <PurchaseHistoryScreenPhone onBack={() => {
@@ -907,7 +946,7 @@ function AppContent() {
             </div>
         ) : viewMode === 'payment_history' ? (
             <div className={viewWrap}>
-              <PaymentHistoryScreenPhone onBack={() => setViewMode('my_info')} />
+              <PaymentHistoryScreenPhone onBack={() => setViewMode('my_info')} onNavigateTab={navigateTab} />
             </div>
         ) : viewMode === 'payment_result' && paymentSuccess ? (
           <div className={viewWrap}>
@@ -925,11 +964,11 @@ function AppContent() {
           </div>
         ) : viewMode === 'member_support' ? (
             <div className={viewWrap}>
-            <SupportMemberScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} />
+            <SupportMemberScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} onNavigateTab={navigateTab} />
           </div>
         ) : viewMode === 'admin' ? (
           <div className={viewWrap}>
-            <AdminScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} schoolName={schoolNameTest} />
+            <AdminScreenPhone onBack={goToMySchool} onGoToLogin={() => setViewMode('login')} schoolName={schoolNameTest} onNavigateTab={navigateTab} />
           </div>
         ) : viewMode === 'spritesheet' ? (
           <SpriteSheetViewer
@@ -1111,6 +1150,26 @@ function AppContent() {
             onOpenPurchaseHistory={() => setView({ mode: 'purchase_history', schoolId: null })}
             onOpenCreditCharge={() => setView({ mode: 'credit_charge', schoolId: null })}
             onOpenCreditHistory={() => setView({ mode: 'credit_history', schoolId: null })} />
+        </BottomSheetDialog>}
+        {wideCampus && profileModal && <BottomSheetDialog label={PROFILE_MODAL_TITLES[profileModal]} onClose={closeProfileModal}
+          placement="center" size={profileModal === 'admin' ? 'wide' : 'auto'}
+          restoreFocus={() => document.querySelector<HTMLElement>('.game-profile-trigger') ?? centerMain.current}>
+          {profileModal === 'my_info' ? (
+            <MyInfoScreenPhone embedded onBack={closeProfileModal} onGoToLogin={() => { setProfileModal(null); setViewMode('login'); }}
+              library={campusClicks.library} onOpenPaymentHistory={() => setProfileModal('payment_history')} />
+          ) : profileModal === 'payment_history' ? (
+            <PaymentHistoryScreenPhone embedded onBack={() => setProfileModal('my_info')} />
+          ) : profileModal === 'member_support' ? (
+            <SupportMemberScreenPhone embedded onBack={closeProfileModal} onGoToLogin={() => { setProfileModal(null); setViewMode('login'); }} />
+          ) : profileModal === 'nickname' ? (
+            <NicknameScreenPhone embedded onBack={closeProfileModal} onGoToLogin={() => { setProfileModal(null); setViewMode('login'); }} />
+          ) : profileModal === 'password' ? (
+            <PasswordScreenPhone embedded onBack={closeProfileModal} onGoToLogin={() => { setProfileModal(null); setViewMode('login'); }} />
+          ) : profileModal === 'withdrawal' ? (
+            <WithdrawalScreenPhone embedded onBack={closeProfileModal} onGoToLogin={() => { setProfileModal(null); setViewMode('login'); }} />
+          ) : (
+            <AdminScreenPhone embedded onBack={closeProfileModal} onGoToLogin={() => { setProfileModal(null); setViewMode('login'); }} schoolName={schoolNameTest} />
+          )}
         </BottomSheetDialog>}
         {/* SCRUM-121: one bot check for every screen that sends my campus clicks. */}
         {API_MODE === 'mock' && game.botCheckOpen && <BotCheckDialog onVerified={game.completeBotCheck} onClose={game.closeBotCheck} />}

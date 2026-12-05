@@ -50,16 +50,38 @@ def verify(browser, url, mode, role, width, out):
             page.screenshot(path=str(out / f'pi-5b-{mode}-{role.lower()}-menu.png'))
         if visible:
             menu.get_by_role('button', name='관리자 메뉴').click()
-            expect(page.get_by_role('heading', name='관리자', level=1)).to_be_visible()
-            if role == 'USER':
-                expect(page.get_by_test_id('admin-denied')).to_be_visible()
-                assert admin_requests == [], admin_requests
+            if width >= 1024:
+                dialog = page.get_by_role('dialog', name='관리자')
+                expect(dialog).to_be_visible()
+                assert 'bottom-sheet-dialog--center' in (dialog.get_attribute('class') or '')
+                assert 'bottom-sheet-dialog--wide' in (dialog.get_attribute('class') or '')
+                expect(dialog.get_by_role('heading', name='관리자', level=1)).to_be_visible()
+                expect(dialog.get_by_role('button', name='캠퍼스로 돌아가기')).to_have_count(0)
+                if role == 'USER':
+                    expect(dialog.get_by_test_id('admin-denied')).to_be_visible()
+                    assert admin_requests == [], admin_requests
+                else:
+                    expect(dialog.get_by_role('navigation', name='관리자 메뉴')).to_be_visible()
+                page.screenshot(path=str(out / f'pi-5b-{mode}-{role.lower()}-modal-{width}.png'))
+                dialog.get_by_role('button', name='✕ 닫기').click()
+                expect(dialog).to_have_count(0)
+                expect(trigger).to_be_focused()
+                expect(page.locator('[data-game-layout="my-campus"]')).to_be_visible()
             else:
-                expect(page.get_by_role('navigation', name='관리자 메뉴')).to_be_visible()
-            page.get_by_role('button', name='캠퍼스로 돌아가기').click()
-            campus = page.locator('[data-game-layout="my-campus"]')
-            expect(campus).to_be_visible()
-            expect(campus.get_by_role('main')).to_be_focused()
+                expect(page.get_by_role('heading', name='관리자', level=1)).to_be_visible()
+                nav = page.get_by_role('navigation', name='주요 메뉴')
+                expect(nav).to_be_visible()
+                expect(nav.get_by_role('button')).to_have_count(5)
+                expect(nav.locator('[aria-current="page"]')).to_have_count(0)
+                if role == 'USER':
+                    expect(page.get_by_test_id('admin-denied')).to_be_visible()
+                    assert admin_requests == [], admin_requests
+                else:
+                    expect(page.get_by_role('navigation', name='관리자 메뉴')).to_be_visible()
+                page.get_by_role('button', name='캠퍼스로 돌아가기').click()
+                campus = page.locator('[data-game-layout="my-campus"]')
+                expect(campus).to_be_visible()
+                expect(campus.get_by_role('main')).to_be_focused()
         print(f'PASS {mode} {role} {width} admin={visible} adminRequests={len(admin_requests)}')
     finally:
         page.close()

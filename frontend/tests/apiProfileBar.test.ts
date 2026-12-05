@@ -6,6 +6,7 @@ import React from 'react';
 import { JSDOM } from 'jsdom';
 import type { MyInfo } from '../src/api/users';
 import { stubMatchMedia } from './helpers/matchMedia';
+import { installDialogStub } from './helpers/dialogStub';
 import { assertAbsent, assertSameNode } from './helpers/domAssert';
 
 const assets = registerHooks({ load(url, context, nextLoad) {
@@ -16,6 +17,7 @@ const assets = registerHooks({ load(url, context, nextLoad) {
   return nextLoad(url, context);
 } });
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/', pretendToBeVisual: true });
+installDialogStub(dom.window);
 for (const [key, value] of Object.entries({
   window: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement, Node: dom.window.Node,
   requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window), cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window),
@@ -31,7 +33,7 @@ const { computeAccessibleName }: { computeAccessibleName: (element: Element) => 
 const { userKeys } = await import('../src/api/users');
 const { soundManager } = await import('../src/utils/sound');
 const { GameProfileBar, adminMenuVisible } = await import('../src/components/GameProfileBar');
-const { MOBILE_DEVICE_QUERY } = await import('../src/utils/deviceMode');
+const { GAME_WIDE_QUERY, MOBILE_DEVICE_QUERY } = await import('../src/utils/deviceMode');
 soundManager.enabled = false;
 after(() => { assets.deregister(); dom.window.close(); });
 
@@ -219,7 +221,10 @@ test('서비스 상단 바의 브랜드·장식 심볼과 내 정보의 캠퍼�
       fireEvent.click(screen.getByRole('button', { name: item }));
       const heading = await screen.findByRole('heading', { name: title, level: 1 });
       assertSameNode(document.activeElement, heading);
-      assertAbsent(screen.queryByRole('navigation', { name: '주요 메뉴' }));
+      const nav = screen.getByRole('navigation', { name: '주요 메뉴' });
+      const navButtons = within(nav).getAllByRole('button');
+      assert.deepEqual(navButtons.map((button) => button.textContent?.trim()), ['상점', '순위', '캠퍼스', '연합·대결', '지도']);
+      assert.equal(navButtons.filter((button) => button.getAttribute('aria-current') === 'page').length, 0);
       if (item === '내 정보') {
         assert.ok(screen.getByRole('region', { name: '내 프로필' }));
         const libraryHeading = screen.getByRole('heading', { name: '도서관 보너스' });
@@ -241,9 +246,79 @@ test('서비스 상단 바의 브랜드·장식 심볼과 내 정보의 캠퍼�
     await screen.findByRole('heading', { name: '관리자', level: 1 });
     assert.ok(await screen.findByTestId('admin-denied'));
     assert.deepEqual(adminCalls, []);
+    const adminNav = screen.getByRole('navigation', { name: '주요 메뉴' });
+    assert.equal(within(adminNav).getAllByRole('button').length, 5);
+    assert.equal(within(adminNav).getAllByRole('button').filter((button) => button.getAttribute('aria-current') === 'page').length, 0);
     fireEvent.click(screen.getByRole('button', { name: '캠퍼스로 돌아가기' }));
     const campus = document.querySelector<HTMLElement>('[data-game-layout="my-campus"]')!;
     assertSameNode(document.activeElement, within(campus).getByRole('main'));
+
+    // 모바일 프로필 화면 하단 내비게이션으로 다른 탭 이동 확인
+    profile.click();
+    fireEvent.click(screen.getByRole('button', { name: '내 정보' }));
+    await screen.findByRole('heading', { name: '내 정보', level: 1 });
+    fireEvent.click(within(screen.getByRole('navigation', { name: '주요 메뉴' })).getByRole('button', { name: '캠퍼스' }));
+    const returnedCampus = document.querySelector<HTMLElement>('[data-game-layout="my-campus"]')!;
+    assert.ok(returnedCampus);
+  } finally {
+    cleanup();
+    queryClient.clear();
+    client.session.signOut();
+  }
+});
+
+test('PC 넓은 화면에서는 프로필 메뉴 항목과 관리자를 중앙 자동 높이 모달로 연다', async () => {
+  stubMatchMedia(dom.window as unknown as Window, [GAME_WIDE_QUERY]);
+  const client = createApiClient({ fetch: (async (input) => {
+    const path = new URL(String(input), 'http://localhost').pathname.replace(/^\/api\/v1/u, '');
+    const responses: Record<string, unknown> = {
+      '/users/me': ME, '/map/universities': [], '/clickers': [], '/items/me/active': null, '/alliances/me': null,
+      '/rankings/universities': { items: [], myUniversity: null, hasNext: false, page: 0, size: 20, totalCount: 0 },
+      '/supports/me': { items: [], hasNext: false, page: 0, size: 20, totalCount: 0 },
+      '/payments/me': { items: [], hasNext: false, page: 0, size: 20, totalCount: 0 },
+    };
+    return path in responses ? Response.json({ code: 'SUCCESS', message: '', data: responses[path] })
+      : Response.json({ code: 'NOT_FOUND', message: 'No test fixture' }, { status: 404 });
+  }) as typeof fetch });
+  const queryClient = createQueryClient();
+  const defaults = queryClient.getDefaultOptions();
+  queryClient.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, gcTime: Infinity } });
+  client.session.signIn('test');
+  queryClient.setQueryData(userKeys.me, ME);
+  try {
+    render(React.createElement(ApiProvider, { client, queryClient, children: React.createElement(App) }));
+    const profile = document.querySelector<HTMLElement>('.game-profile-trigger')!;
+    const campus = document.querySelector<HTMLElement>('[data-game-layout="my-campus"]');
+    assert.ok(campus);
+
+    for (const [item, title, expectedClass] of [
+      ['내 정보', '내 정보', 'bottom-sheet-dialog--auto'],
+      ['문의', '내 문의', 'bottom-sheet-dialog--auto'],
+      ['닉네임 변경', '닉네임 변경', 'bottom-sheet-dialog--auto'],
+      ['비밀번호 변경', '비밀번호 변경', 'bottom-sheet-dialog--auto'],
+      ['회원 탈퇴', '회원 탈퇴', 'bottom-sheet-dialog--auto'],
+      ['관리자 메뉴', '관리자', 'bottom-sheet-dialog--wide'],
+    ] as const) {
+      profile.click();
+      fireEvent.click(screen.getByRole('button', { name: item }));
+      const dialog = await screen.findByRole('dialog', { name: title });
+      assert.match(dialog.className, /bottom-sheet-dialog--center/);
+      assert.match(dialog.className, new RegExp(expectedClass));
+      assert.ok(document.querySelector('[data-game-layout="my-campus"]'));
+      assertAbsent(within(dialog).queryByRole('button', { name: /캠퍼스로/ }));
+      await within(dialog).findByRole('heading', { name: title, level: 1 });
+      if (item === '내 정보') {
+        fireEvent.click(within(dialog).getByRole('button', { name: '결제 내역' }));
+        const paymentDialog = await screen.findByRole('dialog', { name: '크레딧 결제 내역' });
+        assertSameNode(paymentDialog, dialog);
+        const backToInfo = await within(paymentDialog).findByRole('button', { name: '내 정보로 돌아가기' });
+        fireEvent.click(backToInfo);
+        await screen.findByRole('dialog', { name: '내 정보' });
+      }
+      fireEvent.click(within(dialog).getByRole('button', { name: '✕ 닫기' }));
+      assertAbsent(screen.queryByRole('dialog', { name: title }));
+      assertSameNode(document.activeElement, profile);
+    }
   } finally {
     cleanup();
     queryClient.clear();
