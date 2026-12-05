@@ -66,6 +66,8 @@ class AttackServiceTest {
     @Mock
     private ClickCountLimiter clickCountLimiter;
     @Mock
+    private SustainedClickLimiter sustainedClickLimiter;
+    @Mock
     private ClickerService clickerService;
     @Mock
     private UserRepository userRepository;
@@ -92,7 +94,7 @@ class AttackServiceTest {
     void setUp() {
         ClickActionGuard clickActionGuard = new ClickActionGuard(
                 stringRedisTemplate, userStatusCache, userRepository,
-                actionRateLimiter, clickCountLimiter, clickerService, abuseVerificationService,
+                actionRateLimiter, clickCountLimiter, sustainedClickLimiter, clickerService, abuseVerificationService,
                 userClickerLevelCache, scoreRestoreService, objectMapper);
         attackService = new AttackService(clickActionGuard, stringRedisTemplate, rivalChecker, universityCache, allianceAllyChecker);
         ReflectionTestUtils.setField(clickActionGuard, "minDamageRate", 100);

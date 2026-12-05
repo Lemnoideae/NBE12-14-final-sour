@@ -61,6 +61,9 @@ class ClickActionGuardTest {
     private ClickCountLimiter clickCountLimiter;
 
     @Mock
+    private SustainedClickLimiter sustainedClickLimiter;
+
+    @Mock
     private ClickerService clickerService;
 
     @Mock

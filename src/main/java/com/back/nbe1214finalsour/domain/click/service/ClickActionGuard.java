@@ -35,6 +35,7 @@ public class ClickActionGuard {
     private final UserRepository userRepository;
     private final ActionRateLimiter actionRateLimiter;
     private final ClickCountLimiter clickCountLimiter;
+    private final SustainedClickLimiter sustainedClickLimiter;
     private final ClickerService clickerService;
     private final AbuseVerificationService abuseVerificationService;
     private final UserClickerLevelCache userClickerLevelCache;
@@ -60,10 +61,11 @@ public class ClickActionGuard {
             checkDuplicate(userId, submissionId);
             actionRateLimiter.check(userId);
             clickCountLimiter.check(userId, clickCount);
+            sustainedClickLimiter.check(userId, clickCount);
         } catch (BusinessException e) {
             // 한도 초과를 어뷰징 의심 신호로 쓴다 (SCRUM-118). 넘은 요청 자체는 지금처럼 429
             if (e.getErrorCode() == ErrorCode.CLICK_TOO_FREQUENT || e.getErrorCode() == ErrorCode.CLICK_COUNT_EXCEEDED
-                    || e.getErrorCode() == ErrorCode.CLICK_SHORT_INTERVAL) {
+                    || e.getErrorCode() == ErrorCode.CLICK_SHORT_INTERVAL || e.getErrorCode() == ErrorCode.CLICK_SUSTAINED_HIGH_RATE) {
                 abuseVerificationService.flag(userId);
             }
             throw e;

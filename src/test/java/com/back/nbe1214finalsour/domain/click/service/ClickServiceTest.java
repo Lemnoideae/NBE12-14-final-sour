@@ -80,6 +80,8 @@ class ClickServiceTest {
     @Mock
     private ClickCountLimiter clickCountLimiter;
     @Mock
+    private SustainedClickLimiter sustainedClickLimiter;
+    @Mock
     private ClickerService clickerService;
     @Mock
     private UserRepository userRepository;
@@ -108,7 +110,7 @@ class ClickServiceTest {
     void setUp() {
         ClickActionGuard clickActionGuard = new ClickActionGuard(
                 stringRedisTemplate, userStatusCache, userRepository,
-                actionRateLimiter, clickCountLimiter, clickerService, abuseVerificationService,
+                actionRateLimiter, clickCountLimiter, sustainedClickLimiter, clickerService, abuseVerificationService,
                 userClickerLevelCache, scoreRestoreService, objectMapper);
         clickService = new ClickService(stringRedisTemplate, userRepository, redisHandler, clickActionGuard,
                 libraryBonusChecker, allianceStandingResolver, universityCache);
