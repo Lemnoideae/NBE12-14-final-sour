@@ -37,7 +37,10 @@ export const Screen1NationalMap: React.FC<Screen1NationalMapProps> = ({
   const isNational = region === '전체';
   const children = serviceLayout ? childMapRegions(region) : [];
   const showClusters = isNational || children.length > 0;
-  const hint = showClusters ? '지역을 눌러 대학을 확인하세요' : '학교를 눌러 선택하세요';
+  let hint = showClusters ? '지역을 눌러 대학을 확인하세요' : '학교를 눌러 선택하세요';
+  if (serviceLayout && !isNational) {
+    hint = showClusters ? '지역 탭: 확대 · 빈 곳 더블탭: 전체 지도' : '학교 탭: 메뉴 · 빈 곳 더블탭: 상위 지도';
+  }
   const counts = countByRegion(schools);
   const administrativeCounts = countAdministrativeRegions(schools);
   const clusters = serviceLayout
@@ -181,10 +184,10 @@ export const Screen1NationalMap: React.FC<Screen1NationalMapProps> = ({
             openMenuSchoolId={openMenuSchoolId} menuId={menuId} landViewport={serviceLayout ? viewport : undefined} />
         )}
         {!workspace && (
-          <div data-map-overlay className={`absolute bottom-2 z-25 pointer-events-none ${
+          <div data-map-overlay className={`absolute bottom-2 z-25 pointer-events-none max-w-[calc(100%-16px)] ${
             serviceLayout && isNational ? 'game-map-national-hint right-2' : 'left-1/2 -translate-x-1/2'
           }`}>
-            <div className="rpg-box px-2.5 py-1 bg-[#fdf5df]/95 border-2 border-[#261608] shadow-[2px_2px_0px_#261608] flex items-center gap-1.5 whitespace-nowrap animate-pulse">
+            <div className="rpg-box px-2.5 py-1 bg-[#fdf5df]/95 border-2 border-[#261608] shadow-[2px_2px_0px_#261608] flex items-center gap-1.5 animate-pulse">
               <Hand className="w-3 h-3 text-[#b45309]" />
               <span className="font-pixel text-[10px] font-black text-[#261608]">{hint}</span>
             </div>

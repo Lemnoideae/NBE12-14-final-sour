@@ -76,7 +76,6 @@ with sync_playwright() as playwright:
     nav.tab(page, '지도')
     page.get_by_role('textbox', name='학교 검색').fill('서울대학교')
     page.get_by_role('list', name='학교 목록').get_by_text('서울대학교', exact=True).tap()
-    page.get_by_role('button', name='선택한 학교 서울대학교 메뉴').tap()
     page.get_by_role('region', name='서울대학교 학교 메뉴').get_by_role('button', name='캠퍼스 방문').tap()
     action = page.locator('[data-visit-action]')
     expect(action).to_be_enabled()
