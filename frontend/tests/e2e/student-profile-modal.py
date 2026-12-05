@@ -79,7 +79,7 @@ def run(browser, width, height, screen):
         expect(dialog.get_by_role('button', name='닫기')).to_be_focused()
         card = dialog.get_by_role('region', name='학생 학생 정보')
         expect(card).to_be_visible()
-        for text in ['서울대학교', '컴퓨터학과', 'Lv.2 · 클릭당 20점', '1,234점', '567점']:
+        for text in ['서울대학교', '컴퓨터학과', 'Lv.2', '1,234점', '567점']:
             expect(card.get_by_text(text, exact=True)).to_be_visible()
         assert '학교 이메일' not in card.inner_text()
         box = dialog.bounding_box()

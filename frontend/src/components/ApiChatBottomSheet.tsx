@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type
 import { ArrowLeftRight, ChevronDown, Plus, RefreshCw, School, Search, Send, ShieldAlert, UsersRound } from 'lucide-react';
 import { useApiClient, useAuthSession } from '../api/ApiProvider';
 import { useMyAlliance } from '../api/alliances';
-import { allianceRoom, type ChatRoom } from '../api/chat';
+import { allianceRoom, type ChatMessage, type ChatRoom } from '../api/chat';
 import type { ChatConnectionFactory } from '../api/chatConnection';
 import { createRoomChat, type RoomChat } from '../api/roomChat';
 import { useSharedUniversityChat } from '../api/sharedRoomChat';
@@ -10,6 +10,8 @@ import { errorMessage } from '../api/errors';
 import { useMyInfo, type MyInfo } from '../api/users';
 import { useChatScroll } from '../hooks/useChatScroll';
 import type { AllianceEntry } from './ApiAllianceScreenPhone';
+import { ImageFallback } from './SharedImage';
+import { StudentProfileDialog } from './StudentProfileDialog';
 
 const BUTTON = 'pixel-plaque min-h-11 min-w-11 px-2 text-xs font-bold cursor-pointer disabled:opacity-50';
 const button = (color = 'plaque-parchment') => `${BUTTON} ${color}`;
@@ -131,6 +133,7 @@ function ChatRoomPanel({ me, room, noticePrefix, label, visible, connectionFacto
 function RoomPanelView({ chat, me, noticePrefix, label, visible, showSchool = false }: { chat: RoomChat; me: MyInfo; noticePrefix?: string; label: string; visible: boolean; showSchool?: boolean }) {
   const state = useSyncExternalStore(chat.subscribe, chat.getSnapshot, chat.getSnapshot);
   const [draft, setDraft] = useState('');
+  const [selected, setSelected] = useState<{ userId: number; trigger: HTMLButtonElement } | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const id = useId();
   const scroll = useChatScroll(state.messages, visible,
@@ -163,14 +166,19 @@ function RoomPanelView({ chat, me, noticePrefix, label, visible, showSchool = fa
       {state.initialized && state.messages.length === 0 && <p role="status" className="text-center text-xs my-4">아직 메시지가 없어요. 첫 대화를 시작해 보세요.</p>}
       <ol className="flex flex-col gap-2.5">
         {state.messages.map((message) => <li key={message.messageId} data-message-id={message.messageId} data-testid="chat-message"
-          className={`flex flex-col gap-0.5 ${message.userId === me.id ? 'items-end' : 'items-start'}`}>
-          <div className="flex flex-wrap gap-1 text-[10px] text-[#8b5327]">
-            <span className="font-bold">{message.nickname}</span>{showSchool && <span>({message.universityName})</span>}
-            <time dateTime={message.createdAt}>{time.format(new Date(message.createdAt))}</time>
+          className={`flex items-start gap-1.5 ${message.userId === me.id ? 'flex-row-reverse' : ''}`}>
+          {message.userId !== me.id && <ChatAvatar message={message} me={me} schoolOnly={showSchool} />}
+          <div className={`flex min-w-0 flex-1 flex-col gap-0.5 ${message.userId === me.id ? 'items-end' : 'items-start'}`}>
+            <div className="flex flex-wrap gap-1 text-[10px] text-[#8b5327]">
+              <button type="button" aria-label={`${message.nickname} 학생 정보 보기`}
+                className="font-bold underline decoration-dotted underline-offset-2 cursor-pointer"
+                onClick={(event) => setSelected({ userId: message.userId, trigger: event.currentTarget })}>{message.nickname}</button>{showSchool && <span>({message.universityName})</span>}
+              <time dateTime={message.createdAt}>{time.format(new Date(message.createdAt))}</time>
+            </div>
+            <p className={`max-w-[85%] min-w-0 border-2 border-[#261608] shadow-[2px_2px_0px_#261608] px-2.5 py-1.5 text-xs whitespace-pre-wrap [overflow-wrap:anywhere] ${message.userId === me.id ? 'bg-[#fef08a]' : 'bg-white'}`}>
+              {message.content}
+            </p>
           </div>
-          <p className={`max-w-[85%] min-w-0 border-2 border-[#261608] shadow-[2px_2px_0px_#261608] px-2.5 py-1.5 text-xs whitespace-pre-wrap [overflow-wrap:anywhere] ${message.userId === me.id ? 'bg-[#fef08a]' : 'bg-white'}`}>
-            {message.content}
-          </p>
         </li>)}
       </ol>
     </div>
@@ -194,5 +202,21 @@ function RoomPanelView({ chat, me, noticePrefix, label, visible, showSchool = fa
       </div>
       <p id={`${id}-help`} className="text-[10px] mt-1">{length}/200자 · 1초에 1개 · Enter 전송, Shift+Enter 줄바꿈</p>
     </form>
+    {selected && <StudentProfileDialog userId={selected.userId} trigger={selected.trigger} onClose={() => setSelected(null)} />}
   </>;
+}
+
+/**
+ * The sender's picture beside a message. School chat: their own profile image, else the school logo (everyone there
+ * is from my school, so mine stands in when the message has none). Alliance chat: always the sender's school logo.
+ * Without any image the school's first letter is drawn. Decorative: the nickname is right next to it.
+ */
+function ChatAvatar({ message, me, schoolOnly }: { message: ChatMessage; me: MyInfo; schoolOnly: boolean }) {
+  const schoolLogo = message.universityLogoUrl ?? (schoolOnly ? null : me.university.logoUrl);
+  const url = (schoolOnly ? null : message.profileImageUrl) ?? schoolLogo;
+  const kind = url && url === schoolLogo ? 'school' : url ? 'profile' : 'none';
+  return <span aria-hidden="true" data-testid="chat-avatar" data-avatar={kind}
+    className="grid size-7 shrink-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center overflow-hidden border-2 border-[#261608] bg-[#0284c7] text-[11px] font-bold text-white">
+    <ImageFallback url={url ?? undefined} name={message.universityName} className="size-full" />
+  </span>;
 }

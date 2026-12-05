@@ -10,7 +10,8 @@ export interface GuestbookItem {
   content: string;
   likeCount: number;
   likedByMe: boolean;
-  author: { userId: number | null; nickname: string; universityName: string };
+  /** universityLogoUrl: the author's school logo now; null without one (older servers omit it). */
+  author: { userId: number | null; nickname: string; universityName: string; universityLogoUrl?: string | null };
   createdAt: string;
 }
 export interface GuestbookPage {

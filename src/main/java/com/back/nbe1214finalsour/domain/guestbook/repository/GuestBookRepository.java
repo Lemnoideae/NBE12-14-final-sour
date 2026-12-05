@@ -22,7 +22,7 @@ public interface GuestBookRepository extends JpaRepository<GuestBook, Long> {
     @Query("""
             select new com.back.nbe1214finalsour.domain.guestbook.dto.GuestBookListRow(
                 g.id, g.content, g.likeCount, author.id, author.status, author.deletedAt,
-                author.nickname, authorUniversity.name, g.createdAt)
+                author.nickname, authorUniversity.name, authorUniversity.logoUrl, g.createdAt)
             from GuestBook g
             join User author on author.id = g.userId
             join University authorUniversity on authorUniversity.id = author.universityId
@@ -35,7 +35,7 @@ public interface GuestBookRepository extends JpaRepository<GuestBook, Long> {
     @Query("""
             select new com.back.nbe1214finalsour.domain.guestbook.dto.GuestBookListRow(
                 g.id, g.content, g.likeCount, author.id, author.status, author.deletedAt,
-                author.nickname, authorUniversity.name, g.createdAt)
+                author.nickname, authorUniversity.name, authorUniversity.logoUrl, g.createdAt)
             from GuestBook g
             join User author on author.id = g.userId
             join University authorUniversity on authorUniversity.id = author.universityId

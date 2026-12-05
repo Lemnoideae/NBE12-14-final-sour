@@ -56,9 +56,17 @@ test('프로필은 누를 때만 요청하고 로딩 후 비공개 필드 없는
   within(dialog).getByRole('status'); assert.deepEqual(f.paths, ['/api/v1/users/42/profile']);
   await act(async () => finish(ok(profile)));
   const card = await screen.findByRole('region', { name: '학생 학생 정보' });
-  for (const text of ['학생', '방문학교', '컴퓨터학과', 'Lv.2 · 클릭당 20점', '1,234점', '567점']) within(card).getByText(text);
+  for (const text of ['학생', '방문학교', '컴퓨터학과', 'Lv.2', '1,234점', '567점']) within(card).getByText(text);
+  assert.doesNotMatch(card.textContent ?? '', /클릭당/);
   assert.doesNotMatch(card.textContent ?? '', /학교 이메일|private@example/);
-  fireEvent.click(within(dialog).getByRole('button', { name: '닫기' }));
+  // 닫기는 모달 오른쪽 위 모서리의 갈색 배경·테두리 X 버튼 하나뿐이다
+  const close = within(dialog).getByRole('button', { name: '닫기' });
+  assertSameNode(close.parentElement, dialog);
+  assert.ok(close.classList.contains('absolute') && close.classList.contains('right-2') && close.classList.contains('top-1'));
+  const box = within(close).getByTestId('close-box');
+  assert.ok(box.classList.contains('bg-[#8b5327]') && box.classList.contains('border-2'), '갈색 배경과 테두리');
+  assert.equal(close.textContent, ''); assert.ok(close.querySelector('svg[aria-hidden="true"]'));
+  fireEvent.click(close);
   assertAbsent(screen.queryByRole('dialog', { name: '학생 정보' })); assertSameNode(document.activeElement, trigger);
 });
 
@@ -78,6 +86,23 @@ test('cancel로 닫으면 초점을 복원한다', async () => {
   fireEvent(dialog, new dom.window.Event('cancel', { bubbles: true, cancelable: true }));
   await waitFor(() => assertAbsent(screen.queryByRole('dialog', { name: '학생 정보' })));
   assertSameNode(document.activeElement, trigger);
+});
+
+test('모달 바깥(배경)을 누르면 닫히고, 모달 안의 빈 곳을 누르면 그대로다', async () => {
+  mount(); await screen.findByText('응원0'); const trigger = screen.getByRole('button', { name: '학생 학생 정보 보기' });
+  trigger.focus(); fireEvent.click(trigger); const dialog = await screen.findByRole('dialog', { name: '학생 정보' });
+  dialog.getBoundingClientRect = () => ({ x: 100, y: 100, left: 100, top: 100, right: 400, bottom: 400, width: 300, height: 300, toJSON() {} });
+  // 모달의 여백(패딩)을 누르면 대상은 dialog지만 상자 안이라 닫히지 않는다
+  fireEvent.click(dialog, { clientX: 105, clientY: 105 });
+  assertSameNode(screen.getByRole('dialog', { name: '학생 정보' }), dialog);
+  // 상자 안 내용을 눌러도 닫히지 않는다
+  fireEvent.click(within(dialog).getByRole('heading', { name: '학생 정보' }), { clientX: 10, clientY: 10 });
+  assertSameNode(screen.getByRole('dialog', { name: '학생 정보' }), dialog);
+  // 배경(::backdrop)을 누르면 대상은 dialog이고 상자 밖 좌표다
+  fireEvent.click(dialog, { clientX: 20, clientY: 20 });
+  await waitFor(() => assertAbsent(screen.queryByRole('dialog', { name: '학생 정보' })));
+  assertSameNode(document.activeElement, trigger);
+  screen.getByText('응원0');
 });
 
 test('비로그인 안내는 요청 없이 로그인 이동하며 로그인 콜백이 없으면 버튼도 없다', async () => {

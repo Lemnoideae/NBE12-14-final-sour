@@ -25,6 +25,10 @@ export interface ChatMessage {
   userId: number;
   nickname: string;
   universityName: string;
+  /** The sender's own profile image when the message was sent; null without one (older servers send neither field). */
+  profileImageUrl?: string | null;
+  /** The sender's school logo when the message was sent; null without one. */
+  universityLogoUrl?: string | null;
   content: string;
   createdAt: string;
 }
@@ -38,8 +42,10 @@ export function isChatMessage(value: unknown, room: ChatRoom): value is ChatMess
   return record(value) && positiveSafeInteger(value.messageId)
     && value.roomId === chatRoomId(room) && Number.isSafeInteger(value.userId) && Number(value.userId) > 0
     && typeof value.nickname === 'string' && typeof value.universityName === 'string' && typeof value.content === 'string'
-    && typeof value.createdAt === 'string' && Number.isFinite(Date.parse(value.createdAt));
+    && typeof value.createdAt === 'string' && Number.isFinite(Date.parse(value.createdAt))
+    && optionalText(value.profileImageUrl) && optionalText(value.universityLogoUrl);
 }
+const optionalText = (value: unknown) => value === undefined || value === null || typeof value === 'string';
 
 export function parseChatMessage(body: string, room: ChatRoom): ChatMessage {
   let value: unknown;

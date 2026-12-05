@@ -100,7 +100,7 @@ class ChatRelayIntegrationTest {
 
     private ChatMessageResponse message(long universityId, String content) {
         return new ChatMessageResponse((long) this.sequence.incrementAndGet(), ChatRoomId.university(universityId),
-                7L, "닉네임", "테스트대학교", content, OffsetDateTime.of(2026, 11, 17, 18, 30, 0, 0, ZoneOffset.ofHours(9)));
+                7L, "닉네임", "테스트대학교", null, null, content, OffsetDateTime.of(2026, 11, 17, 18, 30, 0, 0, ZoneOffset.ofHours(9)));
     }
 
     private void publishRaw(String channel, String body) {
