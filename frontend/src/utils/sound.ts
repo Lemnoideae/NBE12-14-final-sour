@@ -1,15 +1,7 @@
 // Web Audio API Retro 8-bit Sound Synthesizer, plus recorded clips for the campus tap
-import { ATTACK_CRIT_PUNCH_CLIPS, ATTACK_PUNCH_CLIPS, BUBBLE_POP_CLIPS } from '../data/sfxClips';
-import { SAMPLE_GAIN, SampleBank } from './sfxSamples';
+import { ATTACK_THUD_CLIPS, ATTACK_WHOOSH_CLIPS, BUBBLE_POP_CLIPS } from '../data/sfxClips';
+import { SampleBank } from './sfxSamples';
 import { AudioEngine, audioEngine } from './audioEngine';
-
-/**
- * The punch clips are level-matched to the bubble pops by scripts/sfx/normalize-sfx.sh. The normal punch plays at the
- * shared clip gain; the heavy critical punch plays 3 dB lower so it does not jump out over rapid taps.
- */
-export const ATTACK_CRIT_PUNCH_DB = -3;
-export const ATTACK_PUNCH_GAIN = SAMPLE_GAIN;
-export const ATTACK_CRIT_PUNCH_GAIN = SAMPLE_GAIN * 10 ** (ATTACK_CRIT_PUNCH_DB / 20);
 
 export class RetroSoundManager {
   private ctx: AudioContext | null = null;
@@ -18,8 +10,8 @@ export class RetroSoundManager {
   /** The clip banks are replaceable so tests can feed decoded clips without a network. */
   constructor(
     private readonly popClips: SampleBank = new SampleBank(BUBBLE_POP_CLIPS),
-    private readonly punchClips: SampleBank = new SampleBank(ATTACK_PUNCH_CLIPS, { gain: ATTACK_PUNCH_GAIN }),
-    private readonly critPunchClips: SampleBank = new SampleBank(ATTACK_CRIT_PUNCH_CLIPS, { gain: ATTACK_CRIT_PUNCH_GAIN }),
+    private readonly whooshClips: SampleBank = new SampleBank(ATTACK_WHOOSH_CLIPS),
+    private readonly thudClips: SampleBank = new SampleBank(ATTACK_THUD_CLIPS),
     private readonly engine: AudioEngine = new AudioEngine(),
   ) {}
 
@@ -29,8 +21,8 @@ export class RetroSoundManager {
       if (this.ctx) {
         // Decode the clips on the first sound, which always follows a user gesture. Failures fall back to synthesis.
         void this.popClips.load(this.ctx);
-        void this.punchClips.load(this.ctx);
-        void this.critPunchClips.load(this.ctx);
+        void this.whooshClips.load(this.ctx);
+        void this.thudClips.load(this.ctx);
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
@@ -68,20 +60,26 @@ export class RetroSoundManager {
     }
   }
 
-  /**
-   * Attack tap on another school: the punch clip, or the heavy punch on a critical hit (no chime: the clip is the
-   * critical sound). Until the clips are decoded (or if they fail to load), the synthesized blast plays instead.
-   */
-  public playAttackSound(isCrit: boolean = false) {
+  /** Play a launch clip only when a pebble actually flies. */
+  public playAttackLaunchSound() {
+    if (!this.enabled) return;
+    try {
+      this.initContext();
+      const out = this.engine.bus('sfx');
+      if (this.ctx && out) this.whooshClips.play(this.ctx, out);
+    } catch { /* Audio playback may be blocked by browser policy. */ }
+  }
+
+  /** Play the impact at landing; critical hits add the chime. */
+  public playAttackImpactSound(isCrit: boolean = false) {
     if (!this.enabled) return;
     try {
       this.initContext();
       const out = this.engine.bus('sfx');
       if (!this.ctx || !out) return;
-      if (!(isCrit ? this.critPunchClips : this.punchClips).play(this.ctx, out)) this.playBlast(this.ctx, out, isCrit ? 1.3 : 1);
-    } catch {
-      // Audio playback might be prevented by browser policy
-    }
+      if (!this.thudClips.play(this.ctx, out)) this.playBlast(this.ctx, out, isCrit ? 1.3 : 1);
+      if (isCrit) this.playCritChime(this.ctx, out);
+    } catch { /* Audio playback may be blocked by browser policy. */ }
   }
 
   /** Assist tap on an ally school: a game heal, rising sparkle notes. A critical assist adds the crit chime. */

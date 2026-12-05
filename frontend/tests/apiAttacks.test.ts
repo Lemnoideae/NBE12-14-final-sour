@@ -665,6 +665,70 @@ test('공격 탭을 누르면 화면 밖에서 돌멩이가 날아가고, 돌멩
   assert.equal(screen.queryAllByTestId('attack-pebble').length, 0, '도착한 돌멩이는 사라진다');
 });
 
+test('공격 발사와 착탄 소리는 실제 비행과 착탄에 맞고 상한에서는 착탄만 재생한다', async () => {
+  const events: string[] = [];
+  const launch = soundManager.playAttackLaunchSound;
+  const impact = soundManager.playAttackImpactSound;
+  soundManager.playAttackLaunchSound = () => { events.push('launch'); };
+  soundManager.playAttackImpactSound = (crit = false) => { events.push(`impact:${crit}`); };
+  try {
+    mount();
+    await waitFor(() => assert.ok(attackButton()));
+    for (let i = 0; i < 8; i++) fireEvent.click(attackButton());
+    assert.deepEqual(events, Array(8).fill('launch'));
+    fireEvent.click(attackButton());
+    assert.deepEqual(events.slice(-1), ['impact:false']);
+    fireEvent.animationEnd(screen.getAllByTestId('attack-pebble')[0]);
+    assert.deepEqual(events.slice(-2), ['impact:false', 'impact:false']);
+  } finally {
+    soundManager.playAttackLaunchSound = launch;
+    soundManager.playAttackImpactSound = impact;
+  }
+});
+
+test('크리티컬 공격은 착탄할 때만 크리티컬 착탄음을 요청한다', async () => {
+  const events: string[] = [];
+  const launch = soundManager.playAttackLaunchSound;
+  const impact = soundManager.playAttackImpactSound;
+  soundManager.playAttackLaunchSound = () => { events.push('launch'); };
+  soundManager.playAttackImpactSound = (crit = false) => { events.push(`impact:${crit}`); };
+  try {
+    mount({ respond: () => ok({ ...ANSWER, criticalIndex: [0], damageRateIndex: SLOT_RATES }) });
+    await waitFor(() => assert.ok(attackButton()));
+    attackTap();
+    await settle();
+    events.length = 0;
+    fireEvent.click(attackButton());
+    assert.deepEqual(events, ['launch']);
+    fireEvent.animationEnd(screen.getByTestId('attack-pebble'));
+    assert.deepEqual(events, ['launch', 'impact:true']);
+  } finally {
+    soundManager.playAttackLaunchSound = launch;
+    soundManager.playAttackImpactSound = impact;
+  }
+});
+
+test('reduced motion 공격은 발사음 없이 즉시 착탄음만 재생한다', async () => {
+  const events: string[] = [];
+  const original = dom.window.matchMedia;
+  const launch = soundManager.playAttackLaunchSound;
+  const impact = soundManager.playAttackImpactSound;
+  dom.window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList);
+  soundManager.playAttackLaunchSound = () => { events.push('launch'); };
+  soundManager.playAttackImpactSound = () => { events.push('impact'); };
+  try {
+    mount();
+    await waitFor(() => assert.ok(attackButton()));
+    fireEvent.click(attackButton());
+    assert.deepEqual(events, ['impact']);
+    assert.equal(screen.queryAllByTestId('attack-pebble').length, 0);
+  } finally {
+    dom.window.matchMedia = original;
+    soundManager.playAttackLaunchSound = launch;
+    soundManager.playAttackImpactSound = impact;
+  }
+});
+
 test('돌멩이가 이미 8개 날아가는 중이면 9번째 공격 탭은 돌멩이 없이 바로 데미지를 띄운다', async () => {
   // given: 8번 눌러 돌멩이 8개가 날아가는 중이다
   mount({ respond: () => ok({ ...ANSWER, criticalIndex: [0], damageRateIndex: SLOT_RATES }) });
