@@ -61,12 +61,12 @@ class GrafanaCampusTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_script(self, token: str | None = TOKEN):
+    def run_script(self, token: str | None = TOKEN, extra: list[str] | None = None):
         env = {k: v for k, v in os.environ.items() if not k.startswith('GRAFANA_')}
         if token is not None:
             env['GRAFANA_TOKEN'] = token
         return subprocess.run(
-            [sys.executable, str(SCRIPT), '--url', self.url, '--out', str(self.out)],
+            [sys.executable, str(SCRIPT), '--url', self.url, '--out', str(self.out), *(extra or [])],
             env=env, capture_output=True, text=True, timeout=60)
 
     def test_queries_every_window_and_summarizes_series(self):
@@ -107,6 +107,28 @@ class GrafanaCampusTest(unittest.TestCase):
         series = metrics['API별 초당 요청']['series'][0]
         self.assertEqual({'uri': '/api/v1/campus/me'}, series['labels'])
         self.assertEqual((2, 1.5, 2.0, 1.0), (series['points'], series['mean'], series['max'], series['min']))
+
+    def test_window_option_replaces_default_windows(self):
+        result = self.run_script(extra=['--window', '700 VU 유지', '2026-12-06T16:54:52+09:00', '2026-12-06T17:04:52+09:00'])
+        self.assertEqual(0, result.returncode, result.stderr)
+
+        data = json.loads(self.out.read_text(encoding='utf-8'))
+        self.assertEqual(['700 VU 유지'], [w['label'] for w in data['windows']])
+        self.assertEqual(len(data['windows'][0]['metrics']), len(FakeGrafana.requests))
+        # 2026-12-06 16:54:52~17:04:52 KST
+        self.assertEqual(('1796543692000', '1796544292000'),
+                         (FakeGrafana.requests[0]['body']['from'], FakeGrafana.requests[0]['body']['to']))
+
+    def test_invalid_window_fails_without_request(self):
+        for start, end in [('2026-12-06T16:54:52', '2026-12-06T17:04:52'),
+                           ('2026-12-06T17:04:52+09:00', '2026-12-06T16:54:52+09:00'),
+                           ('어제', '2026-12-06T17:04:52+09:00')]:
+            with self.subTest(start=start, end=end):
+                result = self.run_script(extra=['--window', 'x', start, end])
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn('구간 "x"', result.stderr)
+                self.assertEqual([], FakeGrafana.requests)
+                self.assertFalse(self.out.exists())
 
     def test_missing_token_fails_without_request(self):
         result = self.run_script(token=None)
