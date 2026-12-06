@@ -687,6 +687,63 @@ test('API PC·모바일 명예의 전당, 목록, 내 순위는 이름과 점수
   } finally { hooks.deregister(); }
 });
 
+for (const desktopPanel of [true, false]) {
+  test(`게임 순위 ${desktopPanel ? 'PC' : '모바일'}: 개인·학과 목록과 내 행의 로고 및 대체 글자`, async () => {
+    const hookUrl = new URL('../src/hooks/useRankingBoard.ts', import.meta.url).href;
+    const hookModule = `data:text/javascript,${encodeURIComponent(`export { useApiRankingBoard as useRankingBoard } from '${hookUrl}';`)}`;
+    const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
+      if (context.parentURL?.includes('ranking-crest-sensor') && specifier === '../hooks/useRankingBoard') return { url: hookModule, shortCircuit: true };
+      return nextResolve(specifier, context);
+    } });
+    try {
+      const componentUrl = new URL('../src/components/RankingsView.tsx?ranking-crest-sensor', import.meta.url).href;
+      const { RankingsView: ApiRankingsView } = await import(componentUrl);
+      const userLogo = 'https://example.test/user.png';
+      const profileLogo = 'https://example.test/profile.png';
+      const deptLogo = 'https://example.test/department.png';
+      for (const loaded of [true, false]) {
+        const other = { ...USER_PAGE.items[0], rank: 4, profileImageUrl: userLogo };
+        const own = { ...other, rank: 5, userId: ME.id, nickname: ME.nickname, profileImageUrl: userLogo };
+        const users = { ...USER_PAGE, items: loaded ? [other, own] : [other], hasNext: false };
+        const departments = { ...DEPT_PAGE, items: [
+          { ...DEPT_PAGE.items[0], rank: 4, logoUrl: deptLogo },
+          { ...DEPT_PAGE.items[1], rank: 5 },
+        ] };
+        const client = createApiClient({ fetch: (async input => {
+          const path = new URL(String(input), 'http://localhost').pathname;
+          if (path.endsWith('/rankings/universities')) return ok({ ...SCHOOL_PAGES[0], hasNext: false });
+          if (path.endsWith('/departments')) return ok(departments);
+          if (path.endsWith('/users')) return ok(users);
+          if (path.endsWith('/users/me')) return ok({ ...ME, profileImageUrl: profileLogo });
+          throw new Error(`Unexpected path: ${path}`);
+        }) as typeof fetch });
+        const queryClient = createQueryClient(); clients.push(queryClient);
+        client.session.signIn('member-a'); queryClient.setQueryData(userKeys.me, { ...ME, profileImageUrl: profileLogo });
+        render(React.createElement(ApiProvider, { client, queryClient, children: React.createElement(ApiRankingsView, { currentSchoolScore: 0, desktopPanel }) }));
+        fireEvent.click(screen.getByRole('button', { name: '교내 개인' }));
+        const userName = await screen.findByText('다른학생');
+        const userRow = userName.closest('.game-ranking-row')!;
+        assert.equal(userRow.querySelector('img')?.getAttribute('src'), userLogo);
+        const mine = document.querySelector('.game-ranking-self')!;
+        assert.equal(mine.querySelector('img')?.getAttribute('src'), loaded ? userLogo : profileLogo);
+        if (loaded) {
+          const ownRow = screen.getAllByText(ME.nickname).map(node => node.closest('.game-ranking-row')).find(Boolean);
+          assert.equal(ownRow?.querySelector('img')?.getAttribute('src'), userLogo);
+        }
+        fireEvent.click(screen.getByRole('button', { name: '교내 학과' }));
+        const deptName = await screen.findByText('서버학과');
+        const fallbackRow = deptName.closest('.game-ranking-row')!;
+        assertAbsent(fallbackRow.querySelector('img'));
+        assert.equal(fallbackRow.querySelector('[aria-hidden="true"] span')?.textContent, '서');
+        const deptRow = screen.getAllByText('컴퓨터소프트웨어학부').map(node => node.closest('.game-ranking-row')).find(Boolean);
+        assert.equal(deptRow?.querySelector('img')?.getAttribute('src'), deptLogo);
+        assert.equal(document.querySelector('.game-ranking-self img')?.getAttribute('src'), deptLogo);
+        cleanup();
+      }
+    } finally { hooks.deregister(); }
+  });
+}
+
 test('Java 계약 센서: 순위 DTO 필드와 경로가 바뀌면 api/rankings.ts와 useRankingBoard를 재검토한다', () => {
   const root = new URL('../../src/main/java/com/back/nbe1214finalsour/domain/university/', import.meta.url);
   const records = (file: string) => Object.fromEntries([...readJava(new URL(`dto/${file}.java`, root))

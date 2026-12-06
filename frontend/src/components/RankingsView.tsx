@@ -85,8 +85,7 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
         className={`${sizeClass} border-2 border-[#261608] flex items-center justify-center shrink-0 shadow-[1px_1px_0px_#261608] font-pixel text-white`}
         style={{ backgroundColor: bgColor }}
       >
-        {item.schoolId === undefined ? <span className="drop-shadow-[1px_1px_0px_#261608]">{syllable}</span>
-          : <RankingRowImage row={item} className="h-full w-full" />}
+        <RankingRowImage row={item} className="h-full w-full" fallback={<span className="drop-shadow-[1px_1px_0px_#261608]">{syllable}</span>} />
       </span>
     );
   };
