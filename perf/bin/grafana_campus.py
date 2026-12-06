@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""내 캠퍼스 Before/After 측정 구간의 서버 지표를 Grafana에서 읽어 요약한다.
+"""부하 측정 구간의 서버 지표를 Grafana에서 읽어 요약한다. 기본 구간은 내 캠퍼스 Before/After 측정이다.
 
 - 쿼리는 `monitoring/grafana/dashboards/app-overview.json`(앱 개요 대시보드)에서 읽는다.
 - Grafana의 읽기 전용 쿼리 API(`POST /api/ds/query`)만 쓴다.
@@ -8,6 +8,9 @@
 사용 (fish):
     read -s -x -P 'Grafana 토큰: ' GRAFANA_TOKEN
     python3 perf/bin/grafana_campus.py
+    # 다른 측정 구간: --window 이름 시작 끝 (여러 번 줄 수 있다), 결과 파일은 --out
+    python3 perf/bin/grafana_campus.py --window '700 VU 유지' 2026-12-06T16:54:52+09:00 2026-12-06T17:04:52+09:00 \
+        --out perf/results/combat-700vus-grafana.json
 
 결과: `perf/results/campus-grafana.json` (구간 × 지표 × 시계열의 평균·최대·최소)
 """
@@ -25,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DASHBOARD = ROOT / 'monitoring/grafana/dashboards/app-overview.json'
 DEFAULT_OUT = ROOT / 'perf/results/campus-grafana.json'
 
-# 300 VU 10분 유지 구간 (KST). perf/reports/2026-12-03-campus-load.md와 같다.
+# --window가 없을 때 쓰는 300 VU 10분 유지 구간 (KST). perf/reports/2026-12-03-campus-load.md와 같다.
 WINDOWS = [
     ('1회차 Before', '2026-12-03T22:30:51+09:00', '2026-12-03T22:40:51+09:00'),
     ('1회차 After', '2026-12-03T22:48:21+09:00', '2026-12-03T22:58:21+09:00'),
@@ -116,13 +119,30 @@ def ds_query(url, token, ds_uid, expr, kind, start_ms, end_ms):
     return series
 
 
+def parse_windows(windows):
+    """구간을 한 번만 해석해 검증하고, 조회에 쓸 밀리초 시각을 붙여 돌려준다"""
+    parsed = []
+    for label, start, end in windows:
+        try:
+            start_at, end_at = datetime.fromisoformat(start), datetime.fromisoformat(end)
+        except ValueError as e:
+            raise SystemExit(f'구간 "{label}"의 시각 형식이 잘못됐습니다: {e}') from None
+        if start_at.tzinfo is None or end_at.tzinfo is None or start_at >= end_at:
+            raise SystemExit(f'구간 "{label}"은 시간대가 있는 시작 < 끝이어야 합니다 (예: 2026-12-06T16:54:52+09:00).')
+        parsed.append((label, start, end, int(start_at.timestamp() * 1000), int(end_at.timestamp() * 1000)))
+    return parsed
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description='내 캠퍼스 측정 구간의 Grafana 서버 지표 요약')
+    parser = argparse.ArgumentParser(description='부하 측정 구간의 Grafana 서버 지표 요약')
     parser.add_argument('--url', default=os.environ.get('GRAFANA_URL', 'https://grafana.devcproject.cloud'))
     parser.add_argument('--datasource-uid', default=os.environ.get('GRAFANA_DS_UID', 'prometheus'))
     parser.add_argument('--application', default=os.environ.get('APPLICATION', 'NBE12-14-final-sour'))
     parser.add_argument('--out', type=Path, default=DEFAULT_OUT)
+    parser.add_argument('--window', nargs=3, action='append', metavar=('LABEL', 'START', 'END'),
+                        help='측정 구간 (ISO 8601, 시간대 포함). 여러 번 줄 수 있고, 없으면 내 캠퍼스 측정 4개 구간')
     args = parser.parse_args(argv)
+    windows = parse_windows(args.window or WINDOWS)
 
     token = os.environ.get('GRAFANA_TOKEN', '').strip()
     if not token:
@@ -130,9 +150,7 @@ def main(argv=None):
 
     result = {'source': args.url, 'dashboard': str(DASHBOARD.relative_to(ROOT)),
               'application': args.application, 'windows': []}
-    for label, start, end in WINDOWS:
-        start_ms = int(datetime.fromisoformat(start).timestamp() * 1000)
-        end_ms = int(datetime.fromisoformat(end).timestamp() * 1000)
+    for label, start, end, start_ms, end_ms in windows:
         seconds = (end_ms - start_ms) // 1000
         metrics = []
         for name, kind, expr in dashboard_queries(args.application) + build_extra(args.application, seconds):
