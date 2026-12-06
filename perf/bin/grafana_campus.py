@@ -119,6 +119,20 @@ def ds_query(url, token, ds_uid, expr, kind, start_ms, end_ms):
     return series
 
 
+def parse_windows(windows):
+    """구간을 한 번만 해석해 검증하고, 조회에 쓸 밀리초 시각을 붙여 돌려준다"""
+    parsed = []
+    for label, start, end in windows:
+        try:
+            start_at, end_at = datetime.fromisoformat(start), datetime.fromisoformat(end)
+        except ValueError as e:
+            raise SystemExit(f'구간 "{label}"의 시각 형식이 잘못됐습니다: {e}') from None
+        if start_at.tzinfo is None or end_at.tzinfo is None or start_at >= end_at:
+            raise SystemExit(f'구간 "{label}"은 시간대가 있는 시작 < 끝이어야 합니다 (예: 2026-12-06T16:54:52+09:00).')
+        parsed.append((label, start, end, int(start_at.timestamp() * 1000), int(end_at.timestamp() * 1000)))
+    return parsed
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='부하 측정 구간의 Grafana 서버 지표 요약')
     parser.add_argument('--url', default=os.environ.get('GRAFANA_URL', 'https://grafana.devcproject.cloud'))
@@ -128,14 +142,7 @@ def main(argv=None):
     parser.add_argument('--window', nargs=3, action='append', metavar=('LABEL', 'START', 'END'),
                         help='측정 구간 (ISO 8601, 시간대 포함). 여러 번 줄 수 있고, 없으면 내 캠퍼스 측정 4개 구간')
     args = parser.parse_args(argv)
-    windows = args.window or WINDOWS
-    for label, start, end in windows:
-        try:
-            start_at, end_at = datetime.fromisoformat(start), datetime.fromisoformat(end)
-        except ValueError as e:
-            raise SystemExit(f'구간 "{label}"의 시각 형식이 잘못됐습니다: {e}') from None
-        if start_at.tzinfo is None or end_at.tzinfo is None or start_at >= end_at:
-            raise SystemExit(f'구간 "{label}"은 시간대가 있는 시작 < 끝이어야 합니다 (예: 2026-12-06T16:54:52+09:00).')
+    windows = parse_windows(args.window or WINDOWS)
 
     token = os.environ.get('GRAFANA_TOKEN', '').strip()
     if not token:
@@ -143,9 +150,7 @@ def main(argv=None):
 
     result = {'source': args.url, 'dashboard': str(DASHBOARD.relative_to(ROOT)),
               'application': args.application, 'windows': []}
-    for label, start, end in windows:
-        start_ms = int(datetime.fromisoformat(start).timestamp() * 1000)
-        end_ms = int(datetime.fromisoformat(end).timestamp() * 1000)
+    for label, start, end, start_ms, end_ms in windows:
         seconds = (end_ms - start_ms) // 1000
         metrics = []
         for name, kind, expr in dashboard_queries(args.application) + build_extra(args.application, seconds):
