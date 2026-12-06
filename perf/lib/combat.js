@@ -6,6 +6,8 @@
 //   (VU 10개면 9·10번 학교 → 1번 학교), 점수가 쌓이는 학교만 공격한다. 내 연합이 아니어서 공격할 수 있다
 // - 지원 대상은 내 연합의 짝 학교다
 // - 클릭·공격·지원은 회원당 요청·클릭 한도를 함께 쓴다. VU 1개 = 계정 1개, 1초에 한 번이라 한도를 넘지 않는다
+// - 서버는 클릭 간격(clickIntervals, 길이 clickCount - 1, 값 0.01 초과)을 검사하고, 12클릭 이상 요청을 180초에
+//   150번까지만 받는다(SustainedClickLimiter). 1초에 한 번 보내므로 클릭 수는 11 이하여야 한다
 import http from 'k6/http';
 import exec from 'k6/execution';
 import { check, sleep } from 'k6';
@@ -15,7 +17,9 @@ import { BASE_URL, guardProd } from './config.js';
 import { UNIVERSITIES, accountForVu } from './accounts.js';
 import { PACE_SECONDS, tokenForVu, universityIdForVu, validateSessions } from './sessions.js';
 
-const CLICK_COUNT = Number(__ENV.CLICK_COUNT || 12);
+const CLICK_COUNT = Number(__ENV.CLICK_COUNT || 11);
+/** 클릭 사이 간격(초). 서버는 0.01 이하를 CLICK_SHORT_INTERVAL로 거절한다 */
+const CLICK_INTERVAL_SECONDS = 0.05;
 const PAIRS = UNIVERSITIES / 2;
 
 const attackShare = new Rate('combat_attack_share');
@@ -109,8 +113,8 @@ export function combatOptions(scenario, runtimeMinutes) {
     throw new Error('최대 VU 수는 3 이상이어야 합니다 (공격할 다른 연합이 필요).');
   }
   const usedPairs = Math.ceil(Math.min(peakVus, UNIVERSITIES) / 2);
-  if (!Number.isInteger(CLICK_COUNT) || CLICK_COUNT < 1 || CLICK_COUNT > 14) {
-    throw new Error('CLICK_COUNT는 1~14 범위의 정수여야 합니다 (1초 간격 × 60초 ≤ 900클릭 한도).');
+  if (!Number.isInteger(CLICK_COUNT) || CLICK_COUNT < 1 || CLICK_COUNT > 11) {
+    throw new Error('CLICK_COUNT는 1~11 범위의 정수여야 합니다 (12클릭 이상은 180초에 150번까지라 1초 간격이면 429).');
   }
 
   // VU마다 내 학교, 지원 대상, 공격 대상을 미리 정한다
@@ -165,7 +169,11 @@ export function combatOnce() {
 
   const slot = (vu + exec.vu.iterationInScenario) % 10;
   const name = slot === 8 ? 'attacks' : slot === 9 ? 'assists' : 'clicks';
-  const payload = { submissionId: crypto.randomUUID(), clickCount: CLICK_COUNT };
+  const payload = {
+    submissionId: crypto.randomUUID(),
+    clickCount: CLICK_COUNT,
+    clickIntervals: Array(CLICK_COUNT - 1).fill(CLICK_INTERVAL_SECONDS),
+  };
   if (name === 'attacks') payload.targetUniversityId = account.attackTarget;
   if (name === 'assists') payload.targetUniversityId = account.ally;
   const tags = { name };
@@ -184,9 +192,12 @@ export function combatOnce() {
   } catch {
     // JSON이 아닌 응답(nginx 오류 페이지 등)도 실패로 센다
   }
-  // 계속 보내면 계정이 막히거나(401·403·429) 준비가 잘못된 것(연합 오류)이라 바로 멈춘다
+  // 계속 보내면 계정이 막히거나(401·403·429, 간격 오류는 어뷰징 의심 표시) 준비가 잘못된 것(연합 오류)이라 바로 멈춘다
   if ([401, 403, 429].includes(res.status)) {
     exec.test.abort(`${name} HTTP ${res.status}: 토큰 또는 계정의 요청·클릭 한도를 확인하세요.`);
+  }
+  if (body?.code === 'CLICK_SHORT_INTERVAL') {
+    exec.test.abort(`${name} CLICK_SHORT_INTERVAL: clickIntervals의 길이(clickCount - 1)와 값(0.01 초과)을 확인하세요.`);
   }
   if (['ATTACK_ALLY_UNIVERSITY', 'ASSIST_NOT_ALLY'].includes(body?.code)) {
     exec.test.abort(`${name} ${body.code}: 연합이 바뀌었습니다. alliances.js로 연합을 다시 확인하세요.`);
