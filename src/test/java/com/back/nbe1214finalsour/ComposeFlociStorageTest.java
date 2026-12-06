@@ -22,24 +22,35 @@ class ComposeFlociStorageTest {
     private static final String DATA_PATH = "/app/data";
 
     @Test
-    @DisplayName("Floci는 persistent 모드로 /app/data에 저장한다")
+    @DisplayName("compose.yaml로 Floci를 띄우면 persistent 모드로 /app/data에 저장한다")
     void flociPersistsToDisk() throws IOException {
-        assertThat(stringList(floci().get("environment")))
+        // given
+        Map<String, Object> floci = floci(compose());
+
+        // when
+        List<String> environment = stringList(floci.get("environment"));
+
+        // then
+        assertThat(environment)
                 .withFailMessage("compose.yaml의 floci 환경 변수에 'FLOCI_STORAGE_MODE=persistent'가 없습니다. "
                         + "기본값 memory는 재시작하면 업로드한 로고를 지웁니다.")
                 .contains("FLOCI_STORAGE_MODE=persistent", "FLOCI_STORAGE_PERSISTENT_PATH=" + DATA_PATH);
     }
 
     @Test
-    @DisplayName("Floci 데이터는 이름 있는 볼륨에 둔다")
+    @DisplayName("compose.yaml로 Floci를 띄우면 데이터를 이름 있는 볼륨에 둔다")
     void flociUsesNamedVolume() throws IOException {
+        // given
         Map<String, Object> compose = compose();
+
+        // when
         String mount = stringList(floci(compose).get("volumes")).stream()
                 .filter(volume -> volume.endsWith(":" + DATA_PATH))
                 .findFirst()
                 .orElse("");
         String volumeName = mount.isEmpty() ? "" : mount.substring(0, mount.indexOf(':'));
 
+        // then
         assertThat(volumeName)
                 .withFailMessage("floci의 %s에 이름 있는 볼륨을 붙이세요 (예: 'floci-data:%s'). "
                         + "이름 없는 볼륨은 컨테이너를 다시 만들면 떨어져 나갑니다.", DATA_PATH, DATA_PATH)
@@ -54,10 +65,6 @@ class ComposeFlociStorageTest {
         try (Reader reader = Files.newBufferedReader(COMPOSE)) {
             return new Yaml().load(reader);
         }
-    }
-
-    private static Map<String, Object> floci() throws IOException {
-        return floci(compose());
     }
 
     @SuppressWarnings("unchecked")
