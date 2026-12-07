@@ -1,8 +1,10 @@
 package com.back.nbe1214finalsour.domain.forbiddenword.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ByteArrayResource;
@@ -11,6 +13,13 @@ class ForbiddenWordFilterTest {
 
     private static ForbiddenWordFilter filter(String file) {
         return new ForbiddenWordFilter(new ByteArrayResource(file.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void fixtureSupportsSectionsAndAsciiBoundaries() {
+        var filter = ForbiddenWordFilter.fromWords(List.of("ass", "[no-evasion]", "강간", "[boundary]", "보지", "[allow]", "보지 마"));
+        assertThat(filter.words()).containsExactly("ass", "강간", "보지");
+        assertThat(filter.mask("class ass 보지야 보지 마")).isEqualTo("class ** **야 보지 마");
     }
 
     @Test
@@ -68,8 +77,44 @@ class ForbiddenWordFilterTest {
     }
 
     @Test
+    void preservesFirstWordAndImmutableListAcrossSections() {
+        var filter = ForbiddenWordFilter.fromWords(List.of("BadWord", "badword", "[no-evasion]", "BADWORD", "강간", "[boundary]", "보지", "[allow]", "보지 마"));
+        assertThat(filter.words()).containsExactly("BadWord", "강간", "보지");
+        assertThatThrownBy(() -> filter.words().add("other")).isInstanceOf(UnsupportedOperationException.class);
+        assertThat(filter.mask("BADWORD")).isEqualTo("**");
+    }
+
+    @Test
+    void overlappingMatchesPreferLongestEvenWhenItStartsLater() {
+        var filter = ForbiddenWordFilter.fromWords(List.of("가나", "나다라", "라바"));
+        assertThat(filter.mask("가나다라바")).isEqualTo("가**바");
+        assertThat(filter.mask("가나다라바", "$\\")).isEqualTo("가$\\바");
+    }
+
+    @Test
+    void matchesEvasionAndPreservesBoundaries() {
+        var filter = ForbiddenWordFilter.fromWords(List.of("씨발", "시발", "개새끼", "병신", "지랄", "존나", "fuck", "ass", "c8", "a.b",
+                "[no-evasion]", "강간", "야동", "자위", "미친", "난교", "[boundary]", "보지", "자지", "년", "놈",
+                "[allow]", "보지 마", "자지 말", "몇 년", "새끼 고양이", "시발점"));
+        for (String input : List.of("씨 발", "씨.발", "씨1발", "씨123발", "f u c k", "f.u.c.k", "f1u2c3k", "병 신", "병.신", "지1랄", "존*나", "강간", "야동", "ass", "c8")) {
+            assertThat(filter.mask(input)).as(input).isEqualTo("**");
+        }
+        assertThat(filter.mask("개*새*끼야")).isEqualTo("**야");
+        assertThat(filter.mask("보지야 저 년 이 놈")).isEqualTo("**야 저 ** 이 **");
+        for (String input : List.of("class assignment pass abc8def", "특강 간식", "심야 동아리", "의자 위에", "이미 친해졌어", "지난 교수님", "그거 보지 마", "늦게 자지 말고", "몇 년 전", "정시 발표", "1시-발표", "9시.발표", "시 2026 발", "씨1234발", "씨\n발", "a.b axb")) {
+            if (input.equals("a.b axb")) {
+                assertThat(filter.mask(input)).isEqualTo("** axb");
+            } else {
+                assertThat(filter.mask(input)).as(input).isEqualTo(input);
+            }
+        }
+    }
+
+    @Test
     @DisplayName("배포 리소스 forbidden-words.txt를 읽는다")
     void loadsBundledResource() {
-        assertThat(new ForbiddenWordFilter().words()).isNotEmpty().doesNotContain("").noneMatch(word -> word.startsWith("#"));
+        assertThat(new ForbiddenWordFilter().words()).isNotEmpty()
+                .doesNotContain("", "[no-evasion]", "[boundary]", "[allow]")
+                .noneMatch(word -> word.startsWith("#"));
     }
 }

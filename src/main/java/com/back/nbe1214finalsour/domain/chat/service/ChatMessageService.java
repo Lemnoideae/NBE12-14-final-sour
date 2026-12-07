@@ -32,7 +32,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /**
  * 대학·연합 채팅 메시지 보내기 (SCRUM-130, SCRUM-182, 계획 §5 4단계).
  *
- * <p>순서: 길이 검사(D13) → 회원 상태(D2) → 1초 1개 한도(D11) → 금칙어 가리기(D12) → 저장 → 발행(D7).
+ * <p>순서: 길이 검사(D13) → 회원 상태(D2) → 금칙어 가리기와 길이 재검사(D12) → 1초 1개 한도(D11) → 저장 → 발행(D7).
  * 길이를 먼저 보는 이유는 잘못된 본문이 한도를 쓰지 않게 하려는 것이다. 원문은 저장하지 않는다(D21).
  */
 @Slf4j
@@ -68,11 +68,12 @@ public class ChatMessageService {
     public ChatMessageResponse sendToUniversity(AuthUser authUser, @Nullable String content) {
         String text = validContent(content);
         User user = activeUser(authUser.userId());
+        String masked = maskAndCheckLength(text);
         acquireSendSlot(authUser.userId());
 
         long universityId = authUser.universityId();
         ChatMessage message = ChatMessage.toUniversity(universityId, user.getId(), user.getNickname(),
-                this.universityCache.getName(universityId), this.forbiddenWordFilter.mask(text))
+                this.universityCache.getName(universityId), masked)
                 .withImages(user.getLogoUrl(), logoOf(universityId));
         return saveAndPublish(message, response -> this.chatMessagePublisher.publishToUniversity(universityId, response));
     }
@@ -88,11 +89,12 @@ public class ChatMessageService {
         String text = validContent(content);
         User user = activeUser(authUser.userId());
         Alliance alliance = this.allianceChatMembership.requireCurrent(authUser);
+        String masked = maskAndCheckLength(text);
         acquireSendSlot(authUser.userId());
 
         long allianceId = alliance.getId();
         ChatMessage message = ChatMessage.toAlliance(allianceId, user.getId(), user.getNickname(),
-                this.universityCache.getName(authUser.universityId()), this.forbiddenWordFilter.mask(text))
+                this.universityCache.getName(authUser.universityId()), masked)
                 .withImages(user.getLogoUrl(), logoOf(authUser.universityId()));
         return saveAndPublish(message, response -> this.chatMessagePublisher.publishToAlliance(allianceId, response));
     }
@@ -128,6 +130,14 @@ public class ChatMessageService {
             log.error("채팅 메시지 저장 실패 roomId={} userId={}", message.roomId(), message.getUserId(), e);
             throw new BusinessException(ErrorCode.COMMON_INTERNAL_ERROR);
         }
+    }
+
+    private String maskAndCheckLength(String text) {
+        String masked = this.forbiddenWordFilter.mask(text);
+        if (masked.codePointCount(0, masked.length()) > MAX_CONTENT_LENGTH) {
+            throw new BusinessException(ErrorCode.CHAT_INVALID_CONTENT);
+        }
+        return masked;
     }
 
     private static String validContent(@Nullable String content) {
