@@ -21,9 +21,9 @@
 ## 팀 시큼이들
 
 | <img src="https://github.com/PHH1123.png" width="100" /> | <img src="https://github.com/Lemnoideae.png" width="100" /> | <img src="https://github.com/lion1230.png" width="100" /> | <img src="https://github.com/hunhee99.png" width="100" /> |
-|:---:|:---:|:---:|:---:|
-| [박현호](https://github.com/PHH1123) (팀장) | [김재철](https://github.com/Lemnoideae) | [나희원](https://github.com/lion1230) | [최훈희](https://github.com/hunhee99) |
-| 클릭·점수 엔진,<br/>모니터링·부하 테스트,<br/>CD·AWS 배포 | 회원·인증·채팅·문의 | 학교·랭킹·연합 | 클리커·상점·결제,<br/>CI |
+|:---:|:-----------------------------------------------------------:|:---------------------------------------------------------:|:---:|
+| [박현호](https://github.com/PHH1123) (팀장) |            [김재철](https://github.com/Lemnoideae)             |            [나희원](https://github.com/lion1230)             | [최훈희](https://github.com/hunhee99) |
+| 클릭·점수 엔진,<br/>모니터링·부하 테스트,<br/>CD·AWS 배포 |                    회원·인증·채팅·문의·프론트엔드 전반                     |                    학교·랭킹·연합·대결·정산·방명록                     | 클리커·상점·결제,<br/>CI |
 
 #### [Terraform Link(Private)](https://github.com/PHH1123/NBE12-14-final-sour-terraform)
 
@@ -40,6 +40,10 @@
 ## 아키텍처
 
 <img src="docs/images/architecture.png" width="700" alt="아키텍처" />
+
+## 실제 운영 아키텍처
+
+<img src="docs/images/architecture2.png" width="700" alt="아키텍처2" />
 
 ## ERD
 
@@ -186,6 +190,9 @@
 
 ## 실행 방법
 
+<details>
+<summary><b>백엔드 서버 실행</b></summary>
+
 Docker가 필요합니다.
 
 ```bash
@@ -201,7 +208,10 @@ cd frontend && npm install && npm run dev
 
 회원가입에서 학교 이메일(예: `아무거나@yonsei.ac.kr`)을 입력하면, 메일 설정이 없을 때는 백엔드 로그에 `[개발용] … code=123456`으로 인증 코드가 나옵니다.
 
-### 프론트엔드 실행 모드 (`frontend/`)
+</details>
+
+<details>
+<summary><b>프론트엔드 실행 모드 (`frontend/`)</b></summary>
 
 | 환경 | 명령 | 데이터 |
 |---|---|---|
@@ -210,7 +220,10 @@ cd frontend && npm install && npm run dev
 | 지정 테스트 빌드 | `npm run build -- --mode campus-test` | 목업 데이터 (`VITE_API_MODE=api`를 붙이면 백엔드) |
 | 운영 빌드 | `npm run build` | 항상 백엔드, 테스트 도구 숨김 |
 
-### 알아 둘 것
+</details>
+
+<details>
+<summary><b>알아 둘 것</b></summary>
 
 | 상황 | 내용 |
 |---|---|
@@ -218,3 +231,5 @@ cd frontend && npm install && npm run dev
 | 새로고침하면 로그인이 풀림 | `localhost` 대신 LAN IP로 접속하면 브라우저가 `Secure` 쿠키를 거부함 |
 | API 문서 | `http://localhost:8080/swagger-ui/index.html` (로컬 전용, 운영은 꺼 둠) |
 | 테스트 | `./gradlew test` (단위) · `./gradlew integrationTest` (통합) |
+
+</details>
