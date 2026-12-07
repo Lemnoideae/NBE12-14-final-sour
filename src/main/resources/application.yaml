@@ -250,3 +250,6 @@ management:
       # p95·p99 응답 시간을 Prometheus에서 histogram_quantile로 계산하려고 버킷을 내보낸다
       percentiles-histogram:
         http.server.requests: true
+  health:
+    mail:
+      enabled: false
