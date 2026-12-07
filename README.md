@@ -41,6 +41,10 @@
 
 <img src="docs/images/architecture.png" width="700" alt="아키텍처" />
 
+## 실제 운영 아키텍처
+
+<img src="docs/images/architecture2.png" width="700" alt="아키텍처2" />
+
 ## ERD
 
 <img src="docs/images/erd.png" width="700" alt="ERD" />
