@@ -21,6 +21,7 @@ import com.back.nbe1214finalsour.global.redis.RedisKey;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.Optional;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -45,7 +46,7 @@ class GuestBookWriteServiceTest {
     @BeforeEach
     void setUp() {
         service = new GuestBookWriteService(guestBookRepository, universityRepository, userRepository,
-                new ForbiddenWordFilter(), redisTemplate);
+                ForbiddenWordFilter.fromWords(List.of("바보", "badword")), redisTemplate);
         author = User.create(7L, 8L, "작성자", "unit@example.ac.kr", "hash", "password", OffsetDateTime.now());
         ReflectionTestUtils.setField(author, "id", 5L);
     }

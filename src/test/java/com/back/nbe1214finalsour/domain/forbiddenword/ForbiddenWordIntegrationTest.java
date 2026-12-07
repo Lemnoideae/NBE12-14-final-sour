@@ -36,7 +36,7 @@ class ForbiddenWordIntegrationTest {
         this.mockMvc.perform(get(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("SUCCESS"))
-                .andExpect(jsonPath("$.data.words", hasItems("바보", "멍청이", "badword")));
+                .andExpect(jsonPath("$.data.words", hasItems("씨발", "개새끼", "fuck")));
     }
 
     @Test

@@ -83,7 +83,7 @@ class GuestBookCreateIntegrationTest {
 
     @Test
     void successfulWrite201AndStoredMaskedContent() throws Exception {
-        write(targetUniversityId, "  바보 BadWord 응원  ")
+        write(targetUniversityId, "  씨발 Fuck 응원  ")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.code").value("SUCCESS"))
                 .andExpect(jsonPath("$.data.content").value("*** *** 응원"))

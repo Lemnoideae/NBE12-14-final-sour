@@ -223,12 +223,12 @@ class ChatSendIntegrationTest {
     @Test
     @DisplayName("금칙어는 ** 하나로 가려 저장·전달하고 원문은 어디에도 남기지 않는다")
     void forbiddenWords_masked() throws Exception {
-        sendContent("너 바보야 BadWord");
+        sendContent("너 씨발야 Fuck");
 
         assertThat(nextMessage(ROOM_SUBSCRIPTION).get("content").asString()).isEqualTo("너 **야 **");
         assertThat(stored()).singleElement().satisfies(saved -> {
             assertThat(saved.getContent()).isEqualTo("너 **야 **");
-            assertThat(saved.getContent()).doesNotContain("바보").doesNotContainIgnoringCase("badword");
+            assertThat(saved.getContent()).doesNotContain("씨발").doesNotContainIgnoringCase("fuck");
             assertThat(this.jdbcTemplate.queryForObject(
                     "SELECT last_content FROM chat_room WHERE university_id = ?", String.class, this.universityId))
                     .isEqualTo("너 **야 **");
