@@ -1,11 +1,11 @@
 package com.back.nbe1214finalsour.domain.chat.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 
 import com.back.nbe1214finalsour.domain.alliance.entity.Alliance;
 import com.back.nbe1214finalsour.domain.chat.relay.ChatMessagePublisher;
@@ -25,6 +25,7 @@ import com.back.nbe1214finalsour.global.security.Role;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -59,21 +60,37 @@ class ChatMessageServiceTest {
     }
 
     @Test
+    @DisplayName("학교 채팅은 마스킹 후 200자를 넘으면 한도를 소모하지 않고 거부한다")
     void universityMaskedOverflowDoesNotConsumeRateLimitOrSave() {
-        assertOverflow(() -> service.sendToUniversity(auth, "욕".repeat(200)));
+        // given
+        String overLengthContent = "욕".repeat(200);
+
+        // when
+        Throwable thrown = catchThrowable(() -> service.sendToUniversity(auth, overLengthContent));
+
+        // then
+        assertOverflow(thrown);
     }
 
     @Test
+    @DisplayName("연합 채팅은 마스킹 후 200자를 넘으면 한도를 소모하지 않고 거부한다")
     void allianceMaskedOverflowDoesNotConsumeRateLimitOrSave() {
+        // given
+        String overLengthContent = "욕".repeat(200);
         given(membership.requireCurrent(auth)).willReturn(alliance);
-        assertOverflow(() -> service.sendToAlliance(auth, "욕".repeat(200)));
-        verify(membership).requireCurrent(auth);
+
+        // when
+        Throwable thrown = catchThrowable(() -> service.sendToAlliance(auth, overLengthContent));
+
+        // then
+        assertOverflow(thrown);
+        then(membership).should().requireCurrent(auth);
     }
 
-    private void assertOverflow(Runnable action) {
-        assertThatThrownBy(action::run).isInstanceOfSatisfying(BusinessException.class,
+    private void assertOverflow(Throwable thrown) {
+        assertThat(thrown).isInstanceOfSatisfying(BusinessException.class,
                 error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.CHAT_INVALID_CONTENT));
-        verify(redis, never()).opsForValue();
-        verify(messages, never()).save(any());
+        then(redis).should(never()).opsForValue();
+        then(messages).should(never()).save(any());
     }
 }
