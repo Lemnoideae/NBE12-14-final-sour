@@ -201,7 +201,7 @@ class AllianceChatIntegrationTest {
         RawStompClient fromB = joined(this.b);
         drain(fromA);
 
-        send(fromA, "  오늘 안에 연합 1등 가자 바보  ");
+        send(fromA, "  오늘 안에 연합 1등 가자 씨발  ");
 
         for (RawStompClient client : List.of(fromA, fromB)) {
             JsonNode message = next(client, "room");

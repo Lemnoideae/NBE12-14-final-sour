@@ -111,10 +111,26 @@ class ForbiddenWordFilterTest {
     }
 
     @Test
+    void bundledDailyCorpusAndLatency() {
+        var filter = new ForbiddenWordFilter();
+        for (String input : List.of("정시 발표", "1시-발표", "9시.발표", "시 2026 발", "의자 위에", "이미 친해졌어", "심야 동아리", "특강 간식", "지난 교수님", "그거 보지 마", "늦게 자지 말고", "몇 년 전", "class", "assignment", "a.b axb", "시간이 부족해", "박사 과정", "알빠노", "누칼협", "어쩔티비", "초딩", "중딩", "고딩", "오늘 강의실에서 발표해요", "점심을 먹고 도서관에 가자", "과제 제출 기한이 내일이야", "시험 공부를 함께 하자", "교수님께 이메일을 보냈어", "장학금 신청을 마쳤다", "수강 신청이 어려워요", "신입생 환영회에 가요", "새끼 고양이가 너무 귀엽다", "새끼 강아지 사진 보지 마", "새끼 손가락이 아파요", "후다닥 뛰어갔다", "시바견 산책", "밥을 꼭꼭 씹어 먹어", "가방을 뒤진 뒤에 찾았다", "비타민 10알 챙겨 먹어", "성폭력 예방 교육을 들었다", "오늘 생리통이 심해", "교수님과 성상담이 아니라 진로상담", "노무현 전 대통령 연설", "식사를 세끼 챙기세요", "오전까지 제출", "목적까지 달성", "저까지 같이 가요", "위기가 닥치면", "택시파업 소식", "역사의 시발점")) {
+            assertThat(filter.mask(input)).as(input).isEqualTo(input);
+        }
+        for (int length : List.of(200, 500)) {
+            String text = "오늘 수업을 마치고 도서관에 갑니다 ".repeat(30).substring(0, length);
+            for (int i = 0; i < 100; i++) filter.mask(text);
+            long start = System.nanoTime();
+            for (int i = 0; i < 500; i++) filter.mask(text);
+            System.out.printf("금칙어 %d자 평균 %.3f ms%n", length, (System.nanoTime() - start) / 500_000_000.0);
+        }
+    }
+
+    @Test
     @DisplayName("배포 리소스 forbidden-words.txt를 읽는다")
     void loadsBundledResource() {
         assertThat(new ForbiddenWordFilter().words()).isNotEmpty()
-                .doesNotContain("", "[no-evasion]", "[boundary]", "[allow]")
+                .doesNotContain("", "[no-evasion]", "[boundary]", "[allow]", "시발점", "보지 마")
+                .contains("씨발", "강간", "보지")
                 .noneMatch(word -> word.startsWith("#"));
     }
 }
